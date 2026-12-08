@@ -195,7 +195,7 @@ pub struct DemoArgs {
 /// Arguments for `orion about`.
 #[derive(Debug, Args)]
 pub struct AboutArgs {
-    /// Seconds to animate the globe (0 disables animation).
+    /// Seconds to twinkle the constellation (0 disables animation).
     #[arg(long, default_value_t = 3.0, value_name = "SECONDS")]
     pub spin: f64,
 

@@ -11,3 +11,9 @@ publish = false
 
 [lints]
 workspace = true
+
+[dependencies]
+clap = { version = "4.6.10", features = ["derive"] }
+clap_complete = "4.6.12"
+clap_mangen = "0.3.4"
+orion-scan = { version = "0.1.0-dev", path = "../crates/orion-scan" }

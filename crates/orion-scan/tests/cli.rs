@@ -77,25 +77,58 @@ fn completions_write_a_script_to_stdout_only() {
 }
 
 #[test]
-fn stub_commands_exit_three_without_payload() {
-    for command in [vec!["doctor"], vec!["about"]] {
-        let output = orion().args(&command).output().expect("run orion");
+fn doctor_exits_zero_and_reports_the_rule_count() {
+    let output = orion().arg("doctor").output().expect("run orion");
 
-        assert_eq!(
-            output.status.code(),
-            Some(3),
-            "command {command:?} should exit 3"
-        );
-        assert_eq!(
-            text(&output.stdout),
-            "",
-            "command {command:?} wrote a payload"
-        );
-        assert!(
-            text(&output.stderr).contains("not implemented yet"),
-            "command {command:?} did not report the stub"
-        );
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(text(&output.stderr), "");
+    let stdout = text(&output.stdout);
+    assert!(stdout.contains("orion doctor"), "{stdout}");
+    assert!(stdout.contains("selftest passed"), "{stdout}");
+
+    let rules = orion_scan_core::RuleSet::embedded().expect("embedded rules");
+    assert!(
+        stdout.contains(&format!("{} loaded", rules.len())),
+        "doctor did not mention the {} loaded rules: {stdout}",
+        rules.len()
+    );
+}
+
+#[test]
+fn about_in_a_pipe_prints_static_art_without_escapes() {
+    let output = orion().arg("about").output().expect("run orion");
+
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(text(&output.stderr), "");
+    let stdout = text(&output.stdout);
+    assert!(!stdout.contains('\u{1b}'), "piped about contained escapes");
+    for name in [
+        "Betelgeuse",
+        "Bellatrix",
+        "Alnitak",
+        "Alnilam",
+        "Mintaka",
+        "Rigel",
+        "Saiph",
+    ] {
+        assert!(stdout.contains(name), "missing {name}: {stdout}");
     }
+    assert!(stdout.contains("Pratyay Mukherjee"));
+    assert!(stdout.contains("Meridian Labs"));
+    assert!(stdout.contains("ECDAT"));
+    assert!(stdout.contains("MIT OR Apache-2.0"));
+    assert!(stdout.contains("https://github.com/profm0r14rty/orion"));
+}
+
+#[test]
+fn about_no_anim_remains_static_on_a_pipe() {
+    let output = orion()
+        .args(["about", "--no-anim"])
+        .output()
+        .expect("run orion");
+
+    assert_eq!(output.status.code(), Some(0));
+    assert!(!text(&output.stdout).contains('\u{1b}'));
 }
 
 #[test]

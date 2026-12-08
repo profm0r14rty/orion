@@ -1,9 +1,12 @@
 //! Orion command-line entry point.
 
-// `pub` (rather than private modules) keeps the deliberately complete command
-// surface and exit-status variants warning-free until later phases consume
-// every field. A binary exports nothing, so this has no API impact.
-pub mod cli;
+// The parser is re-exported from the library so `xtask` can generate assets
+// from exactly the same clap definition. `pub` (rather than private modules)
+// keeps the deliberately complete command surface and exit-status variants
+// warning-free until later phases consume every field. A binary exports
+// nothing, so this has no API impact.
+pub use orion_scan::cli;
+
 pub mod commands;
 pub mod config;
 pub mod exit;
@@ -63,10 +66,6 @@ fn main() -> ExitCode {
 }
 
 /// Route a parsed command line to its implementation.
-///
-/// Only `version` and `completions` have bodies in this phase. Every other
-/// command reports that it is not implemented and exits with
-/// [`exit::ExitStatus::Runtime`].
 fn dispatch(cli: cli::Cli) -> exit::ExitStatus {
     let quiet = cli.quiet;
     match cli.command {
@@ -83,12 +82,7 @@ fn dispatch(cli: cli::Cli) -> exit::ExitStatus {
         cli::Commands::Explain(args) => commands::explain::run(&args),
         cli::Commands::Rules(args) => commands::rules::run(&args),
         cli::Commands::Mosca(args) => commands::mosca::run(&args),
-        cli::Commands::Doctor | cli::Commands::About(_) => stub(),
+        cli::Commands::Doctor => commands::doctor::run(),
+        cli::Commands::About(args) => commands::about::run(&args),
     }
-}
-
-/// Placeholder body used until the command phases land.
-fn stub() -> exit::ExitStatus {
-    ui::report_error("not implemented yet");
-    exit::ExitStatus::Runtime
 }

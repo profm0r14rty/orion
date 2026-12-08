@@ -20,6 +20,10 @@ const ISSUES_URL: &str = "https://github.com/profm0r14rty/orion/issues";
 /// Install the crash-reporting panic hook.
 pub fn install() {
     std::panic::set_hook(Box::new(|info| {
+        // A process exit skips destructors, so an active animation guard
+        // cannot restore the cursor itself. Do it before the process dies.
+        ui::console::restore_hidden_cursor();
+
         let report = crash_report(info);
         let path = write_crash_log(&report);
 

@@ -6,6 +6,10 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
+use clap::CommandFactory;
+use clap_complete::Shell;
+use orion_scan::cli::Cli;
+
 const USAGE: &str = "usage: cargo xtask <command>";
 
 fn main() -> ExitCode {
@@ -13,6 +17,7 @@ fn main() -> ExitCode {
 
     match args.next().as_deref() {
         Some("parity") if args.next().is_none() => run_parity(),
+        Some("gen-assets") if args.next().is_none() => run_gen_assets(),
         Some(command) => {
             err_line(format_args!("{USAGE}"));
             err_line(format_args!("unknown command: {command}"));
@@ -43,6 +48,57 @@ fn repo_root() -> Option<PathBuf> {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .map(Path::to_path_buf)
+}
+
+fn run_gen_assets() -> ExitCode {
+    let Some(root) = repo_root() else {
+        err_line(format_args!("cannot locate the repository root"));
+        return ExitCode::from(3);
+    };
+
+    let assets = root.join("target").join("assets");
+    match generate_assets(&assets) {
+        Ok(paths) => {
+            for path in paths {
+                out_line(format_args!("wrote {}", path.display()));
+            }
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            err_line(format_args!("gen-assets failed: {error}"));
+            ExitCode::from(3)
+        }
+    }
+}
+
+/// Write the man page and four completion scripts below `assets`.
+fn generate_assets(assets: &Path) -> io::Result<Vec<PathBuf>> {
+    let man_dir = assets.join("man");
+    let completion_dir = assets.join("completions");
+    fs::create_dir_all(&man_dir)?;
+    fs::create_dir_all(&completion_dir)?;
+
+    let mut written = Vec::new();
+
+    let man_path = man_dir.join("orion.1");
+    let mut man = Vec::new();
+    clap_mangen::Man::new(Cli::command()).render(&mut man)?;
+    fs::write(&man_path, man)?;
+    written.push(man_path);
+
+    for (shell, file_name) in [
+        (Shell::Bash, "orion.bash"),
+        (Shell::Zsh, "orion.zsh"),
+        (Shell::Fish, "orion.fish"),
+        (Shell::PowerShell, "orion.ps1"),
+    ] {
+        let path = completion_dir.join(file_name);
+        let mut file = fs::File::create(&path)?;
+        clap_complete::generate(shell, &mut Cli::command(), "orion", &mut file);
+        written.push(path);
+    }
+
+    Ok(written)
 }
 
 fn run_parity() -> ExitCode {
@@ -137,4 +193,51 @@ fn print_table_row(cells: &[&str], widths: &[usize]) {
         }
     }
     out_line(format_args!("{line}"));
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use super::generate_assets;
+
+    fn scratch_dir() -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |duration| duration.as_nanos());
+        std::env::temp_dir().join(format!("orion-xtask-assets-{}-{nanos}", std::process::id()))
+    }
+
+    #[test]
+    fn gen_assets_writes_non_empty_files() {
+        let dir = scratch_dir();
+        let paths = generate_assets(&dir).expect("generate assets");
+
+        let names: Vec<String> = paths
+            .iter()
+            .filter_map(|path| path.file_name().and_then(|name| name.to_str()))
+            .map(str::to_owned)
+            .collect();
+        for expected in [
+            "orion.1",
+            "orion.bash",
+            "orion.zsh",
+            "orion.fish",
+            "orion.ps1",
+        ] {
+            assert!(
+                names.iter().any(|name| name == expected),
+                "missing {expected}"
+            );
+        }
+
+        for path in &paths {
+            let metadata = fs::metadata(path).expect("asset metadata");
+            assert!(metadata.len() > 0, "{} is empty", path.display());
+        }
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

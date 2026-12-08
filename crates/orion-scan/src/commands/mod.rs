@@ -1,6 +1,8 @@
 //! Command implementations for the `orion` binary.
 
+pub mod about;
 pub mod demo;
+pub mod doctor;
 pub mod explain;
 pub mod mosca;
 pub mod rules;
