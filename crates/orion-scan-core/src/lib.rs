@@ -7,6 +7,7 @@
 
 #[cfg(feature = "ast")]
 pub mod ast;
+pub mod cbom;
 pub mod certs;
 pub mod engine;
 pub mod error;
@@ -23,6 +24,7 @@ pub mod walk;
 
 #[cfg(feature = "ast")]
 pub use ast::{Classifier, DOWNGRADE_FACTOR, PythonClassifier, adjust_confidence, byte_offset};
+pub use cbom::{CbomOptions, to_cbom};
 pub use certs::{
     CERT_CONFIDENCE, CERT_RULE_ID, CertAsset, CertScanner, parse_der_certificate, parse_pem,
 };
