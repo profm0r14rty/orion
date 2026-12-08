@@ -6,7 +6,10 @@
 pub mod cli;
 pub mod exit;
 mod panic;
-mod ui;
+// Public like `cli` and `exit`: the output and colour modules are a complete
+// surface whose later renderers consume piece by piece, and keeping them
+// reachable avoids dead-code warnings on the not-yet-used tokens.
+pub mod ui;
 
 use std::process::ExitCode;
 
@@ -18,17 +21,27 @@ fn main() -> ExitCode {
     let cli = match cli::Cli::try_parse() {
         Ok(cli) => cli,
         Err(error) => {
-            // clap prints help and version to stdout (exit 0); usage errors go
-            // to stderr and exit 2.
-            let status = if error.use_stderr() {
+            // clap renders help and version to stdout (exit 0); usage errors
+            // go to stderr and exit 2. Rendering through `Out` keeps the
+            // terminal boundary in one module, and the plain rendering means
+            // no colour can reach a payload.
+            let to_stderr = error.use_stderr();
+            let status = if to_stderr {
                 exit::ExitStatus::Usage
             } else {
                 exit::ExitStatus::Ok
             };
-            let _ = error.print();
+            let rendered = error.render().to_string();
+            if to_stderr {
+                ui::console::Out::error(rendered.trim_end_matches('\n'));
+            } else {
+                ui::console::Out::payload(&rendered);
+            }
             return status.code();
         }
     };
+
+    ui::console::set_no_color(cli.no_color);
 
     if !matches!(
         &cli.command,

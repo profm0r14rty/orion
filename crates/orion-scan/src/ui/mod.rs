@@ -1,11 +1,13 @@
 //! Terminal presentation for the Orion CLI.
 
-pub(crate) mod console;
-mod io;
+pub mod console;
+pub mod sanitize;
+pub mod theme;
 
-pub(crate) use console::emergency_line;
+pub use console::emergency_line;
 
 /// Print one `error: <message>` line to standard error, with no backtrace.
-pub(crate) fn report_error(message: &str) {
-    io::err_line(&format!("error: {message}"));
+pub fn report_error(message: &str) {
+    let message = sanitize::safe_display(message);
+    console::Out::error(&format!("error: {message}"));
 }

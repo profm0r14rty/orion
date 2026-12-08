@@ -29,6 +29,22 @@ fn version_subcommand_matches_the_version_flag() {
 }
 
 #[test]
+fn payload_output_writes_nothing_to_stderr() {
+    // `version` is a payload command: it must reach stdout byte-for-byte and
+    // leave stderr empty even though it runs through `Out::payload`.
+    let output = orion().arg("version").output().expect("run orion");
+
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(text(&output.stderr), "");
+    assert_eq!(text(&output.stdout), format!("orion {}\n", orion_version()));
+}
+
+fn orion_version() -> String {
+    // The binary and this test crate share the workspace version.
+    env!("CARGO_PKG_VERSION").to_owned()
+}
+
+#[test]
 fn unknown_command_exits_two() {
     let output = orion().arg("bogus").output().expect("run orion");
 
