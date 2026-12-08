@@ -15,7 +15,7 @@ use std::process::{Child, Command, Output, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 
 /// How long a reader thread may wait for end-of-file after the child was
 /// stopped. A process that escaped the child's process group can hold a pipe
@@ -120,7 +120,7 @@ fn spawn_in_own_group(command: &mut Command, label: &str) -> Result<Child> {
 fn stop(child: &mut Child) {
     #[cfg(unix)]
     {
-        use nix::sys::signal::{killpg, Signal};
+        use nix::sys::signal::{Signal, killpg};
         use nix::unistd::Pid;
         // The child was spawned with `process_group(0)`, so its process group
         // id is its pid, and the pid is still live because it has not been

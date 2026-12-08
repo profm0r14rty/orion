@@ -4,8 +4,8 @@
 
 use super::super::text::{Font, TextBox, Typeface};
 use super::super::{
-    format_date, AuthorEntry, BusiestDay, CommitGraph, CommitGraphConfig, DayEntry, GraphMilestone,
-    GraphRange, GraphTotals, MilestoneStatus, StreakRange, StyleConfig,
+    AuthorEntry, BusiestDay, CommitGraph, CommitGraphConfig, DayEntry, GraphMilestone, GraphRange,
+    GraphTotals, MilestoneStatus, StreakRange, StyleConfig, format_date,
 };
 use super::*;
 use roxmltree::{Document, Node};
@@ -390,9 +390,11 @@ fn the_four_artifacts_have_the_expected_viewports() {
             Some(format!("0 0 {width} {height}").as_str())
         );
         assert_eq!(root.attribute("role"), Some("img"));
-        assert!(document
-            .descendants()
-            .any(|node| node.has_tag_name("title")));
+        assert!(
+            document
+                .descendants()
+                .any(|node| node.has_tag_name("title"))
+        );
         assert!(document.descendants().any(|node| node.has_tag_name("desc")));
     }
 }
@@ -1476,9 +1478,11 @@ fn the_style_knobs_change_the_artwork() {
     let accented = Palette::load(&workspace_root(), &accent).expect("a palette");
     let accented_card = render_full(&graph, &accented, &accent).expect("a card");
     assert!(accented_card.contains("#123456"));
-    assert!(!text_groups(&parse(&accented_card))
-        .iter()
-        .any(|group| group.fill == "#123456"));
+    assert!(
+        !text_groups(&parse(&accented_card))
+            .iter()
+            .any(|group| group.fill == "#123456")
+    );
 
     let mut retitled = style();
     retitled.title = "Another title".to_string();

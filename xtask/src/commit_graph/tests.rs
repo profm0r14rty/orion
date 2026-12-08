@@ -647,9 +647,11 @@ fn the_cards_are_well_formed_self_contained_and_within_budget() {
             .unwrap_or_else(|error| panic!("{label} is not XML: {error}"));
         assert_eq!(document.root_element().tag_name().name(), "svg");
         assert_eq!(document.root_element().attribute("role"), Some("img"));
-        assert!(document
-            .descendants()
-            .any(|node| node.has_tag_name("title")));
+        assert!(
+            document
+                .descendants()
+                .any(|node| node.has_tag_name("title"))
+        );
         assert!(document.descendants().any(|node| node.has_tag_name("desc")));
         assert!(!document.descendants().any(|node| node.has_tag_name("text")));
         assert!(card.contains("<path id=\"m") || card.contains("<path id=\"d"));

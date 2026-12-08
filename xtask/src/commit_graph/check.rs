@@ -14,11 +14,11 @@ use anyhow::{Context, Result};
 use std::path::Path;
 
 use super::{
-    cache_path, commit_exists, commit_files, config_hash, first_parent, generate_with, is_ancestor,
-    is_refresh_commit, is_shallow, load_config, parse_iso_date, rev_list_count, run_git,
-    tz_offset_minutes, CommitGraph, CommitGraphConfig, Pending, CARD_BUDGET_BYTES,
-    COMPACT_NARROW_PATH, COMPACT_PATH, CONFIG_PATH, JSON_PATH, NARROW_PATH, SCHEMA_VERSION,
-    STRIP_BUDGET_BYTES, SVG_PATH,
+    CARD_BUDGET_BYTES, COMPACT_NARROW_PATH, COMPACT_PATH, CONFIG_PATH, CommitGraph,
+    CommitGraphConfig, JSON_PATH, NARROW_PATH, Pending, SCHEMA_VERSION, STRIP_BUDGET_BYTES,
+    SVG_PATH, cache_path, commit_exists, commit_files, config_hash, first_parent, generate_with,
+    is_ancestor, is_refresh_commit, is_shallow, load_config, parse_iso_date, rev_list_count,
+    run_git, tz_offset_minutes,
 };
 
 /// The outcome of the commit-graph part of the documentation check.

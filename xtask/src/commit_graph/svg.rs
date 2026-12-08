@@ -11,12 +11,12 @@
 //! and the only animation is CSS inside the document. The final state, with
 //! animation disabled, is the complete artwork.
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::fmt::Write as _;
 use std::path::Path;
 
-use super::text::{glyph_defs, text_markup, Font, TextBox, Typeface, UsedGlyphs};
-use super::{civil_from_days, parse_iso_date, CommitGraph, MilestoneStatus, StyleConfig};
+use super::text::{Font, TextBox, Typeface, UsedGlyphs, glyph_defs, text_markup};
+use super::{CommitGraph, MilestoneStatus, StyleConfig, civil_from_days, parse_iso_date};
 
 /// Palette of the artwork. Only three inks carry data or state; everything
 /// else is neutral, and orange never touches a glyph.

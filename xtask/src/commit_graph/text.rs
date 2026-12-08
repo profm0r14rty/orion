@@ -17,7 +17,7 @@
 //! rendered groups carry them as `data-bbox` so a test can recompute the same
 //! geometry from the artifact.
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use ttf_parser::{Face, GlyphId, OutlineBuilder};
@@ -351,11 +351,7 @@ struct PathBuilder {
 
 fn unit(value: f32) -> i64 {
     let rounded = value.round();
-    if rounded == 0.0 {
-        0
-    } else {
-        rounded as i64
-    }
+    if rounded == 0.0 { 0 } else { rounded as i64 }
 }
 
 fn point(x: f32, y: f32) -> (i64, i64) {
