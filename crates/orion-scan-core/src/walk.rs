@@ -282,6 +282,9 @@ fn is_binary(prefix: &[u8]) -> bool {
 }
 
 fn detect_language(path: &Path, prefix: &[u8]) -> Option<Language> {
+    if let Some(language) = Language::from_config_path(path) {
+        return Some(language);
+    }
     if let Some(language) = Language::from_extension(path) {
         return Some(language);
     }

@@ -25,11 +25,20 @@ pub enum Language {
     Cpp,
     /// Rust source.
     Rust,
+    /// TLS, SSH and OpenSSL configuration files.
+    Config,
 }
+
+/// File names that are always treated as configuration, regardless of the
+/// directory they live in.
+const CONFIG_FILE_NAMES: &[&str] = &["nginx.conf", "sshd_config", "ssh_config", "openssl.cnf"];
+
+/// Directory names whose `*.conf` children are treated as configuration.
+const CONFIG_DIR_NAMES: &[&str] = &["nginx", "conf.d", "sites-enabled", "ssh"];
 
 impl Language {
     /// Every supported language name, in the order used in error messages.
-    pub const NAMES: &str = "python, javascript, typescript, java, go, c, cpp, rust";
+    pub const NAMES: &str = "python, javascript, typescript, java, go, c, cpp, rust, config";
 
     /// Parse a language name exactly as it appears in a rule file.
     #[must_use]
@@ -43,6 +52,7 @@ impl Language {
             "c" => Some(Self::C),
             "cpp" => Some(Self::Cpp),
             "rust" => Some(Self::Rust),
+            "config" => Some(Self::Config),
             _ => None,
         }
     }
@@ -59,6 +69,7 @@ impl Language {
             Self::C => "c",
             Self::Cpp => "cpp",
             Self::Rust => "rust",
+            Self::Config => "config",
         }
     }
 
@@ -75,7 +86,36 @@ impl Language {
             Self::Go => "go",
             Self::C | Self::Cpp => "c_cpp",
             Self::Rust => "rust",
+            Self::Config => "config",
         }
+    }
+
+    /// Detect a configuration file from its name or its parent directory.
+    ///
+    /// A file is configuration when it is named `nginx.conf`, `sshd_config`,
+    /// `ssh_config` or `openssl.cnf`, or when it is a `*.conf` file inside a
+    /// directory named `nginx`, `conf.d`, `sites-enabled` or `ssh`. The check
+    /// is deliberately path-based rather than extension-based so unrelated
+    /// `*.conf` files elsewhere in a repository are not misclassified.
+    #[must_use]
+    pub fn from_config_path(path: &Path) -> Option<Self> {
+        let name = path.file_name()?.to_str()?;
+        if CONFIG_FILE_NAMES.contains(&name) {
+            return Some(Self::Config);
+        }
+        if !name.ends_with(".conf") {
+            return None;
+        }
+
+        path.parent()?
+            .components()
+            .any(|component| match component {
+                std::path::Component::Normal(part) => part
+                    .to_str()
+                    .is_some_and(|part| CONFIG_DIR_NAMES.contains(&part)),
+                _ => false,
+            })
+            .then_some(Self::Config)
     }
 
     /// Detect a language from a path's extension.
@@ -99,10 +139,14 @@ impl Language {
 
     /// Detect a language from a path.
     ///
-    /// Extensions are checked first. Extensionless files are then inspected
-    /// for a Python or Node shebang, matching the legacy ingestion behaviour.
+    /// Configuration files are checked first, then extensions. Extensionless
+    /// files are finally inspected for a Python or Node shebang, matching the
+    /// legacy ingestion behaviour.
     #[must_use]
     pub fn from_path(path: &Path) -> Option<Self> {
+        if let Some(language) = Self::from_config_path(path) {
+            return Some(language);
+        }
         if let Some(language) = Self::from_extension(path) {
             return Some(language);
         }
@@ -232,6 +276,49 @@ mod tests {
         assert_eq!(Language::C.family_key(), "c_cpp");
         assert_eq!(Language::Cpp.family_key(), "c_cpp");
         assert_eq!(Language::Rust.family_key(), "rust");
+        assert_eq!(Language::Config.family_key(), "config");
+    }
+
+    #[test]
+    fn named_configuration_files_are_detected() {
+        for name in ["nginx.conf", "sshd_config", "ssh_config", "openssl.cnf"] {
+            assert_eq!(
+                Language::from_path(Path::new(name)),
+                Some(Language::Config),
+                "{name} must be a configuration file"
+            );
+        }
+    }
+
+    #[test]
+    fn conf_files_are_detected_only_in_known_directories() {
+        for path in [
+            "etc/nginx/site.conf",
+            "etc/nginx/conf.d/site.conf",
+            "etc/nginx/sites-enabled/site.conf",
+            "etc/ssh/site.conf",
+            "sites-enabled/app.conf",
+        ] {
+            assert_eq!(
+                Language::from_path(Path::new(path)),
+                Some(Language::Config),
+                "{path} must be a configuration file"
+            );
+        }
+
+        for path in ["config/site.conf", "etc/app/site.conf", "notes/nginx.txt"] {
+            assert_eq!(
+                Language::from_path(Path::new(path)),
+                None,
+                "{path} must not be a configuration file"
+            );
+        }
+    }
+
+    #[test]
+    fn config_is_a_parseable_rule_language() {
+        assert_eq!(Language::parse("config"), Some(Language::Config));
+        assert_eq!(Language::Config.as_str(), "config");
     }
 
     #[test]

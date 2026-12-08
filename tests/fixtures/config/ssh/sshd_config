@@ -1,0 +1,5 @@
+Port 22
+HostKeyAlgorithms ssh-ed25519,rsa-sha2-512
+PubkeyAcceptedAlgorithms ssh-rsa,ssh-ed25519
+KexAlgorithms curve25519-sha256,diffie-hellman-group14-sha1
+# KexAlgorithms diffie-hellman-group1-sha1

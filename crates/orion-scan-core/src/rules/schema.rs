@@ -63,7 +63,8 @@ pub struct RuleDef {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PatternDef {
-    /// Source language this pattern applies to.
+    /// Source language this pattern applies to, including `config` for TLS,
+    /// SSH and OpenSSL configuration files.
     pub language: String,
     /// Regular expression, using the `regex` crate syntax.
     pub regex: String,
@@ -92,7 +93,7 @@ pub struct RecommendationDef {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TestDef {
-    /// Source language of the test snippet.
+    /// Source language of the test snippet, including `config`.
     pub language: String,
     /// Snippet the rule is tested against.
     pub code: String,

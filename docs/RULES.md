@@ -99,7 +99,7 @@ exclude_if_followed_by = "abcdefghijklmnopqrstuvwxyz0123456789_"
 
 | Field | Type | Required | Meaning |
 | --- | --- | --- | --- |
-| `language` | string | yes | One of `python`, `javascript`, `typescript`, `java`, `go`, `c`, `cpp`, `rust`. |
+| `language` | string | yes | One of `python`, `javascript`, `typescript`, `java`, `go`, `c`, `cpp`, `rust`, `config`. |
 | `regex` | string | yes | Pattern using the `regex` crate syntax. |
 | `confidence` | float | no | Confidence override for this pattern, in the inclusive range `0.0..=1.0`. |
 
@@ -172,10 +172,19 @@ numbers are one-based, matching the rest of Orion's output.
 
 The `language` field in a pattern or a test must be exactly one of:
 
-`python`, `javascript`, `typescript`, `java`, `go`, `c`, `cpp`, `rust`.
+`python`, `javascript`, `typescript`, `java`, `go`, `c`, `cpp`, `rust`,
+`config`.
 
 Any other value is a validation error naming the rule id and the field
 (`pattern.language` or `test.language`).
+
+`config` targets TLS, SSH and OpenSSL configuration files. A file is treated as
+`config` when its name is `nginx.conf`, `sshd_config`, `ssh_config` or
+`openssl.cnf`, or when it is a `*.conf` file inside a directory named `nginx`,
+`conf.d`, `sites-enabled` or `ssh`. Other `*.conf` files are left unscanned so
+unrelated configuration elsewhere in a repository does not produce false
+positives. Config rules are ordinary line-oriented rules; the engine feeds them
+through the same prefilter, regexes and self-tests as source rules.
 
 ## 7. ID policy
 

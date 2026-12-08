@@ -18,7 +18,7 @@ use crate::lang::Language;
 use crate::rules::RuleSet;
 
 /// Languages in the fixed order used to index [`Prefilter::filters`].
-const LANGUAGES: [Language; 8] = [
+const LANGUAGES: [Language; 9] = [
     Language::Python,
     Language::JavaScript,
     Language::TypeScript,
@@ -27,6 +27,7 @@ const LANGUAGES: [Language; 8] = [
     Language::C,
     Language::Cpp,
     Language::Rust,
+    Language::Config,
 ];
 
 /// A line that contains at least one needle and the rules to run on it.
@@ -213,6 +214,7 @@ const fn language_index(language: Language) -> usize {
         Language::C => 5,
         Language::Cpp => 6,
         Language::Rust => 7,
+        Language::Config => 8,
     }
 }
 

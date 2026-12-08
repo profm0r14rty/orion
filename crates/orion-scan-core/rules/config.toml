@@ -1,0 +1,210 @@
+# Configuration-file rules for TLS and SSH servers.
+#
+# These rules target nginx, OpenSSH and OpenSSL configuration files. They are
+# ordinary rules: matching is line by line and the `config` language only
+# controls which files the engine feeds to them.
+
+[[rule]]
+id = 'ORION-CFG-001'
+name = 'Legacy TLS protocol version'
+family = 'tls-protocol'
+asset_type = "protocol"
+quantum_vulnerable = false
+classically_broken = true
+threat_horizon_years = 1
+needles = ['ssl_protocols']
+
+[[rule.pattern]]
+language = 'config'
+regex = '(?i)^\s*ssl_protocols\b[^;]*TLSv1(?:\.1)?(?:\s|;|$)'
+
+[rule.recommendation]
+algorithm = 'TLS 1.2 or TLS 1.3'
+fips_reference = 'NIST SP 800-52 Rev. 2'
+rationale = 'TLS 1.0 and TLS 1.1 are classically broken protocol versions that no longer meet current security guidance.'
+latency_note = 'Negotiating TLS 1.2 or TLS 1.3 has no measurable latency cost on current hardware.'
+migration_note = 'Remove TLSv1 and TLSv1.1 from the ssl_protocols directive and allow only TLSv1.2 and TLSv1.3.'
+
+[[rule.test]]
+language = 'config'
+code = '''
+server {
+    ssl_protocols TLSv1.2 TLSv1.1;
+}
+'''
+expect = [{ line = 2 }]
+
+[[rule.test]]
+language = 'config'
+code = 'ssl_protocols TLSv1.2 TLSv1.3;'
+expect_none = true
+
+[[rule]]
+id = 'ORION-CFG-002'
+name = 'Weak TLS cipher suite'
+family = 'symmetric-encryption'
+asset_type = "algorithm"
+quantum_vulnerable = false
+classically_broken = true
+threat_horizon_years = 1
+needles = ['ssl_ciphers', 'cipherstring', 'rc4', '3des', 'md5', 'null', 'export', 'des']
+
+[[rule.pattern]]
+language = 'config'
+regex = '(?i)^\s*(?:ssl_ciphers|CipherString)\b[^;]*(?:^|[^A-Za-z0-9!])(?:3DES|RC4|DES|MD5|NULL|EXPORT)(?:$|[^A-Za-z0-9])'
+
+[rule.recommendation]
+algorithm = 'AEAD cipher suites (AES-GCM or ChaCha20-Poly1305)'
+fips_reference = 'NIST SP 800-52 Rev. 2'
+rationale = 'RC4, DES, 3DES, MD5, NULL and EXPORT cipher components are classically broken or provide no confidentiality.'
+latency_note = 'AEAD cipher suites are hardware accelerated on current server CPUs.'
+migration_note = 'Replace the weak tokens in ssl_ciphers or CipherString with an allow-list of AEAD suites.'
+
+[[rule.test]]
+language = 'config'
+code = "ssl_ciphers 'ECDHE-RSA-RC4-SHA:DES-CBC3-SHA:NULL-SHA';"
+expect = [{ line = 1 }]
+
+[[rule.test]]
+language = 'config'
+code = 'CipherString = DES-CBC3-SHA'
+expect = [{ line = 1 }]
+
+[[rule.test]]
+language = 'config'
+code = "ssl_ciphers 'ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384';"
+expect_none = true
+
+[[rule]]
+id = 'ORION-CFG-003'
+name = 'Legacy SSH host key algorithm'
+family = 'signature'
+asset_type = "algorithm"
+quantum_vulnerable = true
+classically_broken = true
+threat_horizon_years = 15
+needles = ['hostkeyalgorithms', 'pubkeyacceptedalgorithms', 'ssh-rsa', 'ssh-dss']
+
+[[rule.pattern]]
+language = 'config'
+regex = '(?i)^\s*(?:HostKeyAlgorithms|PubkeyAcceptedAlgorithms)\b.*\bssh-(?:rsa|dss)\b'
+
+[rule.recommendation]
+algorithm = 'Ed25519 or ML-DSA (FIPS 204)'
+fips_reference = 'FIPS 204'
+rationale = "ssh-rsa and ssh-dss use SHA-1 based signatures that are classically broken, and the underlying RSA and DSA keys are broken by Shor's algorithm."
+latency_note = 'Ed25519 signatures are small and fast; ML-DSA signatures are larger but verification remains practical.'
+migration_note = 'Remove ssh-rsa and ssh-dss from HostKeyAlgorithms and PubkeyAcceptedAlgorithms, and keep RSA keys only through the SHA-2 rsa-sha2 variants during migration.'
+
+[[rule.test]]
+language = 'config'
+code = 'PubkeyAcceptedAlgorithms ssh-rsa,ssh-ed25519'
+expect = [{ line = 1 }]
+
+[[rule.test]]
+language = 'config'
+code = 'HostKeyAlgorithms +ssh-dss'
+expect = [{ line = 1 }]
+
+[[rule.test]]
+language = 'config'
+code = 'HostKeyAlgorithms ssh-ed25519,rsa-sha2-512'
+expect_none = true
+
+[[rule]]
+id = 'ORION-CFG-004'
+name = 'Legacy SSH SHA-1 key exchange'
+family = 'key-exchange'
+asset_type = "algorithm"
+quantum_vulnerable = true
+classically_broken = true
+threat_horizon_years = 15
+needles = ['kexalgorithms', 'diffie-hellman-group1-sha1', 'diffie-hellman-group14-sha1']
+
+[[rule.pattern]]
+language = 'config'
+regex = '(?i)^\s*KexAlgorithms\b.*\bdiffie-hellman-group(?:1|14)-sha1\b'
+
+[rule.recommendation]
+algorithm = 'ML-KEM (FIPS 203) hybrid key exchange'
+fips_reference = 'FIPS 203'
+rationale = "diffie-hellman-group1-sha1 and diffie-hellman-group14-sha1 use SHA-1 with small or dated finite-field groups that are classically broken; finite-field Diffie-Hellman is also broken by Shor's algorithm."
+latency_note = 'Hybrid ML-KEM key exchange adds a small handshake cost but remains practical.'
+migration_note = 'Remove the SHA-1 group key exchange methods from KexAlgorithms and move to hybrid post-quantum key exchange.'
+
+[[rule.test]]
+language = 'config'
+code = 'KexAlgorithms diffie-hellman-group14-sha1,curve25519-sha256'
+expect = [{ line = 1 }]
+
+[[rule.test]]
+language = 'config'
+code = 'KexAlgorithms curve25519-sha256'
+expect_none = true
+
+[[rule]]
+id = 'ORION-CFG-005'
+name = 'Classic elliptic-curve key exchange'
+family = 'key-exchange'
+asset_type = "algorithm"
+quantum_vulnerable = true
+classically_broken = false
+threat_horizon_years = 15
+needles = ['kexalgorithms', 'ecdh-sha2-nistp', 'curve25519']
+
+[[rule.pattern]]
+language = 'config'
+regex = '(?i)^\s*KexAlgorithms\b.*\b(?:ecdh-sha2-nistp(?:256|384|521)|curve25519-sha256(?:@libssh\.org)?)\b'
+
+[rule.recommendation]
+algorithm = 'ML-KEM (FIPS 203) hybrid key exchange'
+fips_reference = 'FIPS 203'
+rationale = "ECDH over NIST curves and X25519 is broken by Shor's algorithm on a sufficiently large quantum computer."
+latency_note = 'Hybrid ML-KEM key exchange adds a modest handshake cost.'
+migration_note = 'Keep classic ECDH only as part of a hybrid with ML-KEM, then retire the classic-only methods.'
+
+[[rule.test]]
+language = 'config'
+code = 'KexAlgorithms curve25519-sha256@libssh.org'
+expect = [{ line = 1 }]
+
+[[rule.test]]
+language = 'config'
+code = 'KexAlgorithms ecdh-sha2-nistp256'
+expect = [{ line = 1 }]
+
+[[rule.test]]
+language = 'config'
+code = 'KexAlgorithms sntrup761x25519-sha512@openssh.com'
+expect_none = true
+
+[[rule]]
+id = 'ORION-CFG-006'
+name = 'Hybrid post-quantum key exchange'
+family = 'pqc-kem'
+asset_type = "algorithm"
+quantum_vulnerable = false
+classically_broken = false
+threat_horizon_years = 0
+needles = ['kexalgorithms', 'sntrup761x25519', 'mlkem768x25519']
+
+[[rule.pattern]]
+language = 'config'
+regex = '(?i)^\s*KexAlgorithms\b.*\b(?:sntrup761x25519|mlkem768x25519)\b'
+
+[rule.recommendation]
+algorithm = 'Hybrid post-quantum key exchange (ML-KEM or NTRU Prime with X25519)'
+fips_reference = 'FIPS 203'
+rationale = 'Hybrid post-quantum key exchange combines a post-quantum KEM with X25519 so the session stays secure if either component is broken.'
+latency_note = 'Hybrid key exchange increases handshake size and CPU cost modestly.'
+migration_note = 'No migration required; keep the hybrid key exchange enabled and prefer it over classic-only methods.'
+
+[[rule.test]]
+language = 'config'
+code = 'KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512@openssh.com'
+expect = [{ line = 1 }]
+
+[[rule.test]]
+language = 'config'
+code = 'KexAlgorithms curve25519-sha256'
+expect_none = true

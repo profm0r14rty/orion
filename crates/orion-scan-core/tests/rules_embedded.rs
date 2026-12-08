@@ -17,8 +17,20 @@ use serde_json::Value;
 /// Number of legacy signature entries and therefore migrated rules.
 const LEGACY_RULE_COUNT: usize = 15;
 
-/// Total embedded rules: the legacy set plus the Rust-only Ed25519 rule.
-const RULE_COUNT: usize = 16;
+/// Rules added on top of the migrated legacy set: the Rust-only Ed25519 rule
+/// plus the six configuration rules.
+const ADDITIONAL_RULE_IDS: &[&str] = &[
+    "ORION-SIG-003",
+    "ORION-CFG-001",
+    "ORION-CFG-002",
+    "ORION-CFG-003",
+    "ORION-CFG-004",
+    "ORION-CFG-005",
+    "ORION-CFG-006",
+];
+
+/// Total embedded rules: the legacy set plus the additional rules.
+const RULE_COUNT: usize = LEGACY_RULE_COUNT + 7;
 
 /// Rules that carry Rust patterns in addition to their legacy patterns.
 const RUST_ENHANCED_RULES: &[&str] = &[
@@ -154,7 +166,7 @@ fn embedded_rules_match_the_legacy_oracle() {
     assert_eq!(
         set.len(),
         RULE_COUNT,
-        "the embedded pack must have 15 rules"
+        "the embedded pack must match the legacy set plus the additional rules"
     );
 
     let mut counters: HashMap<&str, usize> = HashMap::new();
@@ -261,7 +273,7 @@ fn embedded_rules_match_the_legacy_oracle() {
         LEGACY_RULE_COUNT,
         "the golden oracle must define the legacy rules"
     );
-    expected_ids.insert("ORION-SIG-003".to_owned());
+    expected_ids.extend(ADDITIONAL_RULE_IDS.iter().map(|id| (*id).to_owned()));
     let ed25519 = find_rule(set.rules(), "ORION-SIG-003");
     assert_eq!(ed25519.name, "Ed25519", "Rust-only rule name");
     assert_eq!(ed25519.family, "signature", "Rust-only rule family");
