@@ -1,13 +1,17 @@
 //! Core library for Orion, an offline cryptographic inventory scanner.
 //!
-//! The crate currently exposes the shared typed data model and error types
-//! used by every later scanning, risk, recommendation and export phase.
+//! The crate exposes the shared typed data model and error types, rule packs,
+//! language detection, the file walker, the matching engine, and the public
+//! [`scan`] entry point together with the [`Scanner`] extension trait.
+//! Risk assessment, recommendations and exporters build on those results.
 
 pub mod engine;
 pub mod error;
 pub mod lang;
 pub mod model;
 pub mod rules;
+pub mod scan;
+pub mod scanner;
 pub mod walk;
 
 pub use error::{OrionError, Result};
@@ -16,6 +20,10 @@ pub use model::{
     RiskLevel, ScanReport, ScoredFinding,
 };
 pub use rules::{ExpectedMatch, Language, Pattern, Rule, RuleSet, RuleTest};
+pub use scan::{
+    Progress, ScanFindings, ScanRequest, SkipReason, SkippedFile, builtin_scanners, scan,
+};
+pub use scanner::{FileContext, RegexScanner, Scanner};
 pub use walk::{FileEntry, WalkOptions, WalkReport};
 
 /// Crate version taken from Cargo package metadata.
