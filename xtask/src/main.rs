@@ -6,11 +6,18 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-use clap::CommandFactory;
+use clap::{CommandFactory, Parser as _};
 use clap_complete::Shell;
 use orion_scan::cli::Cli;
 
 mod bench;
+mod commit_graph;
+mod proc;
+
+/// The vendored `commit_graph` submodules reach the repository probe through
+/// `crate::sample_check::git_repository_present`, so that path must exist at
+/// the crate root. The function itself lives in [`commit_graph`].
+use commit_graph as sample_check;
 
 const USAGE: &str = "usage: cargo xtask <command>";
 
@@ -21,6 +28,7 @@ fn main() -> ExitCode {
         Some("parity") if args.next().is_none() => run_parity(),
         Some("gen-assets") if args.next().is_none() => run_gen_assets(),
         Some("bench") => run_bench(args.collect()),
+        Some("commit-graph") => run_commit_graph(args.collect()),
         Some(command) => {
             err_line(format_args!("{USAGE}"));
             err_line(format_args!("unknown command: {command}"));
@@ -72,6 +80,39 @@ fn run_bench(rest: Vec<String>) -> ExitCode {
         return ExitCode::from(3);
     };
     bench::run(&root, quick)
+}
+
+/// The command-line shape of `cargo xtask commit-graph`. The flags come from
+/// the vendored generator so its interface stays exactly as documented.
+#[derive(clap::Parser)]
+#[command(
+    name = "cargo xtask commit-graph",
+    about = "Generate the commit graph document and its SVG cards"
+)]
+struct CommitGraph {
+    #[command(flatten)]
+    args: commit_graph::CommitGraphArgs,
+}
+
+/// Route `cargo xtask commit-graph ...` to the vendored generator.
+fn run_commit_graph(rest: Vec<String>) -> ExitCode {
+    let argv = std::iter::once(String::from("cargo xtask commit-graph")).chain(rest);
+    let parsed = match CommitGraph::try_parse_from(argv) {
+        Ok(parsed) => parsed,
+        Err(error) => {
+            // `--help` and `--version` print on stdout; a usage error on stderr.
+            let _ = error.print();
+            return ExitCode::from(u8::try_from(error.exit_code()).unwrap_or(2));
+        }
+    };
+
+    match commit_graph::cmd_commit_graph(parsed.args) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            err_line(format_args!("commit-graph failed: {error:#}"));
+            ExitCode::from(3)
+        }
+    }
 }
 
 fn run_gen_assets() -> ExitCode {

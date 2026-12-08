@@ -16,6 +16,16 @@
 //! afterwards. `--source local` is an offline escape hatch for inspection
 //! only: such a graph must not be committed.
 
+// vendored from CLIMB: the copied generator keeps its own formatting, output
+// macros and dead-code surface (the docs-check entry point waits for its task).
+#![allow(dead_code, unused_imports)]
+#![allow(
+    clippy::collapsible_if,
+    clippy::disallowed_macros,
+    clippy::needless_pass_by_value,
+    clippy::redundant_clone
+)]
+
 mod check;
 mod svg;
 pub(crate) mod text;
@@ -604,6 +614,29 @@ fn run_git(root: &Path, args: &[&str]) -> Result<Vec<u8>> {
     )
     .context("failed to run git")?;
     Ok(output.stdout)
+}
+
+/// True when `root` sits inside a git work tree.
+///
+/// A source tarball carries the committed artifacts but no `.git`, so the
+/// history-dependent documentation checks are skipped rather than failed.
+/// Asking git also accepts a worktree whose `.git` is a file, which a
+/// `Path::join(".git").exists()` probe would miss.
+pub(crate) fn git_repository_present(root: &Path) -> bool {
+    let mut command = history_git();
+    command
+        .arg("-C")
+        .arg(root)
+        .args(["rev-parse", "--is-inside-work-tree"]);
+    proc::run_raw(
+        &mut command,
+        Duration::from_secs(60),
+        "git rev-parse --is-inside-work-tree",
+    )
+    .map(|output| {
+        output.status.success() && String::from_utf8_lossy(&output.stdout).trim() == "true"
+    })
+    .unwrap_or(false)
 }
 
 /// True when the repository is a shallow checkout.
