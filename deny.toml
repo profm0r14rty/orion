@@ -4,6 +4,9 @@ targets = []
 [advisories]
 version = 2
 yanked = "deny"
+ignore = [
+    { id = "RUSTSEC-2026-0192", reason = "unmaintained advisory (no vulnerability); used only by xtask to outline bundled fonts when generating README artwork; never linked into the orion binary; parses only fonts in this repository; replacement by skrifa tracked as Phase V2-F1" },
+]
 
 [licenses]
 version = 2
