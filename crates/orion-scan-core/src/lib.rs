@@ -5,12 +5,14 @@
 
 pub mod error;
 pub mod model;
+pub mod rules;
 
 pub use error::{OrionError, Result};
 pub use model::{
     AssetType, Context, Finding, FindingSpec, MAX_MATCHED_TEXT_CHARS, Method, Recommendation, Risk,
     RiskLevel, ScanReport, ScoredFinding,
 };
+pub use rules::{ExpectedMatch, Language, Pattern, Rule, RuleSet, RuleTest};
 
 /// Crate version taken from Cargo package metadata.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

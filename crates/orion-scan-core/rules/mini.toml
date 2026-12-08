@@ -1,0 +1,36 @@
+# Tiny valid rule used by loader tests and to keep `RuleSet::embedded()` non-empty.
+# It is intentionally synthetic; real rule packs live alongside it in this directory.
+
+[[rule]]
+id = "ORION-MINI-001"
+name = "Mini test cipher"
+family = "MINI"
+asset_type = "algorithm"
+quantum_vulnerable = true
+classically_broken = false
+threat_horizon_years = 15
+needles = ["minicipher"]
+exclude_if_followed_by = "abcdefghijklmnopqrstuvwxyz0123456789_"
+key_size_regex = 'minicipher[_-]?(\d+)'
+
+[[rule.pattern]]
+language = "python"
+regex = '\bminicipher\b'
+confidence = 0.9
+
+[rule.recommendation]
+algorithm = "ML-KEM (FIPS 203)"
+fips_reference = "FIPS 203"
+rationale = "Quantum-resistant key encapsulation."
+latency_note = "Comparable to RSA key exchange."
+migration_note = "Requires a hybrid rollout."
+
+[[rule.test]]
+language = "python"
+code = "cipher = minicipher(2048)"
+expect = [{ line = 1, key_size_bits = 2048 }]
+
+[[rule.test]]
+language = "python"
+code = "cipher = aescipher()"
+expect_none = true
