@@ -2,3 +2,6 @@ Orion
 Copyright 2026 Pratyay Mukherjee
 
 This product includes the CycloneDX specification JSON schemas (Apache-2.0).
+
+Commit-graph generator adapted from CLIMB (https://github.com/aiori-hackathon/A3-PS036-TC529), MIT, Copyright (c) 2026 CLIMB Team.
+Fonts Instrument Serif and JetBrains Mono are under the SIL Open Font License 1.1 (see assets/fonts).
