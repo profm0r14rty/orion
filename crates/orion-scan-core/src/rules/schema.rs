@@ -114,3 +114,33 @@ pub struct ExpectedDef {
     #[serde(default)]
     pub key_size_bits: Option<u32>,
 }
+
+/// A complete library map file: a top-level array of `[[library]]` tables.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LibraryFile {
+    /// The libraries declared by this file.
+    #[serde(default, rename = "library")]
+    pub libraries: Vec<LibraryDef>,
+}
+
+/// One `[[library]]` table.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LibraryDef {
+    /// Dependency ecosystem: `pypi`, `npm`, `go`, `maven` or `cargo`.
+    pub ecosystem: String,
+    /// Lowercase package/module name.
+    pub name: String,
+    /// Broad algorithm family.
+    pub family: String,
+    /// Human-readable label used as the finding's algorithm name.
+    pub label: String,
+    /// Whether Shor or Grover breaks the library's default primitives.
+    pub quantum_vulnerable: bool,
+    /// Why the library is or is not quantum-vulnerable.
+    pub note: String,
+    /// Optional CycloneDX asset classification; defaults to `algorithm`.
+    #[serde(default)]
+    pub asset_type: Option<AssetType>,
+}

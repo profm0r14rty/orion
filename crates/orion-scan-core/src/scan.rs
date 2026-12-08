@@ -17,6 +17,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use rayon::prelude::*;
 
 use crate::error::Result;
+use crate::manifest::ManifestScanner;
 use crate::model::Finding;
 use crate::scanner::{FileContext, RegexScanner, Scanner};
 use crate::walk::{FileEntry, WalkOptions, walk};
@@ -92,14 +93,18 @@ impl ScanRequest {
     }
 }
 
-/// The scanners enabled by default: the embedded regex engine.
+/// The scanners enabled by default: the embedded regex engine and the
+/// dependency-manifest library scanner.
 ///
 /// # Errors
 ///
-/// Returns [`crate::OrionError::Rule`] when the embedded rule set fails to
-/// load.
+/// Returns [`crate::OrionError::Rule`] when the embedded rules or library map
+/// fail to load.
 pub fn builtin_scanners() -> Result<Vec<Arc<dyn Scanner>>> {
-    Ok(vec![Arc::new(RegexScanner::embedded()?)])
+    Ok(vec![
+        Arc::new(RegexScanner::embedded()?),
+        Arc::new(ManifestScanner::embedded()?),
+    ])
 }
 
 /// Deterministic result of one scan.

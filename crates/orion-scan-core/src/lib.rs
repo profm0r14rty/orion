@@ -8,6 +8,7 @@
 pub mod engine;
 pub mod error;
 pub mod lang;
+pub mod manifest;
 pub mod model;
 pub mod rules;
 pub mod scan;
@@ -15,11 +16,16 @@ pub mod scanner;
 pub mod walk;
 
 pub use error::{OrionError, Result};
+pub use manifest::{
+    LIBRARY_CONFIDENCE, LIBRARY_RULE_ID, ManifestDependency, ManifestScanner, parse_manifest,
+};
 pub use model::{
     AssetType, Context, Finding, FindingSpec, MAX_MATCHED_TEXT_CHARS, Method, Recommendation, Risk,
     RiskLevel, ScanReport, ScoredFinding,
 };
-pub use rules::{ExpectedMatch, Language, Pattern, Rule, RuleSet, RuleTest};
+pub use rules::{
+    Ecosystem, ExpectedMatch, Language, LibraryEntry, LibraryMap, Pattern, Rule, RuleSet, RuleTest,
+};
 pub use scan::{
     Progress, ScanFindings, ScanRequest, SkipReason, SkippedFile, builtin_scanners, scan,
 };
