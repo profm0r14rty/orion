@@ -1,4 +1,16 @@
 //! Core library for Orion, an offline cryptographic inventory scanner.
+//!
+//! The crate currently exposes the shared typed data model and error types
+//! used by every later scanning, risk, recommendation and export phase.
+
+pub mod error;
+pub mod model;
+
+pub use error::{OrionError, Result};
+pub use model::{
+    AssetType, Context, Finding, FindingSpec, MAX_MATCHED_TEXT_CHARS, Method, Recommendation, Risk,
+    RiskLevel, ScanReport, ScoredFinding,
+};
 
 /// Crate version taken from Cargo package metadata.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
