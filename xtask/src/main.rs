@@ -10,6 +10,8 @@ use clap::CommandFactory;
 use clap_complete::Shell;
 use orion_scan::cli::Cli;
 
+mod bench;
+
 const USAGE: &str = "usage: cargo xtask <command>";
 
 fn main() -> ExitCode {
@@ -18,6 +20,7 @@ fn main() -> ExitCode {
     match args.next().as_deref() {
         Some("parity") if args.next().is_none() => run_parity(),
         Some("gen-assets") if args.next().is_none() => run_gen_assets(),
+        Some("bench") => run_bench(args.collect()),
         Some(command) => {
             err_line(format_args!("{USAGE}"));
             err_line(format_args!("unknown command: {command}"));
@@ -48,6 +51,27 @@ fn repo_root() -> Option<PathBuf> {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .map(Path::to_path_buf)
+}
+
+/// Route `cargo xtask bench [--quick]` to the performance task.
+fn run_bench(rest: Vec<String>) -> ExitCode {
+    let mut quick = false;
+    for argument in rest {
+        match argument.as_str() {
+            "--quick" => quick = true,
+            other => {
+                err_line(format_args!("{USAGE}"));
+                err_line(format_args!("unknown bench option: {other}"));
+                return ExitCode::from(2);
+            }
+        }
+    }
+
+    let Some(root) = repo_root() else {
+        err_line(format_args!("cannot locate the repository root"));
+        return ExitCode::from(3);
+    };
+    bench::run(&root, quick)
 }
 
 fn run_gen_assets() -> ExitCode {
