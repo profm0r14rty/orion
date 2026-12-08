@@ -451,9 +451,10 @@ expect_none = true
     #[test]
     fn embedded_rules_load() {
         let set = RuleSet::embedded().expect("embedded rules must load");
+        assert_eq!(set.len(), 15, "the migrated pack must contain 15 rules");
         assert!(
-            set.rules().iter().any(|rule| rule.id == "ORION-MINI-001"),
-            "embedded mini rule must be present"
+            set.rules().iter().any(|rule| rule.id == "ORION-ASYM-001"),
+            "the migrated RSA rule must be present"
         );
     }
 
