@@ -1,0 +1,25 @@
+---
+source: crates/orion-scan/src/ui/mod.rs
+expression: rendered
+---
+{o}rion.
+
+target   hostile^[[31mrepo
+files    3
+duration 1.23s
+rules    22
+
+RISK  ALGORITHM             WHERE
+      KEY   NIST TARGET
+CRIT  RSA-1024              [bold red]x[/].py:12
+      1024  ML-KEM (FIPS 203)
+HIGH  RSA^[[0m-2048         esc^[[31m.py:5
+      2048  ML-KEM <script>
+MED   ECDSA-256             bidi\u{202e}.py:1
+      256   ML-DSA (FIPS 204)
+
+critical     ████████████████████   1
+high         ████████████████████   1
+medium       ████████████████████   1
+
+exit 1: 2 findings at or above --fail-on high

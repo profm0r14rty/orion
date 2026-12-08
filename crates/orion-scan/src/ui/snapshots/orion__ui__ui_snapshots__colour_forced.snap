@@ -1,0 +1,24 @@
+---
+source: crates/orion-scan/src/ui/mod.rs
+expression: rendered
+---
+[38;2;235;94;40m{[0m[38;2;204;197;185mo[0m[38;2;235;94;40m}[0mrion.
+
+target   demo_repo
+files    42
+duration 1.23s
+rules    22
+
+RISK  ALGORITHM             WHERE                                                         KEY   NIST TARGET
+[38;2;255;93;93mCRIT[0m  RSA-1024              src/legacy/rsa.py:12                                          1024  ML-KEM (FIPS 203)
+[38;2;255;154;60mHIGH[0m  ECDSA-256             src/keys/sign.py:7                                            256   ML-DSA (FIPS 204)
+[38;2;255;210;63mMED[0m   RSA-2048              src/auth/token.py:44                                          2048  ML-KEM (FIPS 203)
+[38;2;76;195;255mLOW[0m   RSA-4096              src/vault/wrap.py:90                                          4096  ML-KEM (FIPS 203)
+
+[38;2;255;93;93mcritical    [0m ██████████░░░░░░░░░░   1
+[38;2;255;154;60mhigh        [0m ██████████░░░░░░░░░░   1
+[38;2;255;210;63mmedium      [0m ██████████░░░░░░░░░░   1
+[38;2;76;195;255mlow         [0m ██████████░░░░░░░░░░   1
+[38;2;74;222;128mquantum-safe[0m ████████████████████   2
+
+exit 1: 2 findings at or above --fail-on high

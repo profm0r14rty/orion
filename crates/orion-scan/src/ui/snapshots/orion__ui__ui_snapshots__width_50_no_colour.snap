@@ -1,0 +1,38 @@
+---
+source: crates/orion-scan/src/ui/mod.rs
+expression: rendered
+---
+{o}rion.
+
+target   demo_repo
+files    42
+duration 1.23s
+rules    22
+
+  CRIT  RSA-1024
+  where:   src/legacy/rsa.py:12
+  key:     1024
+  nist:    ML-KEM (FIPS 203)
+
+  HIGH  ECDSA-256
+  where:   src/keys/sign.py:7
+  key:     256
+  nist:    ML-DSA (FIPS 204)
+
+  MED   RSA-2048
+  where:   src/auth/token.py:44
+  key:     2048
+  nist:    ML-KEM (FIPS 203)
+
+  LOW   RSA-4096
+  where:   src/vault/wrap.py:90
+  key:     4096
+  nist:    ML-KEM (FIPS 203)
+
+critical     ██████████░░░░░░░░░░   1
+high         ██████████░░░░░░░░░░   1
+medium       ██████████░░░░░░░░░░   1
+low          ██████████░░░░░░░░░░   1
+quantum-safe ████████████████████   2
+
+exit 1: 2 findings at or above --fail-on high

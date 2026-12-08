@@ -25,4 +25,5 @@ workspace = true
 
 [dev-dependencies]
 assert_cmd = "2.2.2"
+insta = "1.49.0"
 proptest = "1.12.0"

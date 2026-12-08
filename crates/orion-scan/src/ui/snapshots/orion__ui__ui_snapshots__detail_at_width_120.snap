@@ -1,0 +1,32 @@
+---
+source: crates/orion-scan/src/ui/mod.rs
+expression: rendered
+---
+{o}rion.
+
+target   demo_repo
+files    42
+duration 1.23s
+rules    22
+
+RISK  ALGORITHM             WHERE                                                         KEY   NIST TARGET
+CRIT  RSA-1024              src/legacy/rsa.py:12                                          1024  ML-KEM (FIPS 203)
+  reason:  Quantum-resistant key encapsulation.
+  migrate: Replace RSA with ML-KEM.
+HIGH  ECDSA-256             src/keys/sign.py:7                                            256   ML-DSA (FIPS 204)
+  reason:  Quantum-resistant signatures.
+  migrate: Replace ECDSA with ML-DSA.
+MED   RSA-2048              src/auth/token.py:44                                          2048  ML-KEM (FIPS 203)
+  reason:  Quantum-resistant key encapsulation.
+  migrate: Migrate RSA-2048 soon.
+LOW   RSA-4096              src/vault/wrap.py:90                                          4096  ML-KEM (FIPS 203)
+  reason:  Quantum-resistant key encapsulation.
+  migrate: Monitor RSA-4096 for now.
+
+critical     ██████████░░░░░░░░░░   1
+high         ██████████░░░░░░░░░░   1
+medium       ██████████░░░░░░░░░░   1
+low          ██████████░░░░░░░░░░   1
+quantum-safe ████████████████████   2
+
+exit 1: 2 findings at or above --fail-on high
