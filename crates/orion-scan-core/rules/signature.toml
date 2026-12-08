@@ -128,6 +128,14 @@ regex = 'ECDSA_do_sign\s*\('
 language = 'cpp'
 regex = 'EVP_PKEY_EC\b'
 
+[[rule.pattern]]
+language = 'rust'
+regex = '\becdsa::'
+
+[[rule.pattern]]
+language = 'rust'
+regex = '\bring::signature::ECDSA'
+
 [rule.recommendation]
 algorithm = 'ML-DSA (FIPS 204)'
 fips_reference = 'FIPS 204'
@@ -144,6 +152,16 @@ expect = [{ line = 1 }]
 [[rule.test]]
 language = 'javascript'
 code = 'const ecSigningKey = loadKey("signing.pem");'
+expect_none = true
+
+[[rule.test]]
+language = 'rust'
+code = 'use ecdsa::SigningKey;'
+expect = [{ line = 1 }]
+
+[[rule.test]]
+language = 'rust'
+code = 'let key = ecdsa_public_key_bytes(&signing_key);'
 expect_none = true
 
 [[rule]]
@@ -269,4 +287,35 @@ expect = [{ line = 1, key_size_bits = 512 }]
 [[rule.test]]
 language = 'python'
 code = 'dsa_key = load_dsa_key("demo.pem")'
+expect_none = true
+
+[[rule]]
+id = 'ORION-SIG-003'
+name = 'Ed25519'
+family = 'signature'
+asset_type = "algorithm"
+quantum_vulnerable = true
+classically_broken = false
+threat_horizon_years = 15
+needles = ['ed25519']
+
+[[rule.pattern]]
+language = 'rust'
+regex = '\bed25519_dalek::'
+
+[rule.recommendation]
+algorithm = 'ML-DSA (FIPS 204)'
+fips_reference = 'FIPS 204'
+rationale = '''Ed25519 signatures are broken by Shor's algorithm. ML-DSA is the NIST-selected lattice-based signature scheme. For a conservative hash-based alternative, consider SLH-DSA (FIPS 205).'''
+latency_note = 'ML-DSA signing is fast; verification is slower and signatures are larger (2.4-4.6 KB) than Ed25519.'
+migration_note = 'Replace Ed25519 signing and verification with ML-DSA; consider SLH-DSA where hash-based assurance is preferred.'
+
+[[rule.test]]
+language = 'rust'
+code = 'let signing_key = ed25519_dalek::SigningKey::generate(&mut csprng);'
+expect = [{ line = 1 }]
+
+[[rule.test]]
+language = 'rust'
+code = 'let verifying_key = ed25519_public_key_from_bytes(&bytes);'
 expect_none = true

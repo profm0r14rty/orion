@@ -514,6 +514,18 @@ regex = '\bAES_256\b'
 language = 'cpp'
 regex = '\baes_\d+_\w+\b'
 
+[[rule.pattern]]
+language = 'rust'
+regex = '\baes::Aes128\b'
+
+[[rule.pattern]]
+language = 'rust'
+regex = '\baes::Aes256\b'
+
+[[rule.pattern]]
+language = 'rust'
+regex = '\baes_gcm::'
+
 [rule.recommendation]
 algorithm = 'AES-256.'
 fips_reference = 'N/A'
@@ -530,4 +542,19 @@ expect = [{ line = 1, key_size_bits = 256 }]
 [[rule.test]]
 language = 'python'
 code = 'aesgcm = AESGCM(key)'
+expect_none = true
+
+[[rule.test]]
+language = 'rust'
+code = 'let cipher = aes::Aes128::new(&key);'
+expect = [{ line = 1 }]
+
+[[rule.test]]
+language = 'rust'
+code = 'let cipher = aes_gcm::Aes256Gcm::new(&key);'
+expect = [{ line = 1 }]
+
+[[rule.test]]
+language = 'rust'
+code = 'let digest = aes_encrypt_disabled(data);'
 expect_none = true

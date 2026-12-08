@@ -121,6 +121,14 @@ regex = 'EVP_PKEY_RSA\b'
 language = 'cpp'
 regex = 'RSA_generate_key_ex\s*\('
 
+[[rule.pattern]]
+language = 'rust'
+regex = '\brsa::RsaPrivateKey::new\b'
+
+[[rule.pattern]]
+language = 'rust'
+regex = '\bopenssl::rsa::Rsa::generate\b'
+
 [rule.recommendation]
 algorithm = 'ML-KEM (FIPS 203)'
 fips_reference = 'FIPS 203'
@@ -137,6 +145,16 @@ expect = [{ line = 1, key_size_bits = 1024 }]
 [[rule.test]]
 language = 'python'
 code = 'key = rsa_public_key_from_pem("demo.pem")'
+expect_none = true
+
+[[rule.test]]
+language = 'rust'
+code = 'let key = rsa::RsaPrivateKey::new(&mut rng, 2048)?;'
+expect = [{ line = 1 }]
+
+[[rule.test]]
+language = 'rust'
+code = 'let key = rsa::RsaPublicKey::new(n, e)?;'
 expect_none = true
 
 [[rule]]
@@ -333,6 +351,18 @@ regex = 'EC_KEY_new\s*\('
 language = 'cpp'
 regex = 'ECDH_compute_key\s*\('
 
+[[rule.pattern]]
+language = 'rust'
+regex = '\bp256::(?:ecdh|SecretKey|EphemeralSecret)\b'
+
+[[rule.pattern]]
+language = 'rust'
+regex = '\bp384::(?:ecdh|SecretKey|EphemeralSecret)\b'
+
+[[rule.pattern]]
+language = 'rust'
+regex = '\bk256::(?:ecdh|SecretKey|EphemeralSecret)\b'
+
 [rule.recommendation]
 algorithm = 'ML-KEM (FIPS 203)'
 fips_reference = 'FIPS 203'
@@ -349,6 +379,16 @@ expect = [{ line = 1 }]
 [[rule.test]]
 language = 'javascript'
 code = 'const ecPoint = encodePoint(publicKey);'
+expect_none = true
+
+[[rule.test]]
+language = 'rust'
+code = 'let secret = p256::ecdh::EphemeralSecret::random(&mut OsRng);'
+expect = [{ line = 1 }]
+
+[[rule.test]]
+language = 'rust'
+code = 'let secret = p256::AffinePoint::GENERATOR;'
 expect_none = true
 
 [[rule]]

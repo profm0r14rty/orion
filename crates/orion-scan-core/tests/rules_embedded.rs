@@ -15,7 +15,23 @@ use orion_scan_core::rules::{Language, Rule, RuleSet};
 use serde_json::Value;
 
 /// Number of legacy signature entries and therefore migrated rules.
-const RULE_COUNT: usize = 15;
+const LEGACY_RULE_COUNT: usize = 15;
+
+/// Total embedded rules: the legacy set plus the Rust-only Ed25519 rule.
+const RULE_COUNT: usize = 16;
+
+/// Rules that carry Rust patterns in addition to their legacy patterns.
+const RUST_ENHANCED_RULES: &[&str] = &[
+    "ORION-ASYM-001",
+    "ORION-ASYM-003",
+    "ORION-HASH-001",
+    "ORION-HASH-002",
+    "ORION-PQC-001",
+    "ORION-PQC-002",
+    "ORION-SIG-001",
+    "ORION-SIG-003",
+    "ORION-SYM-004",
+];
 
 fn repo_path(relative: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(relative)
@@ -231,9 +247,44 @@ fn embedded_rules_match_the_legacy_oracle() {
         }
 
         assert_eq!(
-            rule.patterns.len(),
+            rule.patterns
+                .iter()
+                .filter(|pattern| pattern.language != Language::Rust)
+                .count(),
             expected_count,
-            "rule {id} pattern count must only grow by the typescript/c/cpp duplicates"
+            "rule {id} legacy pattern count must only grow by the typescript/c/cpp duplicates"
+        );
+    }
+
+    assert_eq!(
+        expected_ids.len(),
+        LEGACY_RULE_COUNT,
+        "the golden oracle must define the legacy rules"
+    );
+    expected_ids.insert("ORION-SIG-003".to_owned());
+    let ed25519 = find_rule(set.rules(), "ORION-SIG-003");
+    assert_eq!(ed25519.name, "Ed25519", "Rust-only rule name");
+    assert_eq!(ed25519.family, "signature", "Rust-only rule family");
+
+    for id in RUST_ENHANCED_RULES {
+        let rule = find_rule(set.rules(), id);
+        assert!(
+            rule.patterns
+                .iter()
+                .any(|pattern| pattern.language == Language::Rust),
+            "rule {id} must carry at least one Rust pattern"
+        );
+        assert!(
+            rule.tests
+                .iter()
+                .any(|test| { test.language == Language::Rust && !test.expect.is_empty() }),
+            "rule {id} must carry a Rust positive test"
+        );
+        assert!(
+            rule.tests
+                .iter()
+                .any(|test| { test.language == Language::Rust && test.expect_none }),
+            "rule {id} must carry a Rust negative test"
         );
     }
 

@@ -461,10 +461,14 @@ expect_none = true
     #[test]
     fn embedded_rules_load() {
         let set = RuleSet::embedded().expect("embedded rules must load");
-        assert_eq!(set.len(), 15, "the migrated pack must contain 15 rules");
+        assert_eq!(set.len(), 16, "the migrated pack must contain 16 rules");
         assert!(
             set.rules().iter().any(|rule| rule.id == "ORION-ASYM-001"),
             "the migrated RSA rule must be present"
+        );
+        assert!(
+            set.rules().iter().any(|rule| rule.id == "ORION-SIG-003"),
+            "the Rust-only Ed25519 rule must be present"
         );
     }
 

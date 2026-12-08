@@ -140,6 +140,14 @@ regex = 'Kyber\b'
 language = 'cpp'
 regex = 'crypto_kem\b'
 
+[[rule.pattern]]
+language = 'rust'
+regex = '\bml_kem\b'
+
+[[rule.pattern]]
+language = 'rust'
+regex = '\bpqcrypto_\w*(?:kem|kyber)\w*::'
+
 [rule.recommendation]
 algorithm = 'ML-KEM (FIPS 203)'
 fips_reference = 'FIPS 203'
@@ -156,6 +164,16 @@ expect = [{ line = 1 }]
 [[rule.test]]
 language = 'python'
 code = 'ml_kem_disabled = True'
+expect_none = true
+
+[[rule.test]]
+language = 'rust'
+code = 'use ml_kem::{MlKem768, KemCore};'
+expect = [{ line = 1 }]
+
+[[rule.test]]
+language = 'rust'
+code = 'let ml_kem_disabled = true;'
 expect_none = true
 
 [[rule]]
@@ -288,6 +306,14 @@ regex = 'dilithium\b'
 language = 'cpp'
 regex = 'Dilithium\b'
 
+[[rule.pattern]]
+language = 'rust'
+regex = '\bml_dsa\b'
+
+[[rule.pattern]]
+language = 'rust'
+regex = '\bpqcrypto_\w*(?:dsa|dilithium)\w*::'
+
 [rule.recommendation]
 algorithm = 'ML-DSA (FIPS 204)'
 fips_reference = 'FIPS 204'
@@ -304,6 +330,16 @@ expect = [{ line = 1 }]
 [[rule.test]]
 language = 'python'
 code = 'mldsa_disabled = True'
+expect_none = true
+
+[[rule.test]]
+language = 'rust'
+code = 'use ml_dsa::{MlDsa65, SigningKey};'
+expect = [{ line = 1 }]
+
+[[rule.test]]
+language = 'rust'
+code = 'let ml_dsa_disabled = true;'
 expect_none = true
 
 [[rule]]

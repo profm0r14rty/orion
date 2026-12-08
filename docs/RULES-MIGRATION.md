@@ -23,29 +23,31 @@ new rule pack for the mapped languages.
 
 | Legacy name | New ID | File | Old patterns | New patterns |
 | --- | --- | --- | ---: | ---: |
-| RSA | ORION-ASYM-001 | asymmetric.toml | 20 | 27 |
+| RSA | ORION-ASYM-001 | asymmetric.toml | 20 | 29 |
 | DH | ORION-ASYM-002 | asymmetric.toml | 12 | 17 |
-| ECDH | ORION-ASYM-003 | asymmetric.toml | 16 | 22 |
-| ECDSA | ORION-SIG-001 | signature.toml | 21 | 29 |
+| ECDH | ORION-ASYM-003 | asymmetric.toml | 16 | 25 |
+| ECDSA | ORION-SIG-001 | signature.toml | 21 | 31 |
 | DSA | ORION-SIG-002 | signature.toml | 18 | 24 |
+| Ed25519 | ORION-SIG-003 | signature.toml | 0 | 1 |
 | ECC generic key generation | ORION-ASYM-004 | asymmetric.toml | 22 | 29 |
-| MD5 | ORION-HASH-001 | hash.toml | 18 | 26 |
-| SHA-1 | ORION-HASH-002 | hash.toml | 21 | 30 |
+| MD5 | ORION-HASH-001 | hash.toml | 18 | 27 |
+| SHA-1 | ORION-HASH-002 | hash.toml | 21 | 31 |
 | DES | ORION-SYM-001 | symmetric.toml | 15 | 22 |
 | 3DES | ORION-SYM-002 | symmetric.toml | 15 | 21 |
 | RC4 | ORION-SYM-003 | symmetric.toml | 14 | 18 |
-| AES | ORION-SYM-004 | symmetric.toml | 29 | 41 |
-| ML-KEM | ORION-PQC-001 | pqc.toml | 23 | 32 |
-| ML-DSA | ORION-PQC-002 | pqc.toml | 22 | 30 |
+| AES | ORION-SYM-004 | symmetric.toml | 29 | 44 |
+| ML-KEM | ORION-PQC-001 | pqc.toml | 23 | 34 |
+| ML-DSA | ORION-PQC-002 | pqc.toml | 22 | 32 |
 | SLH-DSA | ORION-PQC-003 | pqc.toml | 18 | 26 |
 
-Totals: 284 legacy patterns, 394 emitted patterns.
+Totals: 284 legacy patterns, 411 emitted patterns (394 legacy-derived plus
+17 Rust patterns).
 
-The new count is larger only because of language expansion: every
-legacy `javascript` pattern is emitted once for `javascript` and once
-for `typescript`, and every legacy `c_cpp` pattern is emitted once for
-`c` and once for `cpp`. No pattern is added, removed or rewritten
-beyond that duplication.
+Before the Rust pattern additions, the new count was larger only because of
+language expansion: every legacy `javascript` pattern is emitted once for
+`javascript` and once for `typescript`, and every legacy `c_cpp` pattern is
+emitted once for `c` and once for `cpp`. No legacy pattern is added, removed
+or rewritten beyond that duplication.
 
 Strings are emitted as TOML literal strings so backslashes are never
 reinterpreted. Values that contain a single quote (for example the
@@ -108,3 +110,29 @@ positive; its negative is `DES-CBC`, which exercises the
 - `ORION-PQC-001`: `tests/fixtures/demo_repo/modern/crypto.py:11`
 - `ORION-PQC-002`: `tests/fixtures/demo_project/quantum/pqc_utils.py:11`
 - `ORION-PQC-003`: `tests/fixtures/demo_project/quantum/slh_signer.py:15`
+
+## Rust pattern additions
+
+Common Rust crypto crates were added as `language = 'rust'` patterns. No
+existing pattern was changed, removed or reordered. Each touched rule also
+carries a Rust positive and a Rust negative `[[rule.test]]`.
+
+| Rule | Rust crates / paths detected | Added patterns |
+| --- | --- | ---: |
+| `ORION-ASYM-001` RSA | `rsa::RsaPrivateKey::new`, `openssl::rsa::Rsa::generate` | 2 |
+| `ORION-ASYM-003` ECDH | `p256::`, `p384::`, `k256::` (`ecdh`, `SecretKey`, `EphemeralSecret`) | 3 |
+| `ORION-SIG-001` ECDSA | `ecdsa::`, `ring::signature::ECDSA` | 2 |
+| `ORION-SIG-003` Ed25519 | `ed25519_dalek::` (new Rust-only rule) | 1 |
+| `ORION-SYM-004` AES | `aes::Aes128`, `aes::Aes256`, `aes_gcm::` | 3 |
+| `ORION-HASH-001` MD5 | `md5::` | 1 |
+| `ORION-HASH-002` SHA-1 | `sha1::` | 1 |
+| `ORION-PQC-001` ML-KEM | `ml_kem`, `pqcrypto_*kem*`, `pqcrypto_*kyber*` | 2 |
+| `ORION-PQC-002` ML-DSA | `ml_dsa`, `pqcrypto_*dsa*`, `pqcrypto_*dilithium*` | 2 |
+
+`ORION-SIG-003` is the only new rule. It exists because the legacy table has
+no Ed25519 entry, and `ed25519_dalek` contains none of the existing signature
+needles (`ec`, `dss`, `elliptic`), so an existing rule could not see it through
+the Aho-Corasick prefilter.
+
+Every Rust pattern contains a needle owned by its rule, preserving the
+prefilter invariant described above.

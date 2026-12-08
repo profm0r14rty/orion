@@ -116,6 +116,10 @@ regex = 'MD5_Final\s*\('
 language = 'cpp'
 regex = '\bMD5\b'
 
+[[rule.pattern]]
+language = 'rust'
+regex = '\bmd5::'
+
 [rule.recommendation]
 algorithm = 'SHA-256 / SHA-3'
 fips_reference = 'N/A (classical collision weakness, not quantum-specific)'
@@ -132,6 +136,16 @@ expect = [{ line = 1 }]
 [[rule.test]]
 language = 'python'
 code = 'md5sum = compute_sha256(data)'
+expect_none = true
+
+[[rule.test]]
+language = 'rust'
+code = 'let digest = md5::Md5::digest(data);'
+expect = [{ line = 1 }]
+
+[[rule.test]]
+language = 'rust'
+code = 'let digest = md5_hash_disabled(data);'
 expect_none = true
 
 [[rule]]
@@ -264,6 +278,10 @@ regex = '\bSHA-1\b'
 language = 'cpp'
 regex = '\bSHA1\b'
 
+[[rule.pattern]]
+language = 'rust'
+regex = '\bsha1::'
+
 [rule.recommendation]
 algorithm = 'SHA-256 / SHA-3'
 fips_reference = 'N/A (classical collision weakness, not quantum-specific)'
@@ -280,4 +298,14 @@ expect = [{ line = 1 }]
 [[rule.test]]
 language = 'go'
 code = 'sha1Name := "migrate to sha256"'
+expect_none = true
+
+[[rule.test]]
+language = 'rust'
+code = 'let digest = sha1::Sha1::digest(data);'
+expect = [{ line = 1 }]
+
+[[rule.test]]
+language = 'rust'
+code = 'let digest = sha1_hash_disabled(data);'
 expect_none = true
