@@ -79,12 +79,11 @@ fn dispatch(cli: cli::Cli) -> exit::ExitStatus {
             exit::ExitStatus::Ok
         }
         cli::Commands::Scan(args) => commands::scan::run(&args, quiet),
-        cli::Commands::Demo(_)
-        | cli::Commands::Doctor
-        | cli::Commands::About(_)
-        | cli::Commands::Explain(_)
-        | cli::Commands::Rules(_)
-        | cli::Commands::Mosca(_) => stub(),
+        cli::Commands::Demo(args) => commands::demo::run(&args, quiet),
+        cli::Commands::Explain(args) => commands::explain::run(&args),
+        cli::Commands::Rules(args) => commands::rules::run(&args),
+        cli::Commands::Mosca(args) => commands::mosca::run(&args),
+        cli::Commands::Doctor | cli::Commands::About(_) => stub(),
     }
 }
 

@@ -87,6 +87,17 @@ pub enum Format {
     Summary,
 }
 
+/// Formats accepted by `orion demo`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum DemoFormat {
+    /// Human-readable terminal report.
+    Pretty,
+    /// Full scan report as JSON.
+    Json,
+    /// Risk rollup summary.
+    Summary,
+}
+
 /// Risk level accepted by `--fail-on`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum FailOn {
@@ -174,15 +185,11 @@ pub struct ScanArgs {
 pub struct DemoArgs {
     /// Output format.
     #[arg(short, long, value_enum, default_value = "pretty")]
-    pub format: Format,
+    pub format: DemoFormat,
 
     /// Maximum findings shown in the pretty report.
     #[arg(long, default_value_t = 15, value_name = "N")]
     pub limit: usize,
-
-    /// Copy the sample project to a persistent directory and print its path.
-    #[arg(long)]
-    pub path: bool,
 }
 
 /// Arguments for `orion about`.
@@ -265,17 +272,22 @@ pub struct RulesTestArgs {
 /// Arguments for `orion mosca`.
 #[derive(Debug, Args)]
 pub struct MoscaArgs {
-    /// X: data lifetime in years (data must stay secret).
-    #[arg(short = 'x', long, value_name = "YEARS")]
+    /// Y: data lifetime in years (data must stay secret).
+    #[arg(short = 'x', long = "shelf-life", value_name = "YEARS")]
     pub shelf_life: Option<f64>,
 
-    /// Y: migration time in years.
-    #[arg(short = 'y', long, value_name = "YEARS")]
+    /// X: migration time in years.
+    #[arg(short = 'y', long = "migration", value_name = "YEARS")]
     pub migration: Option<f64>,
 
     /// Z: quantum threat horizon in years.
-    #[arg(short = 'z', long, value_name = "YEARS")]
-    pub threat: Option<f64>,
+    #[arg(
+        short = 'z',
+        long = "horizon",
+        visible_alias = "threat",
+        value_name = "YEARS"
+    )]
+    pub horizon: Option<f64>,
 }
 
 /// Arguments for `orion completions`.

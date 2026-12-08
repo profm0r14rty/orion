@@ -78,14 +78,7 @@ fn completions_write_a_script_to_stdout_only() {
 
 #[test]
 fn stub_commands_exit_three_without_payload() {
-    for command in [
-        vec!["demo"],
-        vec!["doctor"],
-        vec!["about"],
-        vec!["explain", "rsa"],
-        vec!["rules", "list"],
-        vec!["mosca"],
-    ] {
+    for command in [vec!["doctor"], vec!["about"]] {
         let output = orion().args(&command).output().expect("run orion");
 
         assert_eq!(
