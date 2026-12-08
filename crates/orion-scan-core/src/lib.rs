@@ -10,6 +10,7 @@ pub mod ast;
 pub mod certs;
 pub mod engine;
 pub mod error;
+pub mod git_url;
 pub mod lang;
 pub mod manifest;
 pub mod model;
@@ -24,6 +25,10 @@ pub use certs::{
     CERT_CONFIDENCE, CERT_RULE_ID, CertAsset, CertScanner, parse_der_certificate, parse_pem,
 };
 pub use error::{OrionError, Result};
+pub use git_url::{
+    Allowlist, CloneInvocation, CloneOptions, ClonedRepo, Resolver, SystemResolver, ValidatedUrl,
+    build_clone_invocation, clone_repository, is_disallowed_address, validate_git_url,
+};
 pub use manifest::{
     LIBRARY_CONFIDENCE, LIBRARY_RULE_ID, ManifestDependency, ManifestScanner, parse_manifest,
 };
