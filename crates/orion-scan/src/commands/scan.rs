@@ -17,13 +17,13 @@ use std::time::{Duration, Instant};
 
 use orion_scan_core::cbom::{CbomOptions, to_cbom};
 use orion_scan_core::export::{to_html, to_json, to_markdown, to_sarif, to_summary};
-use orion_scan_core::model::{RiskLevel, ScanReport};
+use orion_scan_core::model::{Finding, RiskLevel, ScanReport};
 use orion_scan_core::risk::{RiskOptions, score};
 use orion_scan_core::rules::RuleSet;
 use orion_scan_core::scan::{Progress, ScanRequest, scan};
 use orion_scan_core::walk::{DEFAULT_MAX_FILE_SIZE, WalkOptions};
 use orion_scan_core::{
-    CertScanner, ManifestScanner, OrionError, RegexScanner, Scanner, clone_repository,
+    CertScanner, FileContext, ManifestScanner, OrionError, RegexScanner, Scanner, clone_repository,
 };
 
 use crate::cli::{Compat, FailOn, Format, ScanArgs};
@@ -141,9 +141,11 @@ fn execute(args: &ScanArgs, quiet: bool) -> Result<ExitStatus, Failure> {
 
     let rules = RuleSet::embedded().map_err(|error| Failure::from_core(&error))?;
     let scanners: Vec<Arc<dyn Scanner>> = vec![
-        Arc::new(RegexScanner::new(rules.clone())),
-        Arc::new(ManifestScanner::embedded().map_err(|error| Failure::from_core(&error))?),
-        Arc::new(CertScanner::new()),
+        interruptible(Arc::new(RegexScanner::new(rules.clone()))),
+        interruptible(Arc::new(
+            ManifestScanner::embedded().map_err(|error| Failure::from_core(&error))?,
+        )),
+        interruptible(Arc::new(CertScanner::new())),
     ];
     let rule_count = rules
         .rules()
@@ -171,6 +173,20 @@ fn execute(args: &ScanArgs, quiet: bool) -> Result<ExitStatus, Failure> {
     };
     let duration = started.elapsed();
     progress.finish(scanned.files_scanned, duration);
+
+    // An unreadable file means the report is incomplete. Say so on standard
+    // error; the payload on standard output must stay exactly the report.
+    if scanned.skipped_unreadable > 0 {
+        let noun = if scanned.skipped_unreadable == 1 {
+            "file"
+        } else {
+            "files"
+        };
+        Out::status(&format!(
+            "warning: skipped {} unreadable {noun}",
+            scanned.skipped_unreadable
+        ));
+    }
 
     if crate::exit::interrupted() {
         return Ok(ExitStatus::Interrupted);
@@ -316,6 +332,38 @@ fn fail_on_rank(fail_on: FailOn) -> u8 {
         FailOn::High => 3,
         FailOn::Medium => 2,
         FailOn::Low => 1,
+    }
+}
+
+/// Wrap every built-in scanner so Ctrl-C stops new files promptly.
+///
+/// The core scan driver has no cancellation channel; it calls each scanner for
+/// every walked file. This wrapper checks the cooperative Ctrl-C flag before
+/// doing any per-file work, so an interrupted scan finishes the files already
+/// in flight and skips the rest instead of running the whole tree. The command
+/// then returns [`ExitStatus::Interrupted`] without writing a payload.
+fn interruptible(scanner: Arc<dyn Scanner>) -> Arc<dyn Scanner> {
+    Arc::new(InterruptibleScanner { inner: scanner })
+}
+
+struct InterruptibleScanner {
+    inner: Arc<dyn Scanner>,
+}
+
+impl Scanner for InterruptibleScanner {
+    fn id(&self) -> &'static str {
+        self.inner.id()
+    }
+
+    fn scan_file(
+        &self,
+        context: &FileContext<'_>,
+        sink: &mut Vec<Finding>,
+    ) -> orion_scan_core::Result<()> {
+        if crate::exit::interrupted() {
+            return Ok(());
+        }
+        self.inner.scan_file(context, sink)
     }
 }
 

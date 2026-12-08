@@ -1142,6 +1142,7 @@ dependencies = [
  "jsonschema",
  "orion-scan-core",
  "proptest",
+ "rustix",
  "serde_json",
  "strsim",
  "tempfile",
