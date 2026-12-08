@@ -1,6 +1,8 @@
 //! Repository automation for Orion.
 
+use std::fmt::Write as _;
 use std::fs;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
@@ -12,15 +14,29 @@ fn main() -> ExitCode {
     match args.next().as_deref() {
         Some("parity") if args.next().is_none() => run_parity(),
         Some(command) => {
-            eprintln!("{USAGE}");
-            eprintln!("unknown command: {command}");
+            err_line(format_args!("{USAGE}"));
+            err_line(format_args!("unknown command: {command}"));
             ExitCode::from(2)
         }
         None => {
-            eprintln!("{USAGE}");
+            err_line(format_args!("{USAGE}"));
             ExitCode::from(2)
         }
     }
+}
+
+/// Write one line to standard error without the banned terminal macros.
+fn err_line(args: std::fmt::Arguments<'_>) {
+    let mut stderr = io::stderr().lock();
+    let _ = stderr.write_fmt(args);
+    let _ = stderr.write_all(b"\n");
+}
+
+/// Write one line to standard output without the banned terminal macros.
+fn out_line(args: std::fmt::Arguments<'_>) {
+    let mut stdout = io::stdout().lock();
+    let _ = stdout.write_fmt(args);
+    let _ = stdout.write_all(b"\n");
 }
 
 fn repo_root() -> Option<PathBuf> {
@@ -31,7 +47,7 @@ fn repo_root() -> Option<PathBuf> {
 
 fn run_parity() -> ExitCode {
     let Some(root) = repo_root() else {
-        eprintln!("cannot locate the repository root");
+        err_line(format_args!("cannot locate the repository root"));
         return ExitCode::from(3);
     };
 
@@ -53,7 +69,7 @@ fn run_parity() -> ExitCode {
     let status = match status {
         Ok(status) => status,
         Err(error) => {
-            eprintln!("cannot run cargo nextest: {error}");
+            err_line(format_args!("cannot run cargo nextest: {error}"));
             let _ = fs::remove_file(&report_path);
             return ExitCode::from(3);
         }
@@ -73,17 +89,17 @@ fn print_report(path: &Path) {
     let text = match fs::read_to_string(path) {
         Ok(text) => text,
         Err(error) => {
-            eprintln!(
+            err_line(format_args!(
                 "parity report was not produced at {}: {error}",
                 path.display()
-            );
+            ));
             return;
         }
     };
 
     let mut lines = text.lines().filter(|line| !line.trim().is_empty());
     let Some(header) = lines.next() else {
-        eprintln!("parity report at {} is empty", path.display());
+        err_line(format_args!("parity report at {} is empty", path.display()));
         return;
     };
     let header_cells: Vec<&str> = header.split('\t').collect();
@@ -108,16 +124,17 @@ fn print_report(path: &Path) {
 }
 
 fn print_table_row(cells: &[&str], widths: &[usize]) {
+    let mut line = String::new();
     for (index, cell) in cells.iter().enumerate() {
         let width = widths.get(index).copied().unwrap_or(0);
         if index == 0 {
-            print!("{cell:<width$}");
+            let _ = write!(line, "{cell:<width$}");
         } else {
-            print!("{cell:>width$}");
+            let _ = write!(line, "{cell:>width$}");
         }
         if index + 1 < cells.len() {
-            print!("  ");
+            let _ = write!(line, "  ");
         }
     }
-    println!();
+    out_line(format_args!("{line}"));
 }

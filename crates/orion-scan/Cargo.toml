@@ -13,7 +13,14 @@ name = "orion"
 path = "src/main.rs"
 
 [dependencies]
+clap = { version = "4.6.10", features = ["derive"] }
+clap_complete = "4.6.12"
+ctrlc = "3.5.4"
+directories = "6.0.0"
 orion-scan-core = { version = "0.1.0-dev", path = "../orion-scan-core" }
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+assert_cmd = "2.2.2"

@@ -1,13 +1,24 @@
-//! The single place where the CLI writes to stdout or stderr.
+//! The single place where the CLI writes payloads and diagnostics.
 
-use std::io::{self, Write};
+use clap::CommandFactory;
+use clap_complete::Shell;
 
+use super::io;
+use crate::cli::Cli;
+
+/// Print the version line to standard output.
 pub(crate) fn version() {
-    let mut stdout = io::stdout().lock();
-    let _ = writeln!(stdout, "orion {}", orion_scan_core::VERSION);
+    io::out_line(&format!("orion {}", orion_scan_core::VERSION));
 }
 
-pub(crate) fn usage() {
-    let mut stderr = io::stderr().lock();
-    let _ = writeln!(stderr, "usage: orion [--version]");
+/// Generate a completion script and write it to standard output.
+pub(crate) fn completions(shell: Shell) {
+    let mut buffer = Vec::new();
+    clap_complete::generate(shell, &mut Cli::command(), "orion", &mut buffer);
+    io::out_bytes(&buffer);
+}
+
+/// Print one line to standard error even while the process is unwinding.
+pub(crate) fn emergency_line(text: &str) {
+    io::err_line(text);
 }

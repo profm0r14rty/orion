@@ -1,0 +1,13 @@
+# Orion's output contract: payload formats write only the payload to stdout
+# and everything else goes to stderr. Direct std terminal macros bypass the
+# single output path, so they are banned across the workspace. Phase 6.2 adds
+# the one module allowed to opt out.
+
+disallowed-macros = [
+    { path = "std::print", reason = "write through the ui output helpers" },
+    { path = "std::println", reason = "write through the ui output helpers" },
+    { path = "std::eprint", reason = "write through the ui output helpers" },
+    { path = "std::eprintln", reason = "write through the ui output helpers" },
+    { path = "std::dbg", reason = "debug output must not reach the terminal" },
+    { path = "std::todo", reason = "unimplemented code must fail at compile time" },
+]

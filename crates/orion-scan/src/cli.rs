@@ -1,0 +1,249 @@
+//! Command-line surface for the `orion` binary.
+//!
+//! This module only describes arguments. Every command body lives in
+//! [`crate::main`]'s dispatcher, and later phases replace the stub bodies
+//! there without touching the parser.
+
+use std::path::PathBuf;
+
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use clap_complete::Shell;
+
+/// Offline post-quantum cryptography scanner.
+#[derive(Debug, Parser)]
+#[command(
+    name = "orion",
+    version,
+    about = "Find quantum-vulnerable cryptography in source code",
+    long_about = "Orion scans source code and configuration for cryptographic \
+                  algorithms, ranks each finding with Mosca's inequality and \
+                  emits a CycloneDX 1.6 CBOM. It runs fully offline."
+)]
+pub struct Cli {
+    /// Disable coloured output.
+    #[arg(long, global = true)]
+    pub no_color: bool,
+
+    /// Suppress progress and status messages.
+    #[arg(short, long, global = true)]
+    pub quiet: bool,
+
+    /// Increase diagnostic verbosity (repeatable).
+    #[arg(short, long, global = true, action = clap::ArgAction::Count)]
+    pub verbose: u8,
+
+    /// Command to run.
+    #[command(subcommand)]
+    pub command: Commands,
+}
+
+/// Every top-level command.
+#[derive(Debug, Subcommand)]
+pub enum Commands {
+    /// Scan a directory or an https:// Git repository.
+    Scan(ScanArgs),
+
+    /// Scan the bundled, deliberately insecure sample project.
+    Demo(DemoArgs),
+
+    /// Check the local environment for common problems.
+    Doctor,
+
+    /// Show credits, project links and build information.
+    About(AboutArgs),
+
+    /// Explain an algorithm in plain English.
+    Explain(ExplainArgs),
+
+    /// Browse and test the detection rule packs.
+    Rules(RulesArgs),
+
+    /// Compute Mosca's inequality for a data lifetime and migration time.
+    Mosca(MoscaArgs),
+
+    /// Print version information.
+    Version,
+
+    /// Generate shell completion scripts.
+    Completions(CompletionsArgs),
+}
+
+/// Supported payload formats.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum Format {
+    /// Human-readable terminal report.
+    Pretty,
+    /// Full scan report as JSON.
+    Json,
+    /// CycloneDX 1.6 CBOM.
+    Cbom,
+    /// SARIF 2.1.0 results.
+    Sarif,
+    /// Markdown report.
+    Markdown,
+    /// Self-contained HTML report.
+    Html,
+    /// Risk rollup summary.
+    Summary,
+}
+
+/// Risk level accepted by `--fail-on`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum FailOn {
+    /// Findings at critical risk or above.
+    Critical,
+    /// Findings at high risk or above.
+    High,
+    /// Findings at medium risk or above.
+    Medium,
+    /// Findings at low risk or above.
+    Low,
+}
+
+/// Arguments for `orion scan`.
+#[derive(Debug, Args)]
+pub struct ScanArgs {
+    /// Directory to scan, or an https:// Git repository URL.
+    #[arg(default_value = ".")]
+    pub target: String,
+
+    /// Treat TARGET as an https:// Git repository to clone and scan.
+    #[arg(long)]
+    pub git_url: bool,
+
+    /// Output format.
+    #[arg(short, long, value_enum, default_value = "pretty")]
+    pub format: Format,
+
+    /// Also write `cbom.json` and `summary.json` into DIR.
+    #[arg(short, long, value_name = "DIR")]
+    pub output: Option<PathBuf>,
+
+    /// Exit 1 when a finding is at or above LEVEL.
+    #[arg(long, value_name = "LEVEL", value_enum)]
+    pub fail_on: Option<FailOn>,
+
+    /// Never show a progress spinner.
+    #[arg(long)]
+    pub no_progress: bool,
+
+    /// Maximum findings shown in the pretty report.
+    #[arg(long, default_value_t = 15, value_name = "N")]
+    pub limit: usize,
+}
+
+/// Arguments for `orion demo`.
+#[derive(Debug, Args)]
+pub struct DemoArgs {
+    /// Output format.
+    #[arg(short, long, value_enum, default_value = "pretty")]
+    pub format: Format,
+
+    /// Maximum findings shown in the pretty report.
+    #[arg(long, default_value_t = 15, value_name = "N")]
+    pub limit: usize,
+
+    /// Copy the sample project to a persistent directory and print its path.
+    #[arg(long)]
+    pub path: bool,
+}
+
+/// Arguments for `orion about`.
+#[derive(Debug, Args)]
+pub struct AboutArgs {
+    /// Seconds to animate the globe (0 disables animation).
+    #[arg(long, default_value_t = 3.0, value_name = "SECONDS")]
+    pub spin: f64,
+
+    /// Never animate; print a single static frame.
+    #[arg(long)]
+    pub no_anim: bool,
+}
+
+/// Arguments for `orion explain`.
+#[derive(Debug, Args)]
+pub struct ExplainArgs {
+    /// Algorithm, rule name or family to explain (case-insensitive).
+    pub name: String,
+}
+
+/// Arguments for `orion rules`.
+#[derive(Debug, Args)]
+pub struct RulesArgs {
+    /// Rule action to run.
+    #[command(subcommand)]
+    pub command: RulesCommand,
+}
+
+/// Subcommands of `orion rules`.
+#[derive(Debug, Subcommand)]
+pub enum RulesCommand {
+    /// List the detection rules Orion ships with.
+    List(RulesListArgs),
+
+    /// Show one rule in detail.
+    Show(RulesShowArgs),
+
+    /// Run the positive and negative snippets embedded in the rules.
+    Test(RulesTestArgs),
+}
+
+/// Arguments for `orion rules list`.
+#[derive(Debug, Args)]
+pub struct RulesListArgs {
+    /// Case-insensitive substring over rule id, name and family.
+    pub query: Option<String>,
+
+    /// Only rules whose family contains this value.
+    #[arg(long)]
+    pub family: Option<String>,
+
+    /// Only rules that detect this language.
+    #[arg(long)]
+    pub language: Option<String>,
+
+    /// Emit the results as JSON on stdout.
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// Arguments for `orion rules show`.
+#[derive(Debug, Args)]
+pub struct RulesShowArgs {
+    /// Stable rule identifier, for example `ORION-RSA-001`.
+    pub rule_id: String,
+}
+
+/// Arguments for `orion rules test`.
+#[derive(Debug, Args)]
+pub struct RulesTestArgs {
+    /// Test only this rule; every rule when omitted.
+    pub rule_id: Option<String>,
+
+    /// Emit the results as JSON on stdout.
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// Arguments for `orion mosca`.
+#[derive(Debug, Args)]
+pub struct MoscaArgs {
+    /// X: data lifetime in years (data must stay secret).
+    #[arg(short = 'x', long, value_name = "YEARS")]
+    pub shelf_life: Option<f64>,
+
+    /// Y: migration time in years.
+    #[arg(short = 'y', long, value_name = "YEARS")]
+    pub migration: Option<f64>,
+
+    /// Z: quantum threat horizon in years.
+    #[arg(short = 'z', long, value_name = "YEARS")]
+    pub threat: Option<f64>,
+}
+
+/// Arguments for `orion completions`.
+#[derive(Debug, Args)]
+pub struct CompletionsArgs {
+    /// Shell to generate completions for.
+    pub shell: Shell,
+}

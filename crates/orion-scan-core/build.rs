@@ -9,6 +9,7 @@
 use std::error::Error;
 use std::ffi::OsStr;
 use std::fmt::Write as _;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -16,7 +17,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     let rules_dir = manifest_dir.join("rules");
     let out_dir = PathBuf::from(std::env::var("OUT_DIR")?);
 
-    println!("cargo:rerun-if-changed={}", rules_dir.display());
+    {
+        let mut stdout = std::io::stdout().lock();
+        writeln!(stdout, "cargo:rerun-if-changed={}", rules_dir.display())?;
+    }
 
     let mut rule_files = Vec::new();
     let mut library_files = Vec::new();
