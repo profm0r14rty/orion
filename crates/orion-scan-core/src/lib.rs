@@ -4,8 +4,10 @@
 //! used by every later scanning, risk, recommendation and export phase.
 
 pub mod error;
+pub mod lang;
 pub mod model;
 pub mod rules;
+pub mod walk;
 
 pub use error::{OrionError, Result};
 pub use model::{
@@ -13,6 +15,7 @@ pub use model::{
     RiskLevel, ScanReport, ScoredFinding,
 };
 pub use rules::{ExpectedMatch, Language, Pattern, Rule, RuleSet, RuleTest};
+pub use walk::{FileEntry, WalkOptions, WalkReport};
 
 /// Crate version taken from Cargo package metadata.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

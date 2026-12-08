@@ -9,68 +9,7 @@ use serde::Deserialize;
 
 use crate::model::AssetType;
 
-/// Source languages a rule pattern or test may target.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Language {
-    /// Python source.
-    Python,
-    /// JavaScript source.
-    JavaScript,
-    /// TypeScript source.
-    TypeScript,
-    /// Java source.
-    Java,
-    /// Go source.
-    Go,
-    /// C source.
-    C,
-    /// C++ source.
-    Cpp,
-    /// Rust source.
-    Rust,
-}
-
-impl Language {
-    /// Every supported language name, in the order used in error messages.
-    pub const NAMES: &str = "python, javascript, typescript, java, go, c, cpp, rust";
-
-    /// Parse a language name exactly as it appears in a rule file.
-    #[must_use]
-    pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "python" => Some(Self::Python),
-            "javascript" => Some(Self::JavaScript),
-            "typescript" => Some(Self::TypeScript),
-            "java" => Some(Self::Java),
-            "go" => Some(Self::Go),
-            "c" => Some(Self::C),
-            "cpp" => Some(Self::Cpp),
-            "rust" => Some(Self::Rust),
-            _ => None,
-        }
-    }
-
-    /// Canonical name for this language.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Python => "python",
-            Self::JavaScript => "javascript",
-            Self::TypeScript => "typescript",
-            Self::Java => "java",
-            Self::Go => "go",
-            Self::C => "c",
-            Self::Cpp => "cpp",
-            Self::Rust => "rust",
-        }
-    }
-}
-
-impl std::fmt::Display for Language {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(self.as_str())
-    }
-}
+pub use crate::lang::Language;
 
 /// A complete rule file: a top-level array of `[[rule]]` tables.
 #[derive(Debug, Deserialize)]
