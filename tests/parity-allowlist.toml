@@ -1,0 +1,28 @@
+# Orion legacy-parity allowlist.
+#
+# Every entry is a deliberate human decision. An entry tolerates exactly one
+# difference between the normalized legacy golden and the Orion result.
+#
+# Matching key: (fixture, path, line, field)
+#   fixture  Fixture directory name under tests/fixtures (for example demo_repo)
+#   path     Scan-root-relative path from the golden row (or the Orion row when
+#            the difference is an unexpectedly extra finding)
+#   line     One-based line number of that row
+#   field    Golden key that differs, exactly as spelled in
+#            tests/golden/*.findings.json. Use "presence" for a missing or
+#            extra finding.
+#   reason   Why this difference is acceptable. Must be non-empty.
+#   date     Date the human accepted the entry, as YYYY-MM-DD.
+#
+# The test reads this file on every run. Keep it empty unless a human has
+# reviewed and accepted a specific difference. Do not add entries automatically.
+#
+# Example (commented out; the human must fill in the reason and date):
+#
+# [[allow]]
+# fixture = "demo_repo"
+# path = "utils/hasher.py"
+# line = 10
+# field = "confidence"
+# reason = "Legacy reports a bare-keyword confidence for this line; reviewed."
+# date = "2026-12-08"
