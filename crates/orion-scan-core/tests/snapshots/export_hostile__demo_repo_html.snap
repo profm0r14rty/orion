@@ -1,0 +1,190 @@
+---
+source: crates/orion-scan-core/tests/export_hostile.rs
+expression: to_html(&report)
+---
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orion scan report</title>
+<style>
+
+:root {
+  color-scheme: light dark;
+  --ink: #252422;
+  --ink-strong: #403D39;
+  --paper: #FFFCF2;
+  --taupe: #CCC5B9;
+  --mid: #8A847A;
+  --flame: #EB5E28;
+  --rule: #CCC5B9;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #FFFCF2;
+    --ink-strong: #CCC5B9;
+    --paper: #252422;
+    --taupe: #403D39;
+    --mid: #8A847A;
+    --flame: #EB5E28;
+    --rule: #403D39;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  padding: 2rem;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  line-height: 1.5;
+}
+main {
+  max-width: 70rem;
+  margin: 0 auto;
+}
+header {
+  border-bottom: 3px solid var(--flame);
+  padding-bottom: 1rem;
+  margin-bottom: 1.5rem;
+}
+h1 {
+  margin: 0.2rem 0;
+  font-size: 2rem;
+  color: var(--ink);
+}
+h2 {
+  color: var(--ink-strong);
+  font-size: 1.25rem;
+  margin-top: 2rem;
+}
+.eyebrow {
+  margin: 0;
+  color: var(--flame);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 0.75rem;
+}
+.target {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.meta,
+.count,
+.empty {
+  color: var(--mid);
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 0.5rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  color: var(--ink-strong);
+  font-weight: 600;
+}
+td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+td.path,
+td.snippet {
+  overflow-wrap: anywhere;
+}
+td.snippet {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+}
+footer {
+  margin-top: 2rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--mid);
+  font-size: 0.85rem;
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+<p class="eyebrow">Orion scan report</p>
+<h1>Cryptographic inventory</h1>
+<p class="target">demo_repo</p>
+<p class="meta">Version 0.1.0-dev &middot; 5 files scanned</p>
+</header>
+<section>
+<h2>Summary</h2>
+<table class="summary">
+<tbody>
+<tr><th scope="row">Total findings</th><td>13</td></tr>
+<tr><th scope="row">Quantum-vulnerable</th><td>1 (7.7%)</td></tr>
+<tr><th scope="row">Critical</th><td>6</td></tr>
+<tr><th scope="row">High</th><td>0</td></tr>
+<tr><th scope="row">Medium</th><td>0</td></tr>
+<tr><th scope="row">Low</th><td>0</td></tr>
+<tr><th scope="row">Quantum-safe</th><td>7</td></tr>
+</tbody>
+</table>
+</section>
+<section>
+<h2>Critical <span class="count">(6 critical)</span></h2>
+<table class="findings">
+<thead>
+<tr><th scope="col">Path</th><th scope="col">Line</th><th scope="col">Algorithm</th><th scope="col">Rule</th><th scope="col">Snippet</th></tr>
+</thead>
+<tbody>
+<tr><td class="path">auth/login.py</td><td class="num">21</td><td>RSA</td><td>ORION-ASYM-001</td><td class="snippet">RSA.generate(</td></tr>
+<tr><td class="path">legacy/cipher.java</td><td class="num">18</td><td>DES</td><td>ORION-SYM-001</td><td class="snippet">Cipher.getInstance(&quot;DES/</td></tr>
+<tr><td class="path">utils/hasher.py</td><td class="num">1</td><td>MD5</td><td>ORION-HASH-001</td><td class="snippet">MD5</td></tr>
+<tr><td class="path">utils/hasher.py</td><td class="num">9</td><td>MD5</td><td>ORION-HASH-001</td><td class="snippet">MD5</td></tr>
+<tr><td class="path">utils/hasher.py</td><td class="num">10</td><td>MD5</td><td>ORION-HASH-001</td><td class="snippet">hashlib.md5(</td></tr>
+<tr><td class="path">utils/hasher.py</td><td class="num">14</td><td>MD5</td><td>ORION-HASH-001</td><td class="snippet">MD5</td></tr>
+</tbody>
+</table>
+</section>
+<section>
+<h2>High <span class="count">(0 high)</span></h2>
+<p class="empty">No findings at this level.</p>
+</section>
+<section>
+<h2>Medium <span class="count">(0 medium)</span></h2>
+<p class="empty">No findings at this level.</p>
+</section>
+<section>
+<h2>Low <span class="count">(0 low)</span></h2>
+<p class="empty">No findings at this level.</p>
+</section>
+<section>
+<h2>Quantum-safe <span class="count">(7 quantum-safe)</span></h2>
+<table class="findings">
+<thead>
+<tr><th scope="col">Path</th><th scope="col">Line</th><th scope="col">Algorithm</th><th scope="col">Rule</th><th scope="col">Snippet</th></tr>
+</thead>
+<tbody>
+<tr><td class="path">modern/crypto.py</td><td class="num">3</td><td>ML-KEM</td><td>ORION-PQC-001</td><td class="snippet">ML-KEM</td></tr>
+<tr><td class="path">modern/crypto.py</td><td class="num">4</td><td>AES</td><td>ORION-SYM-004</td><td class="snippet">AES-256</td></tr>
+<tr><td class="path">modern/crypto.py</td><td class="num">11</td><td>ML-KEM</td><td>ORION-PQC-001</td><td class="snippet">ML-KEM</td></tr>
+<tr><td class="path">modern/crypto.py</td><td class="num">15</td><td>ML-KEM</td><td>ORION-PQC-001</td><td class="snippet">ML-KEM</td></tr>
+<tr><td class="path">modern/crypto.py</td><td class="num">18</td><td>ML-KEM</td><td>ORION-PQC-001</td><td class="snippet">MLKEM768</td></tr>
+<tr><td class="path">modern/crypto.py</td><td class="num">24</td><td>AES</td><td>ORION-SYM-004</td><td class="snippet">AES-256</td></tr>
+<tr><td class="path">modern/crypto.py</td><td class="num">27</td><td>AES</td><td>ORION-SYM-004</td><td class="snippet">AES-256</td></tr>
+</tbody>
+</table>
+</section>
+<footer>Generated by Orion 0.1.0-dev. This report is self-contained and uses no scripts or external resources.</footer>
+</main>
+</body>
+</html>

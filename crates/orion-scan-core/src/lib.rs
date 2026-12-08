@@ -11,6 +11,7 @@ pub mod cbom;
 pub mod certs;
 pub mod engine;
 pub mod error;
+pub mod export;
 pub mod git_url;
 pub mod lang;
 pub mod manifest;
@@ -29,6 +30,7 @@ pub use certs::{
     CERT_CONFIDENCE, CERT_RULE_ID, CertAsset, CertScanner, parse_der_certificate, parse_pem,
 };
 pub use error::{OrionError, Result};
+pub use export::{to_html, to_json, to_markdown, to_sarif, to_summary};
 pub use git_url::{
     Allowlist, CloneInvocation, CloneOptions, ClonedRepo, Resolver, SystemResolver, ValidatedUrl,
     build_clone_invocation, clone_repository, is_disallowed_address, validate_git_url,

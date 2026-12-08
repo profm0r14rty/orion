@@ -1,0 +1,164 @@
+---
+source: crates/orion-scan-core/tests/export_hostile.rs
+expression: "to_sarif(&report).expect(\"demo_repo SARIF exports\")"
+---
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "orion",
+          "version": "0.1.0-dev",
+          "informationUri": "https://github.com/profm0r14rty/orion",
+          "rules": [
+            {
+              "id": "ORION-ASYM-001",
+              "shortDescription": {
+                "text": "RSA"
+              },
+              "help": {
+                "text": "Recommended algorithm: ML-KEM (FIPS 203).\n\nFIPS reference: FIPS 203.\n\nRSA key exchange and encryption are broken by Shor's algorithm on a sufficiently large quantum computer. ML-KEM is the NIST-selected KEM for post-quantum key establishment. For RSA signatures, migrate to ML-DSA (FIPS 204), with SLH-DSA (FIPS 205) as the conservative hash-based alternative.\n\nMigration: Replace RSA key generation/encryption with ML-KEM key encapsulation; update certificate formats and TLS configuration.\n\nLatency: ML-KEM key generation and encapsulation are typically faster than RSA but produce larger ciphertexts and keys."
+              }
+            },
+            {
+              "id": "ORION-HASH-001",
+              "shortDescription": {
+                "text": "MD5"
+              },
+              "help": {
+                "text": "Recommended algorithm: SHA-256 / SHA-3.\n\nFIPS reference: N/A (classical collision weakness, not quantum-specific).\n\nMD5 has broken collision resistance and is unsuitable for any security-sensitive use, independent of quantum computing. Replace with a modern collision-resistant hash such as SHA-256 or SHA-3.\n\nMigration: Replace all MD5 usage (checksums, HMAC, signatures) with SHA-256 or SHA-3; do not use MD5 even in non-security contexts.\n\nLatency: SHA-256 and SHA-3 are computationally comparable to MD5 in most workloads."
+              }
+            },
+            {
+              "id": "ORION-SYM-001",
+              "shortDescription": {
+                "text": "DES"
+              },
+              "help": {
+                "text": "Recommended algorithm: AES-256-GCM.\n\nFIPS reference: N/A.\n\nDES uses a 56-bit key that is trivially brute-forceable and is considered broken in classical computing. Replace with an authenticated modern cipher: AES-256-GCM.\n\nMigration: Replace DES encryption with AES-256-GCM, adding authentication and nonce management.\n\nLatency: AES-256-GCM is hardware-accelerated and faster than DES on modern CPUs."
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "ORION-ASYM-001",
+          "level": "error",
+          "message": {
+            "text": "RSA (critical risk): RSA.generate("
+          },
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "auth/login.py"
+            },
+            "region": {
+              "startLine": 21,
+              "startColumn": 19
+            }
+          },
+          "partialFingerprints": {
+            "orionFindingId": "orf_7d392356ac27a8c4"
+          }
+        },
+        {
+          "ruleId": "ORION-SYM-001",
+          "level": "error",
+          "message": {
+            "text": "DES (critical risk): Cipher.getInstance(\"DES/"
+          },
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "legacy/cipher.java"
+            },
+            "region": {
+              "startLine": 18,
+              "startColumn": 25
+            }
+          },
+          "partialFingerprints": {
+            "orionFindingId": "orf_555cbf2aa2cd5541"
+          }
+        },
+        {
+          "ruleId": "ORION-HASH-001",
+          "level": "error",
+          "message": {
+            "text": "MD5 (critical risk): MD5"
+          },
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "utils/hasher.py"
+            },
+            "region": {
+              "startLine": 1,
+              "startColumn": 39
+            }
+          },
+          "partialFingerprints": {
+            "orionFindingId": "orf_b053e979a4f43ef4"
+          }
+        },
+        {
+          "ruleId": "ORION-HASH-001",
+          "level": "error",
+          "message": {
+            "text": "MD5 (critical risk): MD5"
+          },
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "utils/hasher.py"
+            },
+            "region": {
+              "startLine": 9,
+              "startColumn": 18
+            }
+          },
+          "partialFingerprints": {
+            "orionFindingId": "orf_5be7fa085a549887"
+          }
+        },
+        {
+          "ruleId": "ORION-HASH-001",
+          "level": "error",
+          "message": {
+            "text": "MD5 (critical risk): hashlib.md5("
+          },
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "utils/hasher.py"
+            },
+            "region": {
+              "startLine": 10,
+              "startColumn": 12
+            }
+          },
+          "partialFingerprints": {
+            "orionFindingId": "orf_ff80632fe4cf88f5"
+          }
+        },
+        {
+          "ruleId": "ORION-HASH-001",
+          "level": "error",
+          "message": {
+            "text": "MD5 (critical risk): MD5"
+          },
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "utils/hasher.py"
+            },
+            "region": {
+              "startLine": 14,
+              "startColumn": 52
+            }
+          },
+          "partialFingerprints": {
+            "orionFindingId": "orf_c046d238dd3b1edb"
+          }
+        }
+      ]
+    }
+  ]
+}

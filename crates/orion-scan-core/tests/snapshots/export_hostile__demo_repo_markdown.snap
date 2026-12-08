@@ -1,0 +1,56 @@
+---
+source: crates/orion-scan-core/tests/export_hostile.rs
+expression: to_markdown(&report)
+---
+# Orion scan report
+
+- **Target:** demo_repo
+- **Orion version:** 0.1.0-dev
+- **Files scanned:** 5
+
+## Summary
+
+| Metric | Value |
+| --- | ---: |
+| Total findings | 13 |
+| Quantum-vulnerable | 1 (7.7%) |
+| Critical | 6 |
+| High | 0 |
+| Medium | 0 |
+| Low | 0 |
+| Quantum-safe | 7 |
+
+## Critical (6 critical)
+
+| Path | Line | Algorithm | Rule | Snippet |
+| --- | ---: | --- | --- | --- |
+| auth/login.py | 21 | RSA | ORION-ASYM-001 | RSA.generate( |
+| legacy/cipher.java | 18 | DES | ORION-SYM-001 | Cipher.getInstance("DES/ |
+| utils/hasher.py | 1 | MD5 | ORION-HASH-001 | MD5 |
+| utils/hasher.py | 9 | MD5 | ORION-HASH-001 | MD5 |
+| utils/hasher.py | 10 | MD5 | ORION-HASH-001 | hashlib.md5( |
+| utils/hasher.py | 14 | MD5 | ORION-HASH-001 | MD5 |
+
+## High (0 high)
+
+_No findings at this level._
+
+## Medium (0 medium)
+
+_No findings at this level._
+
+## Low (0 low)
+
+_No findings at this level._
+
+## Quantum-safe (7 quantum-safe)
+
+| Path | Line | Algorithm | Rule | Snippet |
+| --- | ---: | --- | --- | --- |
+| modern/crypto.py | 3 | ML-KEM | ORION-PQC-001 | ML-KEM |
+| modern/crypto.py | 4 | AES | ORION-SYM-004 | AES-256 |
+| modern/crypto.py | 11 | ML-KEM | ORION-PQC-001 | ML-KEM |
+| modern/crypto.py | 15 | ML-KEM | ORION-PQC-001 | ML-KEM |
+| modern/crypto.py | 18 | ML-KEM | ORION-PQC-001 | MLKEM768 |
+| modern/crypto.py | 24 | AES | ORION-SYM-004 | AES-256 |
+| modern/crypto.py | 27 | AES | ORION-SYM-004 | AES-256 |

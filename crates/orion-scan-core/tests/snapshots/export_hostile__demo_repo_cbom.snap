@@ -1,0 +1,929 @@
+---
+source: crates/orion-scan-core/tests/export_hostile.rs
+expression: "to_cbom(&report, &cbom_options).expect(\"demo_repo CBOM exports\")"
+---
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:114ba0f4-550b-519b-a199-1a430b5d3c8a",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2024-01-01T00:00:00Z",
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "name": "orion",
+          "version": "0.1.0-dev"
+        }
+      ]
+    },
+    "component": {
+      "type": "application",
+      "name": "demo_repo"
+    }
+  },
+  "components": [
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "orf_7d392356ac27a8c4",
+      "name": "RSA",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "pke",
+          "parameterSetIdentifier": "1024"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "auth/login.py",
+            "line": 21
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "orion:riskLevel",
+          "value": "critical"
+        },
+        {
+          "name": "orion:quantumVulnerable",
+          "value": "true"
+        },
+        {
+          "name": "orion:classicallyBroken",
+          "value": "false"
+        },
+        {
+          "name": "orion:confidence",
+          "value": "1.0"
+        },
+        {
+          "name": "orion:recommendedAlgorithm",
+          "value": "ML-KEM (FIPS 203)"
+        },
+        {
+          "name": "orion:fipsReference",
+          "value": "FIPS 203"
+        },
+        {
+          "name": "ecdat:riskLevel",
+          "value": "critical"
+        },
+        {
+          "name": "ecdat:quantumVulnerable",
+          "value": "true"
+        },
+        {
+          "name": "ecdat:classicallyBroken",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:confidence",
+          "value": "1.0"
+        },
+        {
+          "name": "ecdat:recommendedAlgorithm",
+          "value": "ML-KEM (FIPS 203)"
+        },
+        {
+          "name": "ecdat:fipsReference",
+          "value": "FIPS 203"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "orf_555cbf2aa2cd5541",
+      "name": "DES",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "block-cipher"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "legacy/cipher.java",
+            "line": 18
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "orion:riskLevel",
+          "value": "critical"
+        },
+        {
+          "name": "orion:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "orion:classicallyBroken",
+          "value": "true"
+        },
+        {
+          "name": "orion:confidence",
+          "value": "1.0"
+        },
+        {
+          "name": "orion:recommendedAlgorithm",
+          "value": "AES-256-GCM"
+        },
+        {
+          "name": "orion:fipsReference",
+          "value": "N/A"
+        },
+        {
+          "name": "ecdat:riskLevel",
+          "value": "critical"
+        },
+        {
+          "name": "ecdat:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:classicallyBroken",
+          "value": "true"
+        },
+        {
+          "name": "ecdat:confidence",
+          "value": "1.0"
+        },
+        {
+          "name": "ecdat:recommendedAlgorithm",
+          "value": "AES-256-GCM"
+        },
+        {
+          "name": "ecdat:fipsReference",
+          "value": "N/A"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "orf_a337003c056418be",
+      "name": "ML-KEM",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "kem"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "modern/crypto.py",
+            "line": 3
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "orion:riskLevel",
+          "value": "quantum-safe"
+        },
+        {
+          "name": "orion:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "orion:classicallyBroken",
+          "value": "false"
+        },
+        {
+          "name": "orion:confidence",
+          "value": "0.6"
+        },
+        {
+          "name": "orion:recommendedAlgorithm",
+          "value": "ML-KEM"
+        },
+        {
+          "name": "orion:fipsReference",
+          "value": "FIPS 203"
+        },
+        {
+          "name": "ecdat:riskLevel",
+          "value": "quantum-safe"
+        },
+        {
+          "name": "ecdat:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:classicallyBroken",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:confidence",
+          "value": "0.6"
+        },
+        {
+          "name": "ecdat:recommendedAlgorithm",
+          "value": "ML-KEM"
+        },
+        {
+          "name": "ecdat:fipsReference",
+          "value": "FIPS 203"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "orf_fc9747c24431d0fb",
+      "name": "AES",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "block-cipher",
+          "parameterSetIdentifier": "256"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "modern/crypto.py",
+            "line": 4
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "orion:riskLevel",
+          "value": "quantum-safe"
+        },
+        {
+          "name": "orion:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "orion:classicallyBroken",
+          "value": "false"
+        },
+        {
+          "name": "orion:confidence",
+          "value": "0.6"
+        },
+        {
+          "name": "orion:recommendedAlgorithm",
+          "value": "AES-256."
+        },
+        {
+          "name": "orion:fipsReference",
+          "value": "N/A"
+        },
+        {
+          "name": "ecdat:riskLevel",
+          "value": "quantum-safe"
+        },
+        {
+          "name": "ecdat:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:classicallyBroken",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:confidence",
+          "value": "0.6"
+        },
+        {
+          "name": "ecdat:recommendedAlgorithm",
+          "value": "AES-256."
+        },
+        {
+          "name": "ecdat:fipsReference",
+          "value": "N/A"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "orf_36aedf8e9ce70f5e",
+      "name": "ML-KEM",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "kem"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "modern/crypto.py",
+            "line": 11
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "orion:riskLevel",
+          "value": "quantum-safe"
+        },
+        {
+          "name": "orion:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "orion:classicallyBroken",
+          "value": "false"
+        },
+        {
+          "name": "orion:confidence",
+          "value": "0.6"
+        },
+        {
+          "name": "orion:recommendedAlgorithm",
+          "value": "ML-KEM"
+        },
+        {
+          "name": "orion:fipsReference",
+          "value": "FIPS 203"
+        },
+        {
+          "name": "ecdat:riskLevel",
+          "value": "quantum-safe"
+        },
+        {
+          "name": "ecdat:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:classicallyBroken",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:confidence",
+          "value": "0.6"
+        },
+        {
+          "name": "ecdat:recommendedAlgorithm",
+          "value": "ML-KEM"
+        },
+        {
+          "name": "ecdat:fipsReference",
+          "value": "FIPS 203"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "orf_afbfe9d5d8fb86d6",
+      "name": "ML-KEM",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "kem"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "modern/crypto.py",
+            "line": 15
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "orion:riskLevel",
+          "value": "quantum-safe"
+        },
+        {
+          "name": "orion:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "orion:classicallyBroken",
+          "value": "false"
+        },
+        {
+          "name": "orion:confidence",
+          "value": "0.6"
+        },
+        {
+          "name": "orion:recommendedAlgorithm",
+          "value": "ML-KEM"
+        },
+        {
+          "name": "orion:fipsReference",
+          "value": "FIPS 203"
+        },
+        {
+          "name": "ecdat:riskLevel",
+          "value": "quantum-safe"
+        },
+        {
+          "name": "ecdat:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:classicallyBroken",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:confidence",
+          "value": "0.6"
+        },
+        {
+          "name": "ecdat:recommendedAlgorithm",
+          "value": "ML-KEM"
+        },
+        {
+          "name": "ecdat:fipsReference",
+          "value": "FIPS 203"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "orf_28f2a537ae2626d2",
+      "name": "ML-KEM",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "kem"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "modern/crypto.py",
+            "line": 18
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "orion:riskLevel",
+          "value": "quantum-safe"
+        },
+        {
+          "name": "orion:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "orion:classicallyBroken",
+          "value": "false"
+        },
+        {
+          "name": "orion:confidence",
+          "value": "0.6"
+        },
+        {
+          "name": "orion:recommendedAlgorithm",
+          "value": "ML-KEM"
+        },
+        {
+          "name": "orion:fipsReference",
+          "value": "FIPS 203"
+        },
+        {
+          "name": "ecdat:riskLevel",
+          "value": "quantum-safe"
+        },
+        {
+          "name": "ecdat:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:classicallyBroken",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:confidence",
+          "value": "0.6"
+        },
+        {
+          "name": "ecdat:recommendedAlgorithm",
+          "value": "ML-KEM"
+        },
+        {
+          "name": "ecdat:fipsReference",
+          "value": "FIPS 203"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "orf_3f056454cae09980",
+      "name": "AES",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "block-cipher",
+          "parameterSetIdentifier": "256"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "modern/crypto.py",
+            "line": 24
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "orion:riskLevel",
+          "value": "quantum-safe"
+        },
+        {
+          "name": "orion:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "orion:classicallyBroken",
+          "value": "false"
+        },
+        {
+          "name": "orion:confidence",
+          "value": "0.6"
+        },
+        {
+          "name": "orion:recommendedAlgorithm",
+          "value": "AES-256."
+        },
+        {
+          "name": "orion:fipsReference",
+          "value": "N/A"
+        },
+        {
+          "name": "ecdat:riskLevel",
+          "value": "quantum-safe"
+        },
+        {
+          "name": "ecdat:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:classicallyBroken",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:confidence",
+          "value": "0.6"
+        },
+        {
+          "name": "ecdat:recommendedAlgorithm",
+          "value": "AES-256."
+        },
+        {
+          "name": "ecdat:fipsReference",
+          "value": "N/A"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "orf_bd3b9964156c9642",
+      "name": "AES",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "block-cipher",
+          "parameterSetIdentifier": "256"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "modern/crypto.py",
+            "line": 27
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "orion:riskLevel",
+          "value": "quantum-safe"
+        },
+        {
+          "name": "orion:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "orion:classicallyBroken",
+          "value": "false"
+        },
+        {
+          "name": "orion:confidence",
+          "value": "0.6"
+        },
+        {
+          "name": "orion:recommendedAlgorithm",
+          "value": "AES-256."
+        },
+        {
+          "name": "orion:fipsReference",
+          "value": "N/A"
+        },
+        {
+          "name": "ecdat:riskLevel",
+          "value": "quantum-safe"
+        },
+        {
+          "name": "ecdat:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:classicallyBroken",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:confidence",
+          "value": "0.6"
+        },
+        {
+          "name": "ecdat:recommendedAlgorithm",
+          "value": "AES-256."
+        },
+        {
+          "name": "ecdat:fipsReference",
+          "value": "N/A"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "orf_b053e979a4f43ef4",
+      "name": "MD5",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "utils/hasher.py",
+            "line": 1
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "orion:riskLevel",
+          "value": "critical"
+        },
+        {
+          "name": "orion:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "orion:classicallyBroken",
+          "value": "true"
+        },
+        {
+          "name": "orion:confidence",
+          "value": "0.6"
+        },
+        {
+          "name": "orion:recommendedAlgorithm",
+          "value": "SHA-256 / SHA-3"
+        },
+        {
+          "name": "orion:fipsReference",
+          "value": "N/A (classical collision weakness, not quantum-specific)"
+        },
+        {
+          "name": "ecdat:riskLevel",
+          "value": "critical"
+        },
+        {
+          "name": "ecdat:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:classicallyBroken",
+          "value": "true"
+        },
+        {
+          "name": "ecdat:confidence",
+          "value": "0.6"
+        },
+        {
+          "name": "ecdat:recommendedAlgorithm",
+          "value": "SHA-256 / SHA-3"
+        },
+        {
+          "name": "ecdat:fipsReference",
+          "value": "N/A (classical collision weakness, not quantum-specific)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "orf_5be7fa085a549887",
+      "name": "MD5",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "utils/hasher.py",
+            "line": 9
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "orion:riskLevel",
+          "value": "critical"
+        },
+        {
+          "name": "orion:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "orion:classicallyBroken",
+          "value": "true"
+        },
+        {
+          "name": "orion:confidence",
+          "value": "0.6"
+        },
+        {
+          "name": "orion:recommendedAlgorithm",
+          "value": "SHA-256 / SHA-3"
+        },
+        {
+          "name": "orion:fipsReference",
+          "value": "N/A (classical collision weakness, not quantum-specific)"
+        },
+        {
+          "name": "ecdat:riskLevel",
+          "value": "critical"
+        },
+        {
+          "name": "ecdat:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:classicallyBroken",
+          "value": "true"
+        },
+        {
+          "name": "ecdat:confidence",
+          "value": "0.6"
+        },
+        {
+          "name": "ecdat:recommendedAlgorithm",
+          "value": "SHA-256 / SHA-3"
+        },
+        {
+          "name": "ecdat:fipsReference",
+          "value": "N/A (classical collision weakness, not quantum-specific)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "orf_ff80632fe4cf88f5",
+      "name": "MD5",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "utils/hasher.py",
+            "line": 10
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "orion:riskLevel",
+          "value": "critical"
+        },
+        {
+          "name": "orion:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "orion:classicallyBroken",
+          "value": "true"
+        },
+        {
+          "name": "orion:confidence",
+          "value": "1.0"
+        },
+        {
+          "name": "orion:recommendedAlgorithm",
+          "value": "SHA-256 / SHA-3"
+        },
+        {
+          "name": "orion:fipsReference",
+          "value": "N/A (classical collision weakness, not quantum-specific)"
+        },
+        {
+          "name": "ecdat:riskLevel",
+          "value": "critical"
+        },
+        {
+          "name": "ecdat:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:classicallyBroken",
+          "value": "true"
+        },
+        {
+          "name": "ecdat:confidence",
+          "value": "1.0"
+        },
+        {
+          "name": "ecdat:recommendedAlgorithm",
+          "value": "SHA-256 / SHA-3"
+        },
+        {
+          "name": "ecdat:fipsReference",
+          "value": "N/A (classical collision weakness, not quantum-specific)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "orf_c046d238dd3b1edb",
+      "name": "MD5",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "utils/hasher.py",
+            "line": 14
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "orion:riskLevel",
+          "value": "critical"
+        },
+        {
+          "name": "orion:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "orion:classicallyBroken",
+          "value": "true"
+        },
+        {
+          "name": "orion:confidence",
+          "value": "0.6"
+        },
+        {
+          "name": "orion:recommendedAlgorithm",
+          "value": "SHA-256 / SHA-3"
+        },
+        {
+          "name": "orion:fipsReference",
+          "value": "N/A (classical collision weakness, not quantum-specific)"
+        },
+        {
+          "name": "ecdat:riskLevel",
+          "value": "critical"
+        },
+        {
+          "name": "ecdat:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:classicallyBroken",
+          "value": "true"
+        },
+        {
+          "name": "ecdat:confidence",
+          "value": "0.6"
+        },
+        {
+          "name": "ecdat:recommendedAlgorithm",
+          "value": "SHA-256 / SHA-3"
+        },
+        {
+          "name": "ecdat:fipsReference",
+          "value": "N/A (classical collision weakness, not quantum-specific)"
+        }
+      ]
+    }
+  ]
+}

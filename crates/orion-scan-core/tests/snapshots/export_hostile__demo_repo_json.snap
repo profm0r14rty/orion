@@ -1,0 +1,466 @@
+---
+source: crates/orion-scan-core/tests/export_hostile.rs
+expression: "to_json(&report).expect(\"demo_repo JSON exports\")"
+---
+{
+  "orion_version": "0.1.0-dev",
+  "target": "demo_repo",
+  "files_scanned": 5,
+  "findings": [
+    {
+      "finding": {
+        "id": "orf_7d392356ac27a8c4",
+        "rule_id": "ORION-ASYM-001",
+        "path": "auth/login.py",
+        "line": 21,
+        "column": 19,
+        "matched_text": "RSA.generate(",
+        "asset_type": "algorithm",
+        "algorithm": "RSA",
+        "family": "asymmetric-encryption",
+        "key_size_bits": 1024,
+        "quantum_vulnerable": true,
+        "classically_broken": false,
+        "confidence": 1.0,
+        "language": "python",
+        "method": "regex",
+        "context": "code"
+      },
+      "risk": {
+        "migration_time_years": 0.5,
+        "shelf_life_years": 10.0,
+        "threat_horizon_years": 4.5,
+        "urgency_ratio": 2.3333333333333335,
+        "level": "critical",
+        "mosca_violation": true
+      },
+      "recommendation": {
+        "algorithm": "ML-KEM (FIPS 203)",
+        "fips_reference": "FIPS 203",
+        "rationale": "RSA key exchange and encryption are broken by Shor's algorithm on a sufficiently large quantum computer. ML-KEM is the NIST-selected KEM for post-quantum key establishment. For RSA signatures, migrate to ML-DSA (FIPS 204), with SLH-DSA (FIPS 205) as the conservative hash-based alternative.",
+        "latency_note": "ML-KEM key generation and encapsulation are typically faster than RSA but produce larger ciphertexts and keys.",
+        "migration_note": "Replace RSA key generation/encryption with ML-KEM key encapsulation; update certificate formats and TLS configuration."
+      }
+    },
+    {
+      "finding": {
+        "id": "orf_555cbf2aa2cd5541",
+        "rule_id": "ORION-SYM-001",
+        "path": "legacy/cipher.java",
+        "line": 18,
+        "column": 25,
+        "matched_text": "Cipher.getInstance(\"DES/",
+        "asset_type": "algorithm",
+        "algorithm": "DES",
+        "family": "symmetric-encryption",
+        "key_size_bits": null,
+        "quantum_vulnerable": false,
+        "classically_broken": true,
+        "confidence": 1.0,
+        "language": "java",
+        "method": "regex",
+        "context": "code"
+      },
+      "risk": {
+        "migration_time_years": 0.5,
+        "shelf_life_years": 5.0,
+        "threat_horizon_years": 1.0,
+        "urgency_ratio": 5.5,
+        "level": "critical",
+        "mosca_violation": true
+      },
+      "recommendation": {
+        "algorithm": "AES-256-GCM",
+        "fips_reference": "N/A",
+        "rationale": "DES uses a 56-bit key that is trivially brute-forceable and is considered broken in classical computing. Replace with an authenticated modern cipher: AES-256-GCM.",
+        "latency_note": "AES-256-GCM is hardware-accelerated and faster than DES on modern CPUs.",
+        "migration_note": "Replace DES encryption with AES-256-GCM, adding authentication and nonce management."
+      }
+    },
+    {
+      "finding": {
+        "id": "orf_a337003c056418be",
+        "rule_id": "ORION-PQC-001",
+        "path": "modern/crypto.py",
+        "line": 3,
+        "column": 6,
+        "matched_text": "ML-KEM",
+        "asset_type": "algorithm",
+        "algorithm": "ML-KEM",
+        "family": "pqc-kem",
+        "key_size_bits": null,
+        "quantum_vulnerable": false,
+        "classically_broken": false,
+        "confidence": 0.6,
+        "language": "python",
+        "method": "regex",
+        "context": "code"
+      },
+      "risk": {
+        "migration_time_years": 0.0,
+        "shelf_life_years": 0.0,
+        "threat_horizon_years": 0.0,
+        "urgency_ratio": 0.0,
+        "level": "quantum-safe",
+        "mosca_violation": false
+      },
+      "recommendation": {
+        "algorithm": "ML-KEM",
+        "fips_reference": "FIPS 203",
+        "rationale": "Already using a NIST-standardized post-quantum algorithm; no migration needed.",
+        "latency_note": "",
+        "migration_note": "Monitor for future FIPS updates."
+      }
+    },
+    {
+      "finding": {
+        "id": "orf_fc9747c24431d0fb",
+        "rule_id": "ORION-SYM-004",
+        "path": "modern/crypto.py",
+        "line": 4,
+        "column": 5,
+        "matched_text": "AES-256",
+        "asset_type": "algorithm",
+        "algorithm": "AES",
+        "family": "symmetric-encryption",
+        "key_size_bits": 256,
+        "quantum_vulnerable": false,
+        "classically_broken": false,
+        "confidence": 0.6,
+        "language": "python",
+        "method": "regex",
+        "context": "code"
+      },
+      "risk": {
+        "migration_time_years": 0.0,
+        "shelf_life_years": 0.0,
+        "threat_horizon_years": 0.0,
+        "urgency_ratio": 0.0,
+        "level": "quantum-safe",
+        "mosca_violation": false
+      },
+      "recommendation": {
+        "algorithm": "AES-256.",
+        "fips_reference": "N/A",
+        "rationale": "Grover's algorithm halves the effective symmetric security margin: AES-128 (~128-bit classical) offers only ~64-bit post-quantum security, below the 192-bit min_quantum_safe_key_bits threshold and should be flagged. AES-192 retains ~96-bit and AES-256 retains ~128-bit post-quantum security — both above the threshold and acceptable.",
+        "latency_note": "AES-256 is only ~40% slower than AES-128 and is hardware-accelerated on modern CPUs.",
+        "migration_note": "Upgrade AES-128 to AES-256 across encryption, key wrapping, and authenticated encryption. Note: AES-192 provides ~96-bit post-quantum security and is also below 128-bit; AES-256 is recommended."
+      }
+    },
+    {
+      "finding": {
+        "id": "orf_36aedf8e9ce70f5e",
+        "rule_id": "ORION-PQC-001",
+        "path": "modern/crypto.py",
+        "line": 11,
+        "column": 30,
+        "matched_text": "ML-KEM",
+        "asset_type": "algorithm",
+        "algorithm": "ML-KEM",
+        "family": "pqc-kem",
+        "key_size_bits": null,
+        "quantum_vulnerable": false,
+        "classically_broken": false,
+        "confidence": 0.6,
+        "language": "python",
+        "method": "regex",
+        "context": "code"
+      },
+      "risk": {
+        "migration_time_years": 0.0,
+        "shelf_life_years": 0.0,
+        "threat_horizon_years": 0.0,
+        "urgency_ratio": 0.0,
+        "level": "quantum-safe",
+        "mosca_violation": false
+      },
+      "recommendation": {
+        "algorithm": "ML-KEM",
+        "fips_reference": "FIPS 203",
+        "rationale": "Already using a NIST-standardized post-quantum algorithm; no migration needed.",
+        "latency_note": "",
+        "migration_note": "Monitor for future FIPS updates."
+      }
+    },
+    {
+      "finding": {
+        "id": "orf_afbfe9d5d8fb86d6",
+        "rule_id": "ORION-PQC-001",
+        "path": "modern/crypto.py",
+        "line": 15,
+        "column": 57,
+        "matched_text": "ML-KEM",
+        "asset_type": "algorithm",
+        "algorithm": "ML-KEM",
+        "family": "pqc-kem",
+        "key_size_bits": null,
+        "quantum_vulnerable": false,
+        "classically_broken": false,
+        "confidence": 0.6,
+        "language": "python",
+        "method": "regex",
+        "context": "code"
+      },
+      "risk": {
+        "migration_time_years": 0.0,
+        "shelf_life_years": 0.0,
+        "threat_horizon_years": 0.0,
+        "urgency_ratio": 0.0,
+        "level": "quantum-safe",
+        "mosca_violation": false
+      },
+      "recommendation": {
+        "algorithm": "ML-KEM",
+        "fips_reference": "FIPS 203",
+        "rationale": "Already using a NIST-standardized post-quantum algorithm; no migration needed.",
+        "latency_note": "",
+        "migration_note": "Monitor for future FIPS updates."
+      }
+    },
+    {
+      "finding": {
+        "id": "orf_28f2a537ae2626d2",
+        "rule_id": "ORION-PQC-001",
+        "path": "modern/crypto.py",
+        "line": 18,
+        "column": 17,
+        "matched_text": "MLKEM768",
+        "asset_type": "algorithm",
+        "algorithm": "ML-KEM",
+        "family": "pqc-kem",
+        "key_size_bits": null,
+        "quantum_vulnerable": false,
+        "classically_broken": false,
+        "confidence": 0.6,
+        "language": "python",
+        "method": "regex",
+        "context": "code"
+      },
+      "risk": {
+        "migration_time_years": 0.0,
+        "shelf_life_years": 0.0,
+        "threat_horizon_years": 0.0,
+        "urgency_ratio": 0.0,
+        "level": "quantum-safe",
+        "mosca_violation": false
+      },
+      "recommendation": {
+        "algorithm": "ML-KEM",
+        "fips_reference": "FIPS 203",
+        "rationale": "Already using a NIST-standardized post-quantum algorithm; no migration needed.",
+        "latency_note": "",
+        "migration_note": "Monitor for future FIPS updates."
+      }
+    },
+    {
+      "finding": {
+        "id": "orf_3f056454cae09980",
+        "rule_id": "ORION-SYM-004",
+        "path": "modern/crypto.py",
+        "line": 24,
+        "column": 31,
+        "matched_text": "AES-256",
+        "asset_type": "algorithm",
+        "algorithm": "AES",
+        "family": "symmetric-encryption",
+        "key_size_bits": 256,
+        "quantum_vulnerable": false,
+        "classically_broken": false,
+        "confidence": 0.6,
+        "language": "python",
+        "method": "regex",
+        "context": "code"
+      },
+      "risk": {
+        "migration_time_years": 0.0,
+        "shelf_life_years": 0.0,
+        "threat_horizon_years": 0.0,
+        "urgency_ratio": 0.0,
+        "level": "quantum-safe",
+        "mosca_violation": false
+      },
+      "recommendation": {
+        "algorithm": "AES-256.",
+        "fips_reference": "N/A",
+        "rationale": "Grover's algorithm halves the effective symmetric security margin: AES-128 (~128-bit classical) offers only ~64-bit post-quantum security, below the 192-bit min_quantum_safe_key_bits threshold and should be flagged. AES-192 retains ~96-bit and AES-256 retains ~128-bit post-quantum security — both above the threshold and acceptable.",
+        "latency_note": "AES-256 is only ~40% slower than AES-128 and is hardware-accelerated on modern CPUs.",
+        "migration_note": "Upgrade AES-128 to AES-256 across encryption, key wrapping, and authenticated encryption. Note: AES-192 provides ~96-bit post-quantum security and is also below 128-bit; AES-256 is recommended."
+      }
+    },
+    {
+      "finding": {
+        "id": "orf_bd3b9964156c9642",
+        "rule_id": "ORION-SYM-004",
+        "path": "modern/crypto.py",
+        "line": 27,
+        "column": 33,
+        "matched_text": "AES-256",
+        "asset_type": "algorithm",
+        "algorithm": "AES",
+        "family": "symmetric-encryption",
+        "key_size_bits": 256,
+        "quantum_vulnerable": false,
+        "classically_broken": false,
+        "confidence": 0.6,
+        "language": "python",
+        "method": "regex",
+        "context": "code"
+      },
+      "risk": {
+        "migration_time_years": 0.0,
+        "shelf_life_years": 0.0,
+        "threat_horizon_years": 0.0,
+        "urgency_ratio": 0.0,
+        "level": "quantum-safe",
+        "mosca_violation": false
+      },
+      "recommendation": {
+        "algorithm": "AES-256.",
+        "fips_reference": "N/A",
+        "rationale": "Grover's algorithm halves the effective symmetric security margin: AES-128 (~128-bit classical) offers only ~64-bit post-quantum security, below the 192-bit min_quantum_safe_key_bits threshold and should be flagged. AES-192 retains ~96-bit and AES-256 retains ~128-bit post-quantum security — both above the threshold and acceptable.",
+        "latency_note": "AES-256 is only ~40% slower than AES-128 and is hardware-accelerated on modern CPUs.",
+        "migration_note": "Upgrade AES-128 to AES-256 across encryption, key wrapping, and authenticated encryption. Note: AES-192 provides ~96-bit post-quantum security and is also below 128-bit; AES-256 is recommended."
+      }
+    },
+    {
+      "finding": {
+        "id": "orf_b053e979a4f43ef4",
+        "rule_id": "ORION-HASH-001",
+        "path": "utils/hasher.py",
+        "line": 1,
+        "column": 39,
+        "matched_text": "MD5",
+        "asset_type": "algorithm",
+        "algorithm": "MD5",
+        "family": "hash",
+        "key_size_bits": null,
+        "quantum_vulnerable": false,
+        "classically_broken": true,
+        "confidence": 0.6,
+        "language": "python",
+        "method": "regex",
+        "context": "code"
+      },
+      "risk": {
+        "migration_time_years": 0.5,
+        "shelf_life_years": 5.0,
+        "threat_horizon_years": 1.0,
+        "urgency_ratio": 5.5,
+        "level": "critical",
+        "mosca_violation": true
+      },
+      "recommendation": {
+        "algorithm": "SHA-256 / SHA-3",
+        "fips_reference": "N/A (classical collision weakness, not quantum-specific)",
+        "rationale": "MD5 has broken collision resistance and is unsuitable for any security-sensitive use, independent of quantum computing. Replace with a modern collision-resistant hash such as SHA-256 or SHA-3.",
+        "latency_note": "SHA-256 and SHA-3 are computationally comparable to MD5 in most workloads.",
+        "migration_note": "Replace all MD5 usage (checksums, HMAC, signatures) with SHA-256 or SHA-3; do not use MD5 even in non-security contexts."
+      }
+    },
+    {
+      "finding": {
+        "id": "orf_5be7fa085a549887",
+        "rule_id": "ORION-HASH-001",
+        "path": "utils/hasher.py",
+        "line": 9,
+        "column": 18,
+        "matched_text": "MD5",
+        "asset_type": "algorithm",
+        "algorithm": "MD5",
+        "family": "hash",
+        "key_size_bits": null,
+        "quantum_vulnerable": false,
+        "classically_broken": true,
+        "confidence": 0.6,
+        "language": "python",
+        "method": "regex",
+        "context": "code"
+      },
+      "risk": {
+        "migration_time_years": 0.5,
+        "shelf_life_years": 5.0,
+        "threat_horizon_years": 1.0,
+        "urgency_ratio": 5.5,
+        "level": "critical",
+        "mosca_violation": true
+      },
+      "recommendation": {
+        "algorithm": "SHA-256 / SHA-3",
+        "fips_reference": "N/A (classical collision weakness, not quantum-specific)",
+        "rationale": "MD5 has broken collision resistance and is unsuitable for any security-sensitive use, independent of quantum computing. Replace with a modern collision-resistant hash such as SHA-256 or SHA-3.",
+        "latency_note": "SHA-256 and SHA-3 are computationally comparable to MD5 in most workloads.",
+        "migration_note": "Replace all MD5 usage (checksums, HMAC, signatures) with SHA-256 or SHA-3; do not use MD5 even in non-security contexts."
+      }
+    },
+    {
+      "finding": {
+        "id": "orf_ff80632fe4cf88f5",
+        "rule_id": "ORION-HASH-001",
+        "path": "utils/hasher.py",
+        "line": 10,
+        "column": 12,
+        "matched_text": "hashlib.md5(",
+        "asset_type": "algorithm",
+        "algorithm": "MD5",
+        "family": "hash",
+        "key_size_bits": null,
+        "quantum_vulnerable": false,
+        "classically_broken": true,
+        "confidence": 1.0,
+        "language": "python",
+        "method": "regex",
+        "context": "code"
+      },
+      "risk": {
+        "migration_time_years": 0.5,
+        "shelf_life_years": 5.0,
+        "threat_horizon_years": 1.0,
+        "urgency_ratio": 5.5,
+        "level": "critical",
+        "mosca_violation": true
+      },
+      "recommendation": {
+        "algorithm": "SHA-256 / SHA-3",
+        "fips_reference": "N/A (classical collision weakness, not quantum-specific)",
+        "rationale": "MD5 has broken collision resistance and is unsuitable for any security-sensitive use, independent of quantum computing. Replace with a modern collision-resistant hash such as SHA-256 or SHA-3.",
+        "latency_note": "SHA-256 and SHA-3 are computationally comparable to MD5 in most workloads.",
+        "migration_note": "Replace all MD5 usage (checksums, HMAC, signatures) with SHA-256 or SHA-3; do not use MD5 even in non-security contexts."
+      }
+    },
+    {
+      "finding": {
+        "id": "orf_c046d238dd3b1edb",
+        "rule_id": "ORION-HASH-001",
+        "path": "utils/hasher.py",
+        "line": 14,
+        "column": 52,
+        "matched_text": "MD5",
+        "asset_type": "algorithm",
+        "algorithm": "MD5",
+        "family": "hash",
+        "key_size_bits": null,
+        "quantum_vulnerable": false,
+        "classically_broken": true,
+        "confidence": 0.6,
+        "language": "python",
+        "method": "regex",
+        "context": "code"
+      },
+      "risk": {
+        "migration_time_years": 0.5,
+        "shelf_life_years": 5.0,
+        "threat_horizon_years": 1.0,
+        "urgency_ratio": 5.5,
+        "level": "critical",
+        "mosca_violation": true
+      },
+      "recommendation": {
+        "algorithm": "SHA-256 / SHA-3",
+        "fips_reference": "N/A (classical collision weakness, not quantum-specific)",
+        "rationale": "MD5 has broken collision resistance and is unsuitable for any security-sensitive use, independent of quantum computing. Replace with a modern collision-resistant hash such as SHA-256 or SHA-3.",
+        "latency_note": "SHA-256 and SHA-3 are computationally comparable to MD5 in most workloads.",
+        "migration_note": "Replace all MD5 usage (checksums, HMAC, signatures) with SHA-256 or SHA-3; do not use MD5 even in non-security contexts."
+      }
+    }
+  ]
+}
