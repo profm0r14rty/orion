@@ -1,0 +1,731 @@
+{
+  "schema_version": 4,
+  "as_of_sha": "725c725aeb302d63c456d2e9674b82aca86d4bda",
+  "as_of_date": "2026-12-09",
+  "pending_refresh": true,
+  "pending_date": "2026-12-09",
+  "timezone": "Asia/Kolkata",
+  "range": {
+    "start": "2026-09-08",
+    "end": "2026-12-09"
+  },
+  "totals": {
+    "commits": 162,
+    "first_commit_date": "2026-09-08",
+    "last_commit_date": "2026-12-09",
+    "busiest_day": {
+      "date": "2026-12-08",
+      "commits": 36
+    },
+    "longest_streak_range": {
+      "start": "2026-09-08",
+      "end": "2026-09-13"
+    },
+    "refresh_commits": 1,
+    "active_days": 15,
+    "longest_streak": 6,
+    "current_streak": 2,
+    "lines_added": 175255,
+    "lines_removed": 60459,
+    "files_touched": 1521
+  },
+  "per_day": [
+    {
+      "date": "2026-09-08",
+      "commits": 17,
+      "added": 4307,
+      "removed": 61,
+      "authors": [
+        "Pratyay Mukherjee"
+      ]
+    },
+    {
+      "date": "2026-09-09",
+      "commits": 32,
+      "added": 19355,
+      "removed": 756,
+      "authors": [
+        "Pratyay Mukherjee"
+      ]
+    },
+    {
+      "date": "2026-09-10",
+      "commits": 12,
+      "added": 1153,
+      "removed": 842,
+      "authors": [
+        "Pratyay Mukherjee"
+      ]
+    },
+    {
+      "date": "2026-09-11",
+      "commits": 7,
+      "added": 2822,
+      "removed": 113,
+      "authors": [
+        "Pratyay Mukherjee"
+      ]
+    },
+    {
+      "date": "2026-09-12",
+      "commits": 6,
+      "added": 9449,
+      "removed": 57,
+      "authors": [
+        "Pratyay Mukherjee"
+      ]
+    },
+    {
+      "date": "2026-09-13",
+      "commits": 1,
+      "added": 1,
+      "removed": 0,
+      "authors": [
+        "Pratyay Mukherjee"
+      ]
+    },
+    {
+      "date": "2026-09-14",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-09-15",
+      "commits": 2,
+      "added": 3,
+      "removed": 307,
+      "authors": [
+        "Pratyay Mukherjee"
+      ]
+    },
+    {
+      "date": "2026-09-16",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-09-17",
+      "commits": 7,
+      "added": 489,
+      "removed": 127,
+      "authors": [
+        "Pratyay Mukherjee"
+      ]
+    },
+    {
+      "date": "2026-09-18",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-09-19",
+      "commits": 1,
+      "added": 1,
+      "removed": 1,
+      "authors": [
+        "Pratyay Mukherjee"
+      ]
+    },
+    {
+      "date": "2026-09-20",
+      "commits": 10,
+      "added": 6435,
+      "removed": 110,
+      "authors": [
+        "Pratyay Mukherjee"
+      ]
+    },
+    {
+      "date": "2026-09-21",
+      "commits": 5,
+      "added": 1811,
+      "removed": 174,
+      "authors": [
+        "Pratyay Mukherjee"
+      ]
+    },
+    {
+      "date": "2026-09-22",
+      "commits": 12,
+      "added": 12853,
+      "removed": 148,
+      "authors": [
+        "Pratyay Mukherjee"
+      ]
+    },
+    {
+      "date": "2026-09-23",
+      "commits": 6,
+      "added": 500,
+      "removed": 29,
+      "authors": [
+        "Pratyay Mukherjee"
+      ]
+    },
+    {
+      "date": "2026-09-24",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-09-25",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-09-26",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-09-27",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-09-28",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-09-29",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-09-30",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-10-01",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-10-02",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-10-03",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-10-04",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-10-05",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-10-06",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-10-07",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-10-08",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-10-09",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-10-10",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-10-11",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-10-12",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-10-13",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-10-14",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-10-15",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-10-16",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-10-17",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-10-18",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-10-19",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-10-20",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-10-21",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-10-22",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-10-23",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-10-24",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-10-25",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-10-26",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-10-27",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-10-28",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-10-29",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-10-30",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-10-31",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-11-01",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-11-02",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-11-03",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-11-04",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-11-05",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-11-06",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-11-07",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-11-08",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-11-09",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-11-10",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-11-11",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-11-12",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-11-13",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-11-14",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-11-15",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-11-16",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-11-17",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-11-18",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-11-19",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-11-20",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-11-21",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-11-22",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-11-23",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-11-24",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-11-25",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-11-26",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-11-27",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-11-28",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-11-29",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-11-30",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-12-01",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-12-02",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-12-03",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-12-04",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-12-05",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-12-06",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-12-07",
+      "commits": 0,
+      "added": 0,
+      "removed": 0,
+      "authors": []
+    },
+    {
+      "date": "2026-12-08",
+      "commits": 36,
+      "added": 103146,
+      "removed": 57504,
+      "authors": [
+        "Pratyay Mukherjee"
+      ]
+    },
+    {
+      "date": "2026-12-09",
+      "commits": 8,
+      "added": 12930,
+      "removed": 230,
+      "authors": [
+        "Pratyay Mukherjee"
+      ]
+    }
+  ],
+  "per_author": [
+    {
+      "display": "Pratyay Mukherjee",
+      "commits": 161
+    }
+  ],
+  "milestones": [
+    {
+      "date": "2026-09-08",
+      "label": "ECDAT begins",
+      "short": "ECDAT",
+      "future": false,
+      "status": "done"
+    }
+  ],
+  "config_hash": "ee2d53d43de9dffb9d06b37eab97547d430b52c276c38de7c86e27e00e68dfa9"
+}
