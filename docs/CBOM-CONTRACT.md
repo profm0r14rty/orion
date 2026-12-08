@@ -327,3 +327,109 @@ subject to the compat rule in section 5 and the unverified items below.
   are attacker-controlled. Argus must treat them as opaque strings and must
   not splice them into HTML, Markdown, SARIF or terminal markup without
   escaping, per `AGENTS.md:25`.
+
+## 9. Deliberate parity notes: Mosca risk and recommendation
+
+The Orion port lives in `crates/orion-scan-core/src/risk.rs` and
+`crates/orion-scan-core/src/recommend.rs`. It is a field-for-field port of
+`legacy/ecdat_core/risk_engine.py` and `legacy/ecdat_core/recommender.py`,
+including the following quirks. They are deliberate and covered by
+`crates/orion-scan-core/tests/risk_parity.rs` against all three normalized
+goldens. Do not "fix" one without changing that test and this section.
+
+1. **Branch order is classical, then quantum-safe, then formula.** A
+   classically broken finding is handled first and can never fall through to
+   `quantum-safe` (`legacy/ecdat_core/risk_engine.py:102-139`). It is always
+   `critical` with `mosca_violation = true`, and its naive `(X + Y) / Z` is
+   floored at `1.0` (`legacy/ecdat_core/risk_engine.py:112-121`). X, Y and Z
+   are still computed with the normal heuristics and overrides so the numbers
+   stay visible. Orion: `risk::assess` first branch.
+2. **The quantum-safe short-circuit mirrors legacy's numeric fields.** When a
+   finding is not classically broken and not quantum-vulnerable, legacy returns
+   `migration_time_years = shelf_life_years = threat_horizon_years =
+   urgency_ratio = 0.0`, `risk_level = "quantum-safe"` and
+   `mosca_violation = false` without consulting the rule
+   (`legacy/ecdat_core/risk_engine.py:130-139`). Orion returns exactly those
+   numbers, including zeroing Z even though the rule has a threat horizon.
+3. **Urgency thresholds are inclusive at each boundary.**
+   `>= 1.0` is critical, `>= 0.8` high, `>= 0.5` medium, else low
+   (`legacy/ecdat_core/risk_engine.py:272-278`). Orion:
+   `risk::classify_urgency`.
+4. **X is chosen only by asset type.** `algorithm = 0.5`,
+   `protocol = 2.0`, `certificate = 1.0`, `related-crypto-material = 5.0`,
+   with `0.5` as the legacy dict fallback
+   (`legacy/ecdat_core/risk_engine.py:35-40,248-250`). Orion's `AssetType`
+   has exactly those four values, so the fallback is unrepresentable and the
+   match is exhaustive; an unknown asset type cannot silently get a different
+   value.
+5. **Y is a plain lowercased substring test, not a word-boundary test.** Any
+   path containing `payment`, `auth`, `pii`, `secret` or `key` gets
+   `10.0` years; everything else gets `5.0`
+   (`legacy/ecdat_core/risk_engine.py:27,236-245`). This is why `monkey.py`
+   matches `key` and receives the long shelf life. Orion:
+   `risk::default_shelf_life`.
+6. **Z is adjusted from the uppercased algorithm name, not the rule family.**
+   Legacy reads `detection.algorithm_family`, which is the signature entry's
+   `name` (`legacy/ecdat_core/detector.py:129`), so Orion reads
+   `Finding::algorithm` (the rule name), never `Finding::family`
+   (for example `signature`). Adjustments, in this order
+   (`legacy/ecdat_core/risk_engine.py:215-233`):
+   - name contains `RSA`: key `<= 1024` multiplies Z by `0.3`; key `< 2048`
+     multiplies by `0.5`; key `>= 4096` multiplies by `1.2`; the range
+     `2048..=4095` gets no adjustment.
+   - else name contains `EC`: key `< 256` multiplies by `0.5`; larger keys
+     get no adjustment.
+   - else name contains `DSA`: key `< 2048` multiplies by `0.5`.
+   - no key size: Z is unchanged.
+   The `else if` order is part of the contract: `ECDSA` contains both `EC`
+   and `DSA`, so it takes the EC branch. For example, ECDSA with a 1024-bit
+   key keeps Z at the default because the EC branch only trims below 256,
+   whereas the DSA branch would have halved it. The unit tests
+   `ec_key_sizes_take_the_ec_branch` and `dsa_key_sizes_halve_below_the_nist_minimum`
+   pin this down.
+7. **Overrides apply in every branch that computes X and Y, but not the
+   quantum-safe short-circuit.** Legacy applies `shelf_life_override` and
+   `migration_time_override` in the classically broken and normal branches
+   (`legacy/ecdat_core/risk_engine.py:104-111,149-160`), but the quantum-safe
+   branch returns `0.0` for X, Y and Z before consulting either override
+   (`legacy/ecdat_core/risk_engine.py:130-139`). An override replaces only
+   that variable's heuristic; Z is still key-size adjusted. Orion:
+   `RiskOptions::shelf_life` and `RiskOptions::migration_time`.
+   Defensive delta: Orion ignores an override that is negative, NaN or
+   infinite and falls back to the heuristic, because `risk::assess` returns a
+   `Risk` rather than a fallible result. The CLI is expected to reject those
+   flags before constructing the options.
+8. **The recommender's only special case is already-PQC.**
+   `already_pqc` is true only when `quantum_vulnerable` is false **and** the
+   rule family is `pqc-kem` or `pqc-signature`
+   (`legacy/ecdat_core/recommender.py:52-55`). That branch returns:
+   - `recommended_algorithm = detection.algorithm_family`
+     (`legacy/ecdat_core/recommender.py:59`), mapped in Orion to
+     `Finding::algorithm` (the rule name, for example `ML-KEM`), not the
+     rule's recommendation string (`ML-KEM (FIPS 203)`).
+   - the rule's `fips_reference`;
+   - the fixed rationale `Already using a NIST-standardized post-quantum
+     algorithm; no migration needed.`;
+   - an empty latency note;
+   - the fixed migration note `Monitor for future FIPS updates.`
+     (`legacy/ecdat_core/recommender.py:25-28,56-64`).
+   Every other finding, including a quantum-safe symmetric algorithm such as
+   AES-256, gets the rule's five recommendation fields passed through verbatim
+   (`legacy/ecdat_core/recommender.py:66-74`). A PQC-family finding that is
+   quantum-vulnerable also takes the pass-through path.
+9. **Findings without rule metadata are not scored.** Legacy skips a detection
+   when `signatures.get(detection.algorithm_family)` returns `None`
+   (`legacy/ecdat_core/cli.py:154-157`). Orion's `risk::score` does the same
+   when `RuleSet::get(rule_id)` returns `None`, because there is no threat
+   horizon or recommendation to apply. The built-in manifest and certificate
+   scanners use their own rule ids (`ORION-LIB-001`, `ORION-CERT-001`) and are
+   therefore outside this phase's scored set.
+10. **A zero threat horizon has a defined result in Orion.** Legacy would raise
+    `ZeroDivisionError` if a classically broken detection had Z = 0
+    (`legacy/ecdat_core/risk_engine.py:112`), and no shipped rule does. To keep
+    `risk::assess` total, Orion returns an infinite urgency when `X + Y > 0`
+    and `0.0` when `X + Y == 0`; classically broken findings still floor at
+    `1.0`. This is unreachable with the shipped rules, where Z = 0 belongs only
+    to the quantum-safe short-circuit.
+
+

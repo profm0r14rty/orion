@@ -14,6 +14,8 @@ pub mod git_url;
 pub mod lang;
 pub mod manifest;
 pub mod model;
+pub mod recommend;
+pub mod risk;
 pub mod rules;
 pub mod scan;
 pub mod scanner;
@@ -36,6 +38,8 @@ pub use model::{
     AssetType, Context, Finding, FindingSpec, MAX_MATCHED_TEXT_CHARS, Method, Recommendation, Risk,
     RiskLevel, ScanReport, ScoredFinding,
 };
+pub use recommend::recommend;
+pub use risk::{RiskOptions, RuleMeta, assess, classify_urgency, score};
 pub use rules::{
     Ecosystem, ExpectedMatch, Language, LibraryEntry, LibraryMap, Pattern, Rule, RuleSet, RuleTest,
 };

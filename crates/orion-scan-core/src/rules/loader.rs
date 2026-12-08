@@ -77,6 +77,12 @@ impl RuleSet {
         &self.rules
     }
 
+    /// Look up a rule by its stable identifier.
+    #[must_use]
+    pub fn get(&self, id: &str) -> Option<&Rule> {
+        self.rules.iter().find(|rule| rule.id == id)
+    }
+
     /// Number of rules in the set.
     #[must_use]
     pub fn len(&self) -> usize {
