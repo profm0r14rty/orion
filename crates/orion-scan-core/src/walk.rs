@@ -12,6 +12,7 @@ use std::path::{Component, Path, PathBuf};
 
 use ignore::WalkBuilder;
 
+use crate::certs::is_certificate_extension;
 use crate::error::{OrionError, Result};
 use crate::lang::Language;
 
@@ -250,7 +251,10 @@ fn inspect_file(
         return None;
     }
 
-    if is_binary(&prefix) {
+    // DER certificates and PKCS#12 bundles are binary by nature. Pass files
+    // whose extension can hold them to the scanners so they can be parsed as
+    // bytes instead of being dropped by the text heuristic.
+    if is_binary(&prefix) && !is_certificate_extension(path) {
         report.skipped_binary += 1;
         return None;
     }
@@ -387,6 +391,19 @@ mod tests {
 
         assert_eq!(report.skipped_binary, 1);
         assert!(report.files.is_empty());
+    }
+
+    #[test]
+    fn binary_certificate_files_are_passed_to_scanners() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let root = directory.path();
+        write(&root.join("cert.der"), b"\x30\x00\x00\x00\x01");
+        write(&root.join("notes.bin"), b"\x30\x00\x00\x00\x01");
+
+        let report = walk(root, &WalkOptions::default()).expect("walk root");
+
+        assert_eq!(rel_paths(&report), vec!["cert.der"]);
+        assert_eq!(report.skipped_binary, 1);
     }
 
     #[test]

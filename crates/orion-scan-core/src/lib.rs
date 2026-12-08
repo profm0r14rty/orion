@@ -5,6 +5,7 @@
 //! [`scan`] entry point together with the [`Scanner`] extension trait.
 //! Risk assessment, recommendations and exporters build on those results.
 
+pub mod certs;
 pub mod engine;
 pub mod error;
 pub mod lang;
@@ -15,6 +16,9 @@ pub mod scan;
 pub mod scanner;
 pub mod walk;
 
+pub use certs::{
+    CERT_CONFIDENCE, CERT_RULE_ID, CertAsset, CertScanner, parse_der_certificate, parse_pem,
+};
 pub use error::{OrionError, Result};
 pub use manifest::{
     LIBRARY_CONFIDENCE, LIBRARY_RULE_ID, ManifestDependency, ManifestScanner, parse_manifest,

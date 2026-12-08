@@ -16,6 +16,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use rayon::prelude::*;
 
+use crate::certs::CertScanner;
 use crate::error::Result;
 use crate::manifest::ManifestScanner;
 use crate::model::Finding;
@@ -93,8 +94,8 @@ impl ScanRequest {
     }
 }
 
-/// The scanners enabled by default: the embedded regex engine and the
-/// dependency-manifest library scanner.
+/// The scanners enabled by default: the embedded regex engine, the
+/// dependency-manifest library scanner and the certificate scanner.
 ///
 /// # Errors
 ///
@@ -104,6 +105,7 @@ pub fn builtin_scanners() -> Result<Vec<Arc<dyn Scanner>>> {
     Ok(vec![
         Arc::new(RegexScanner::embedded()?),
         Arc::new(ManifestScanner::embedded()?),
+        Arc::new(CertScanner::new()),
     ])
 }
 
