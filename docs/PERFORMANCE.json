@@ -15,8 +15,8 @@
   },
   "orion": {
     "version": "0.1.0-dev",
-    "git_revision": "c3229f02bdbe4d6100bcfe51b5db643f48c1e706",
-    "git_dirty": true,
+    "git_revision": "5e56dfc29674000c2d4e0ef1b61362068537d84f",
+    "git_dirty": false,
     "binary_path": "target/release/orion",
     "binary_size_bytes": 4972400,
     "binary_size_mib": 4.74
@@ -25,24 +25,24 @@
     "tool": "hyperfine",
     "hyperfine_version": "2.0.0",
     "warmup_runs": 2,
-    "orion_runs": 3,
+    "orion_runs": 10,
     "legacy_runs": 3,
     "scan_command": "orion scan <repo> --format json -q",
     "startup_command": "orion version",
     "rss_method": "hyperfine memory_peak_resident (getrusage RUSAGE_CHILDREN); GNU /usr/bin/time is not installed on this machine",
-    "quick": true
+    "quick": false
   },
   "startup": {
     "command": "'/home/pratyay/Documents/My Codes/orion/target/release/orion' version",
-    "runs": 3,
+    "runs": 10,
     "warmup": 2,
-    "mean_ms": 1.906,
-    "stddev_ms": 1.325,
-    "median_ms": 1.441,
-    "min_ms": 0.876,
-    "max_ms": 3.401,
-    "peak_rss_bytes": 4476928,
-    "peak_rss_mib": 4.3
+    "mean_ms": 0.618,
+    "stddev_ms": 0.026,
+    "median_ms": 0.613,
+    "min_ms": 0.589,
+    "max_ms": 0.665,
+    "peak_rss_bytes": 4927488,
+    "peak_rss_mib": 4.7
   },
   "legacy": {
     "status": "measured",
@@ -58,29 +58,29 @@
       "files_scanned": 177,
       "orion": {
         "command": "'/home/pratyay/Documents/My Codes/orion/target/release/orion' scan '/home/pratyay/Documents/My Codes/orion/target/bench-corpus/small' --format json -q",
-        "runs": 3,
+        "runs": 10,
         "warmup": 2,
-        "mean_ms": 51.052,
-        "stddev_ms": 1.511,
-        "median_ms": 50.692,
-        "min_ms": 49.753,
-        "max_ms": 52.71,
-        "peak_rss_bytes": 22446080,
-        "peak_rss_mib": 21.4
+        "mean_ms": 46.687,
+        "stddev_ms": 0.748,
+        "median_ms": 46.345,
+        "min_ms": 45.826,
+        "max_ms": 48.323,
+        "peak_rss_bytes": 22851584,
+        "peak_rss_mib": 21.8
       },
       "legacy": {
         "command": "'/home/pratyay/Documents/My Codes/orion/test_virt_env/bin/ecdat' scan '/home/pratyay/Documents/My Codes/orion/target/bench-corpus/small'",
         "runs": 3,
         "warmup": 2,
-        "mean_ms": 1897.505,
-        "stddev_ms": 15.455,
-        "median_ms": 1895.127,
-        "min_ms": 1883.377,
-        "max_ms": 1914.011,
-        "peak_rss_bytes": 42962944,
-        "peak_rss_mib": 41.0
+        "mean_ms": 1859.614,
+        "stddev_ms": 121.362,
+        "median_ms": 1801.986,
+        "min_ms": 1777.801,
+        "max_ms": 1999.053,
+        "peak_rss_bytes": 42774528,
+        "peak_rss_mib": 40.8
       },
-      "speedup_legacy_over_orion": 37.17
+      "speedup_legacy_over_orion": 39.83
     },
     {
       "name": "medium",
@@ -89,29 +89,29 @@
       "files_scanned": 3101,
       "orion": {
         "command": "'/home/pratyay/Documents/My Codes/orion/target/release/orion' scan '/home/pratyay/Documents/My Codes/orion/target/bench-corpus/medium' --format json -q",
-        "runs": 3,
+        "runs": 10,
         "warmup": 2,
-        "mean_ms": 89.624,
-        "stddev_ms": 1.738,
-        "median_ms": 88.998,
-        "min_ms": 88.287,
-        "max_ms": 91.588,
-        "peak_rss_bytes": 20086784,
+        "mean_ms": 83.697,
+        "stddev_ms": 1.439,
+        "median_ms": 83.346,
+        "min_ms": 81.907,
+        "max_ms": 86.506,
+        "peak_rss_bytes": 20164608,
         "peak_rss_mib": 19.2
       },
       "legacy": {
         "command": "'/home/pratyay/Documents/My Codes/orion/test_virt_env/bin/ecdat' scan '/home/pratyay/Documents/My Codes/orion/target/bench-corpus/medium'",
         "runs": 3,
         "warmup": 2,
-        "mean_ms": 7835.052,
-        "stddev_ms": 51.372,
-        "median_ms": 7841.309,
-        "min_ms": 7780.838,
-        "max_ms": 7883.009,
-        "peak_rss_bytes": 47767552,
-        "peak_rss_mib": 45.6
+        "mean_ms": 7371.327,
+        "stddev_ms": 52.727,
+        "median_ms": 7356.726,
+        "min_ms": 7327.439,
+        "max_ms": 7429.817,
+        "peak_rss_bytes": 47611904,
+        "peak_rss_mib": 45.4
       },
-      "speedup_legacy_over_orion": 87.42
+      "speedup_legacy_over_orion": 88.07
     },
     {
       "name": "large",
@@ -120,29 +120,29 @@
       "files_scanned": 5725,
       "orion": {
         "command": "'/home/pratyay/Documents/My Codes/orion/target/release/orion' scan '/home/pratyay/Documents/My Codes/orion/target/bench-corpus/large' --format json -q",
-        "runs": 3,
+        "runs": 10,
         "warmup": 2,
-        "mean_ms": 223.125,
-        "stddev_ms": 15.814,
-        "median_ms": 215.219,
-        "min_ms": 212.823,
-        "max_ms": 241.333,
-        "peak_rss_bytes": 24657920,
-        "peak_rss_mib": 23.5
+        "mean_ms": 183.631,
+        "stddev_ms": 1.689,
+        "median_ms": 183.057,
+        "min_ms": 181.995,
+        "max_ms": 187.64,
+        "peak_rss_bytes": 24895488,
+        "peak_rss_mib": 23.7
       },
       "legacy": {
         "command": "'/home/pratyay/Documents/My Codes/orion/test_virt_env/bin/ecdat' scan '/home/pratyay/Documents/My Codes/orion/target/bench-corpus/large'",
         "runs": 3,
         "warmup": 2,
-        "mean_ms": 31209.401,
-        "stddev_ms": 72.902,
-        "median_ms": 31222.12,
-        "min_ms": 31130.976,
-        "max_ms": 31275.106,
-        "peak_rss_bytes": 71479296,
-        "peak_rss_mib": 68.2
+        "mean_ms": 29765.563,
+        "stddev_ms": 412.7,
+        "median_ms": 29600.944,
+        "min_ms": 29460.578,
+        "max_ms": 30235.167,
+        "peak_rss_bytes": 71335936,
+        "peak_rss_mib": 68.0
       },
-      "speedup_legacy_over_orion": 139.87
+      "speedup_legacy_over_orion": 162.09
     }
   ]
 }

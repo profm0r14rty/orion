@@ -52,7 +52,7 @@ orion doctor          # check the local environment
 - languages: 9 — python, javascript, typescript, java, go, c, cpp, rust, config
 - manifest ecosystems: 5 — cargo, go, maven, npm, pypi
 - output formats: 7 — pretty, json, cbom, sarif, markdown, html, summary
-- speed: 139.9× faster than the Python ECDAT on the large corpus (5725 files)
+- speed: 162.1× faster than the Python ECDAT on the large corpus (5725 files)
 <!-- stats:end -->
 
 ## Output formats

@@ -4,7 +4,7 @@
 [commit_graph]
 timezone = "Asia/Kolkata"
 source_url = "https://github.com/profm0r14rty/orion.git"
-source_ref = "main"
+source_ref = "rust"
 repo_web_url = "https://github.com/profm0r14rty/orion"
 exclude_authors = ["dependabot[bot]", "github-actions[bot]", "renovate[bot]"]
 self_count = true
