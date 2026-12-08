@@ -11,6 +11,7 @@ use super::*;
 use roxmltree::{Document, Node};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 const WIDE: &str = "commit-graph.svg";
 const NARROW: &str = "commit-graph-narrow.svg";
@@ -25,15 +26,199 @@ fn workspace_root() -> PathBuf {
         .to_path_buf()
 }
 
-fn committed(name: &str) -> String {
-    let path = workspace_root().join("docs/media").join(name);
-    std::fs::read_to_string(&path)
-        .unwrap_or_else(|error| panic!("failed to read {}: {error}", path.display()))
+/// The four rendered variants and the document they were drawn from. Rendering
+/// once keeps the suite fast and makes every artwork test read exactly the
+/// bytes a reader of a published card would see.
+struct Fixture {
+    graph: CommitGraph,
+    wide: String,
+    narrow: String,
+    compact: String,
+    compact_narrow: String,
 }
 
-fn committed_graph() -> CommitGraph {
-    let text = committed("commit-graph.json");
-    serde_json::from_str(&text).expect("the committed document is valid")
+fn fixture() -> &'static Fixture {
+    static FIXTURE: OnceLock<Fixture> = OnceLock::new();
+    FIXTURE.get_or_init(|| {
+        let graph = fixture_graph_data();
+        let palette = Palette::default();
+        let style = style();
+        Fixture {
+            wide: render_full(&graph, &palette, &style).expect("the wide fixture card"),
+            narrow: render_narrow(&graph, &palette, &style).expect("the narrow fixture card"),
+            compact: render_compact(&graph, &palette, &style).expect("the compact fixture strip"),
+            compact_narrow: render_compact_narrow(&graph, &palette, &style)
+                .expect("the compact narrow fixture strip"),
+            graph,
+        }
+    })
+}
+
+/// One rendered variant, named by its artifact filename.
+fn card(name: &str) -> String {
+    let fixture = fixture();
+    match name {
+        WIDE => fixture.wide.clone(),
+        NARROW => fixture.narrow.clone(),
+        COMPACT => fixture.compact.clone(),
+        COMPACT_NARROW => fixture.compact_narrow.clone(),
+        other => panic!("unknown card `{other}`"),
+    }
+}
+
+/// The document every rendered card was drawn from.
+fn fixture_graph() -> CommitGraph {
+    fixture().graph.clone()
+}
+
+/// The graph the artwork contract is checked against: the Orion history window
+/// with four milestones in both states, a busiest day and a streak. The first
+/// milestone is the one the committed configuration carries; the other three
+/// are fixture milestones that keep the multi-flag layout covered. The graph is
+/// built directly, so the tests need neither a git checkout nor generated files
+/// on disk.
+fn fixture_graph_data() -> CommitGraph {
+    let milestones = vec![
+        done("2026-09-08", "ECDAT begins", "ECDAT"),
+        done("2026-10-14", "Rule pack", "Rules"),
+        done("2026-11-19", "CBOM export", "CBOM"),
+        upcoming("2026-12-17", "Release", "Release"),
+    ];
+    // Orion's history is sparse: 179 commits on 19 active days across the
+    // window. One commit per calendar day would carry the same statistics but a
+    // far denser staircase and would not fit the card's size budget.
+    let start_days = parse_iso_date("2026-08-12").expect("a valid start date");
+    let end_days = parse_iso_date("2026-12-09").expect("a valid end date");
+    let activity: [(i64, u64); 19] = [
+        (0, 3),
+        (9, 12),
+        (18, 4),
+        (26, 8),
+        (33, 6),
+        (34, 7),
+        (35, 9),
+        (36, 11),
+        (45, 12),
+        (54, 10),
+        (60, 40),
+        (68, 7),
+        (76, 15),
+        (87, 6),
+        (96, 11),
+        (104, 8),
+        (111, 5),
+        (117, 2),
+        (119, 3),
+    ];
+    let per_day: Vec<DayEntry> = (start_days..=end_days)
+        .map(|day| {
+            let offset = day - start_days;
+            let commits = activity
+                .iter()
+                .find(|(active, _)| *active == offset)
+                .map_or(0, |(_, count)| *count);
+            DayEntry {
+                date: format_date(day),
+                commits,
+                added: commits * 20,
+                removed: commits * 3,
+                authors: if commits == 0 {
+                    Vec::new()
+                } else {
+                    vec!["Pratyay Mukherjee".to_string()]
+                },
+            }
+        })
+        .collect();
+    let total: u64 = per_day.iter().map(|day| day.commits).sum();
+    let lines_added: u64 = per_day.iter().map(|day| day.added).sum();
+    let lines_removed: u64 = per_day.iter().map(|day| day.removed).sum();
+    let busiest = per_day
+        .iter()
+        .fold(None::<&DayEntry>, |best, day| match best {
+            Some(current) if current.commits >= day.commits => Some(current),
+            _ => Some(day),
+        })
+        .expect("a plotted day");
+    let (longest, longest_start, longest_end, current) = fixture_streaks(&per_day, end_days);
+    CommitGraph {
+        schema_version: 4,
+        as_of_sha: "0123456789abcdef0123456789abcdef01234567".to_string(),
+        as_of_date: format_date(end_days),
+        pending_refresh: false,
+        pending_date: None,
+        timezone: "Asia/Kolkata".to_string(),
+        range: GraphRange {
+            start: format_date(start_days),
+            end: format_date(end_days),
+        },
+        totals: GraphTotals {
+            commits: total,
+            first_commit_date: format_date(start_days),
+            last_commit_date: format_date(end_days),
+            busiest_day: BusiestDay {
+                date: busiest.date.clone(),
+                commits: busiest.commits,
+            },
+            longest_streak_range: StreakRange {
+                start: format_date(longest_start),
+                end: format_date(longest_end),
+            },
+            refresh_commits: 0,
+            active_days: per_day.iter().filter(|day| day.commits > 0).count() as u64,
+            longest_streak: longest,
+            current_streak: current,
+            lines_added,
+            lines_removed,
+            files_touched: total * 2,
+        },
+        per_day,
+        per_author: vec![AuthorEntry {
+            display: "Pratyay Mukherjee".to_string(),
+            commits: total,
+        }],
+        milestones,
+        config_hash: "0".repeat(64),
+    }
+}
+
+/// Longest run, the range of the first longest run, and the trailing run.
+fn fixture_streaks(per_day: &[DayEntry], end_days: i64) -> (u64, i64, i64, u64) {
+    let mut longest = 0;
+    let mut longest_start = end_days;
+    let mut longest_end = end_days;
+    let mut current = 0;
+    let mut run = 0;
+    let mut run_start = end_days;
+    let mut previous: Option<i64> = None;
+    for day in per_day.iter().filter(|day| day.commits > 0) {
+        let date = parse_iso_date(&day.date).expect("a fixture date");
+        run = match previous {
+            Some(previous) if date == previous + 1 => run + 1,
+            _ => {
+                run_start = date;
+                1
+            }
+        };
+        if run > longest {
+            longest = run;
+            longest_start = run_start;
+            longest_end = date;
+        }
+        current = if date == end_days { run } else { 0 };
+        previous = Some(date);
+    }
+    (longest, longest_start, longest_end, current)
+}
+
+fn done(date: &str, label: &str, short: &str) -> GraphMilestone {
+    GraphMilestone {
+        date: date.to_string(),
+        label: label.to_string(),
+        short: short.to_string(),
+        future: false,
+        status: MilestoneStatus::Done,
+    }
 }
 
 fn parse(text: &str) -> Document<'_> {
@@ -195,7 +380,7 @@ fn the_four_artifacts_have_the_expected_viewports() {
         (COMPACT_NARROW, 400.0, 200.0),
     ];
     for (name, width, height) in expected {
-        let svg = committed(name);
+        let svg = card(name);
         let document = parse(&svg);
         let root = document.root_element();
         assert_eq!(root.attribute("width"), Some(format!("{width}").as_str()));
@@ -215,7 +400,7 @@ fn the_four_artifacts_have_the_expected_viewports() {
 #[test]
 fn card_group_counts_stay_inside_the_caps() {
     for (name, cap) in [(WIDE, 16usize), (NARROW, 12)] {
-        let svg = committed(name);
+        let svg = card(name);
         let count = text_groups(&parse(&svg)).len();
         assert!(count <= cap, "{name} has {count} text groups, cap {cap}");
     }
@@ -224,7 +409,7 @@ fn card_group_counts_stay_inside_the_caps() {
 #[test]
 fn strip_group_counts_stay_inside_the_caps() {
     for name in [COMPACT, COMPACT_NARROW] {
-        let svg = committed(name);
+        let svg = card(name);
         let count = text_groups(&parse(&svg)).len();
         assert!(count <= 8, "{name} has {count} text groups, cap 8");
     }
@@ -233,7 +418,7 @@ fn strip_group_counts_stay_inside_the_caps() {
 #[test]
 fn text_sizes_clear_the_readability_floor_at_the_display_width() {
     for name in ALL {
-        let svg = committed(name);
+        let svg = card(name);
         let scale = display_width(name) / nominal_width(name);
         for group in text_groups(&parse(&svg)) {
             let effective = group.size * scale;
@@ -255,7 +440,7 @@ fn text_sizes_clear_the_readability_floor_at_the_display_width() {
 #[test]
 fn no_text_run_overlaps_another_run() {
     for name in ALL {
-        let svg = committed(name);
+        let svg = card(name);
         let runs = text_runs(&parse(&svg));
         for (index, first) in runs.iter().enumerate() {
             for second in runs.iter().skip(index + 1) {
@@ -506,7 +691,7 @@ fn nontext_marks(document: &Document<'_>) -> Vec<Mark> {
     marks
 }
 
-/// The layout engine's collision rule, recomputed from the committed bytes:
+/// The layout engine's collision rule, recomputed from the rendered fixture:
 /// no text run may cross the staircase, its fill edge, a flag's pole or pennant,
 /// a day bar, or a dot. A leader may touch the run it points at, and only that
 /// run — the leader names its owner so the exception is explicit rather than a
@@ -514,7 +699,7 @@ fn nontext_marks(document: &Document<'_>) -> Vec<Mark> {
 #[test]
 fn no_text_run_overlaps_a_nontext_mark() {
     for name in ALL {
-        let svg = committed(name);
+        let svg = card(name);
         let document = parse(&svg);
         let runs = text_runs_with_owner(&document);
         let marks = nontext_marks(&document);
@@ -571,7 +756,7 @@ fn overlap_detection_is_not_vacuous() {
 #[test]
 fn text_ink_stays_inside_the_canvas_and_its_margins() {
     for name in ALL {
-        let svg = committed(name);
+        let svg = card(name);
         let document = parse(&svg);
         let root = document.root_element();
         let width: f64 = root
@@ -603,10 +788,9 @@ fn text_ink_stays_inside_the_canvas_and_its_margins() {
 
 #[test]
 fn a_freshly_rendered_card_keeps_its_text_inside_the_margins() {
-    // Render from the committed document rather than reading the committed
-    // SVG, so a layout regression in the generator is caught even when the
-    // history that produced the card is not available in this checkout.
-    let graph = committed_graph();
+    // Render from the fixture document, so a layout regression in the
+    // generator is caught even when no generated artifact exists on disk.
+    let graph = fixture_graph();
     let style = style();
     let palette = Palette::load(&workspace_root(), &style).expect("a palette");
     for (name, svg) in [
@@ -659,7 +843,7 @@ fn a_freshly_rendered_card_keeps_its_text_inside_the_margins() {
 #[test]
 fn text_group_boxes_stay_inside_the_canvas() {
     for name in ALL {
-        let svg = committed(name);
+        let svg = card(name);
         let document = parse(&svg);
         let root = document.root_element();
         let width: f64 = root
@@ -712,7 +896,7 @@ fn the_palette_clears_the_contrast_floor() {
 fn orange_never_paints_a_glyph() {
     let allowed: BTreeSet<&str> = ["#E6EDF3", "#8B98A5", "#7FB5B3"].into_iter().collect();
     for name in ALL {
-        let svg = committed(name);
+        let svg = card(name);
         let document = parse(&svg);
         for group in text_groups(&document) {
             assert!(
@@ -741,7 +925,7 @@ fn orange_never_paints_a_glyph() {
 #[test]
 fn text_uses_at_most_two_faces() {
     for name in ALL {
-        let svg = committed(name);
+        let svg = card(name);
         let faces: BTreeSet<String> = text_groups(&parse(&svg))
             .into_iter()
             .map(|group| group.font)
@@ -763,7 +947,7 @@ fn text_uses_at_most_two_faces() {
 #[test]
 fn the_artwork_carries_no_filters_and_at_most_two_gradients() {
     for name in ALL {
-        let svg = committed(name);
+        let svg = card(name);
         assert_eq!(svg.matches("<filter").count(), 0, "{name} carries a filter");
         assert!(
             svg.matches("<linearGradient").count() <= 2,
@@ -776,7 +960,7 @@ fn the_artwork_carries_no_filters_and_at_most_two_gradients() {
 #[test]
 fn the_gradient_fills_an_area_and_never_a_glyph_or_stroke() {
     for name in [WIDE, NARROW] {
-        let svg = committed(name);
+        let svg = card(name);
         let document = parse(&svg);
         for node in document.descendants() {
             if let Some(fill) = node.attribute("fill") {
@@ -809,7 +993,7 @@ fn the_gradient_fills_an_area_and_never_a_glyph_or_stroke() {
 #[test]
 fn the_wide_staircase_keeps_a_seventy_thirty_split() {
     for name in [WIDE, NARROW] {
-        let svg = committed(name);
+        let svg = card(name);
         let document = parse(&svg);
         let plot = document
             .descendants()
@@ -858,7 +1042,7 @@ fn the_wide_staircase_keeps_a_seventy_thirty_split() {
 
 #[test]
 fn the_day_bars_match_the_document() {
-    let graph = committed_graph();
+    let graph = fixture_graph();
     for (name, baseline) in [(WIDE, 464.0), (NARROW, 512.0)] {
         // The narrow card plots only its most recent window of days; the wide
         // card plots the whole range.
@@ -869,7 +1053,7 @@ fn the_day_bars_match_the_document() {
         let skip = last_days
             .map(|limit| graph.per_day.len().saturating_sub(limit))
             .unwrap_or(0);
-        let svg = committed(name);
+        let svg = card(name);
         let document = parse(&svg);
         let plot = document
             .descendants()
@@ -933,9 +1117,9 @@ fn the_day_bars_match_the_document() {
 
 #[test]
 fn the_milestones_match_the_document() {
-    let graph = committed_graph();
+    let graph = fixture_graph();
     for name in [WIDE, NARROW] {
-        let svg = committed(name);
+        let svg = card(name);
         let document = parse(&svg);
         let markers: Vec<(String, String)> = document
             .descendants()
@@ -969,7 +1153,7 @@ fn the_milestones_match_the_document() {
 
 #[test]
 fn the_kpi_block_has_rules_not_boxes() {
-    let svg = committed(WIDE);
+    let svg = card(WIDE);
     let document = parse(&svg);
     let rules = document
         .descendants()
@@ -996,7 +1180,7 @@ fn the_kpi_block_has_rules_not_boxes() {
         .count();
     assert_eq!(boxes, 0, "the KPI block must not draw boxes");
 
-    let narrow_text = committed(NARROW);
+    let narrow_text = card(NARROW);
     let narrow = parse(&narrow_text);
     let boxes = narrow
         .descendants()
@@ -1014,7 +1198,7 @@ fn the_kpi_block_has_rules_not_boxes() {
 
 #[test]
 fn the_desc_repeats_the_document_totals() {
-    let graph = committed_graph();
+    let graph = fixture_graph();
     let expected = [
         ("commits", graph.totals.commits.to_string()),
         ("refresh_commits", graph.totals.refresh_commits.to_string()),
@@ -1044,7 +1228,7 @@ fn the_desc_repeats_the_document_totals() {
         ("streak_end", graph.totals.longest_streak_range.end.clone()),
     ];
     for name in ALL {
-        let svg = committed(name);
+        let svg = card(name);
         let document = parse(&svg);
         let desc = document
             .descendants()
@@ -1082,7 +1266,7 @@ fn the_desc_repeats_the_document_totals() {
 }
 
 #[test]
-fn the_committed_files_stay_inside_their_budgets() {
+fn the_rendered_files_stay_inside_their_budgets() {
     let (card_budget, strip_budget) = (
         super::super::CARD_BUDGET_BYTES,
         super::super::STRIP_BUDGET_BYTES,
@@ -1090,7 +1274,7 @@ fn the_committed_files_stay_inside_their_budgets() {
     assert_eq!(card_budget, 60 * 1024);
     assert_eq!(strip_budget, 25 * 1024);
     for name in ALL {
-        let bytes = committed(name).len();
+        let bytes = card(name).len();
         let budget = if name.contains("compact") {
             strip_budget
         } else {
@@ -1104,7 +1288,7 @@ fn the_committed_files_stay_inside_their_budgets() {
 fn every_glyph_reference_is_defined_and_available_in_its_face() {
     let font = Font::load().expect("the embedded fonts");
     for name in ALL {
-        let svg = committed(name);
+        let svg = card(name);
         let document = parse(&svg);
         let definitions: BTreeSet<String> = document
             .descendants()
@@ -1148,7 +1332,7 @@ fn every_glyph_reference_is_defined_and_available_in_its_face() {
 #[test]
 fn motion_draws_the_line_and_staggers_the_bars_under_the_cap() {
     for name in [WIDE, NARROW] {
-        let svg = committed(name);
+        let svg = card(name);
         assert!(
             svg.contains(".cg-stair{animation:cg-draw 1.6s"),
             "{name}: stair motion"
@@ -1179,7 +1363,7 @@ fn motion_draws_the_line_and_staggers_the_bars_under_the_cap() {
 #[test]
 fn the_final_state_is_complete_without_animation() {
     for name in ALL {
-        let svg = committed(name);
+        let svg = card(name);
         assert!(
             !svg.contains("<animate"),
             "{name}: carries declarative animation"
@@ -1215,7 +1399,7 @@ fn the_final_state_is_complete_without_animation() {
 
 #[test]
 fn the_refresh_note_appears_only_when_refreshes_exist() {
-    let graph = committed_graph();
+    let graph = fixture_graph();
     let palette = Palette::default();
 
     // Zero refreshes: no refresh-note group on the narrow card.
@@ -1261,7 +1445,7 @@ fn the_refresh_note_appears_only_when_refreshes_exist() {
 
 #[test]
 fn the_style_knobs_change_the_artwork() {
-    let graph = committed_graph();
+    let graph = fixture_graph();
     let palette = Palette::default();
     let base = render_full(&graph, &palette, &style()).expect("a card");
 
@@ -1297,16 +1481,16 @@ fn the_style_knobs_change_the_artwork() {
         .any(|group| group.fill == "#123456"));
 
     let mut retitled = style();
-    retitled.title = "Another Climb".to_string();
+    retitled.title = "Another title".to_string();
     let retitled_card = render_full(&graph, &palette, &retitled).expect("a card");
     assert_ne!(base, retitled_card);
 }
 
 #[test]
 fn narrow_is_a_distinct_layout() {
-    let graph = committed_graph();
-    let wide = text_groups(&parse(&committed(WIDE)));
-    let narrow = text_groups(&parse(&committed(NARROW)));
+    let graph = fixture_graph();
+    let wide = text_groups(&parse(&card(WIDE)));
+    let narrow = text_groups(&parse(&card(NARROW)));
     let wide_names: BTreeSet<&str> = wide.iter().map(|group| group.name.as_str()).collect();
     let narrow_names: BTreeSet<&str> = narrow.iter().map(|group| group.name.as_str()).collect();
     assert!(wide_names.contains("milestone-1"));
@@ -1333,7 +1517,7 @@ fn narrow_is_a_distinct_layout() {
 #[test]
 fn the_copy_carries_no_emoji_or_shouting() {
     for name in ALL {
-        let svg = committed(name);
+        let svg = card(name);
         let document = parse(&svg);
         let text = document
             .descendants()
@@ -1397,7 +1581,7 @@ fn structural_geometry_sits_on_the_eight_pixel_grid() {
 #[test]
 fn no_external_reference_is_embedded() {
     for name in ALL {
-        let svg = committed(name);
+        let svg = card(name);
         let document = parse(&svg);
         for tag in ["script", "image", "foreignObject", "text"] {
             assert!(
@@ -1455,7 +1639,7 @@ fn segment_box_intersection_is_exact() {
 
 #[test]
 fn staircase_polyline_skips_repeated_points_and_ends_at_the_total() {
-    let graph = committed_graph();
+    let graph = fixture_graph();
     let chart = Layout::wide().chart.expect("a wide chart");
     let geom = chart_geometry(&graph, &chart).expect("chart geometry");
     let points = staircase_points(&geom);
@@ -1470,8 +1654,8 @@ fn staircase_polyline_skips_repeated_points_and_ends_at_the_total() {
 
 #[test]
 fn the_busiest_label_sits_above_the_tallest_bar() {
-    let graph = committed_graph();
-    let svg = committed(WIDE);
+    let graph = fixture_graph();
+    let svg = card(WIDE);
     let document = parse(&svg);
     let bar = document
         .descendants()
@@ -1534,7 +1718,7 @@ fn the_busiest_label_sits_above_the_tallest_bar() {
 
 #[test]
 fn flag_labels_sit_directly_above_their_poles() {
-    let svg = committed(WIDE);
+    let svg = card(WIDE);
     let document = parse(&svg);
     let flags: Vec<Node<'_, '_>> = document
         .descendants()
@@ -1601,8 +1785,8 @@ fn flag_labels_prefer_the_staggered_levels_then_cover_the_band() {
 }
 
 /// A graph whose plotted range ends on `end`, with one commit on every day and
-/// the supplied milestones. Layout tests use it when the committed card no
-/// longer exercises the date relationship under test.
+/// the supplied milestones. The artwork fixture is built from it, and layout
+/// tests use it when they need a date relationship the fixture does not have.
 fn synthetic_graph(end: &str, days: usize, milestones: Vec<GraphMilestone>) -> CommitGraph {
     let end_days = parse_iso_date(end).expect("a valid end date");
     let start_days = end_days - days as i64 + 1;
@@ -1821,7 +2005,7 @@ fn test_segment_box_gap(x1: f64, y1: f64, x2: f64, y2: f64, box_: &(f64, f64, f6
 
 #[test]
 fn milestone_labels_keep_eight_px_clearance_from_every_pole() {
-    let svg_text = committed(WIDE);
+    let svg_text = card(WIDE);
     let document = parse(&svg_text);
     let marks = nontext_marks(&document);
     let poles: Vec<&Mark> = marks.iter().filter(|mark| mark.kind == "pole").collect();
@@ -1925,8 +2109,8 @@ fn a_short_streak_at_the_end_of_the_range_still_gets_a_label() {
 
 #[test]
 fn streak_label_is_left_aligned_over_its_bracket_and_clear_of_the_busiest_label() {
-    let graph = committed_graph();
-    let svg_text = committed(WIDE);
+    let graph = fixture_graph();
+    let svg_text = card(WIDE);
     let document = parse(&svg_text);
     let group = document
         .descendants()

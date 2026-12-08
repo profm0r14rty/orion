@@ -508,19 +508,32 @@ mod tests {
 
     #[test]
     fn a_card_whose_desc_disagrees_with_the_json_is_a_violation() {
-        let root = workspace_root();
-        let committed =
-            std::fs::read_to_string(root.join(JSON_PATH)).expect("committed commit graph");
-        let graph: CommitGraph = serde_json::from_str(&committed).expect("valid graph");
-        let card = std::fs::read_to_string(root.join(SVG_PATH)).expect("committed card");
+        use super::super::tests::{TempRepo, config_with_milestones, write_artifacts_from};
+
+        let repo = TempRepo::new("check-desc");
+        repo.commit(
+            "2026-10-10T09:00:00+05:30",
+            "Pratyay Mukherjee",
+            &[("a.txt", "a\n")],
+        );
+        repo.commit(
+            "2026-10-12T09:00:00+05:30",
+            "Pratyay Mukherjee",
+            &[("b.txt", "b\n")],
+        );
+        let config = config_with_milestones(&[("2026-10-11", "Rule pack", "Rules")]);
+        let graph = write_artifacts_from(repo.path(), &repo, &config, "HEAD");
+        let root = repo.path();
+        let card = std::fs::read_to_string(root.join(SVG_PATH)).expect("the wide card");
         let needle = format!("commits={}", graph.totals.commits);
         assert!(card.contains(&needle), "the card carries commits=");
         let edited = card.replacen(&needle, &format!("commits={}", graph.totals.commits + 1), 1);
+        std::fs::create_dir_all(root.join("target")).expect("create the target directory");
         let path = root.join("target/commit-graph-edited-card.svg");
-        std::fs::write(&path, edited).expect("write fixture");
+        std::fs::write(&path, edited).expect("write the edited card");
 
         let outcome = check_with_paths(
-            &root,
+            root,
             &root.join(JSON_PATH),
             &path,
             &root.join(NARROW_PATH),
@@ -536,7 +549,6 @@ mod tests {
             "{:?}",
             outcome.violations
         );
-        let _ = std::fs::remove_file(path);
     }
 
     #[test]

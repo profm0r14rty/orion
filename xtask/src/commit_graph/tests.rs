@@ -4,6 +4,7 @@
 
 use super::*;
 use std::collections::BTreeMap;
+use std::fmt::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -33,12 +34,12 @@ impl Drop for TempDir {
     }
 }
 
-struct TempRepo {
+pub(crate) struct TempRepo {
     dir: TempDir,
 }
 
 impl TempRepo {
-    fn new(label: &str) -> Self {
+    pub(crate) fn new(label: &str) -> Self {
         let repo = Self {
             dir: TempDir::new(label),
         };
@@ -49,7 +50,7 @@ impl TempRepo {
         repo
     }
 
-    fn path(&self) -> &Path {
+    pub(crate) fn path(&self) -> &Path {
         &self.dir.root
     }
 
@@ -70,7 +71,7 @@ impl TempRepo {
         String::from_utf8_lossy(&output.stdout).to_string()
     }
 
-    fn commit(&self, date: &str, author: &str, files: &[(&str, &str)]) -> String {
+    pub(crate) fn commit(&self, date: &str, author: &str, files: &[(&str, &str)]) -> String {
         for (path, content) in files {
             let full = self.dir.root.join(path);
             if let Some(parent) = full.parent() {
@@ -697,47 +698,67 @@ fn the_desc_numbers_equal_the_json_totals() {
 }
 
 #[test]
-fn the_committed_document_reproduces_from_the_history_that_contains_it() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("xtask lives inside the workspace");
-    let committed = std::fs::read_to_string(root.join(JSON_PATH)).expect("committed graph");
-    let graph: CommitGraph = serde_json::from_str(&committed).expect("valid graph");
-    let config = load_config(&root.join(CONFIG_PATH)).expect("config");
-    let cache = cache_path(root, &config);
-    let history = if is_ancestor(root, &graph.as_of_sha).expect("ancestry probe") {
-        root.to_path_buf()
-    } else if cache.exists() && commit_exists(&cache, &graph.as_of_sha).expect("cache probe") {
-        cache
-    } else {
-        // A private checkout without the public cache cannot reproduce the
-        // committed card; the documentation check reports that as a skip rather
-        // than a failure, and there is nothing to compare here.
-        eprintln!(
-            "commit graph: {} is in neither this checkout nor the cache; reproduction skipped",
-            &graph.as_of_sha[..7]
-        );
-        return;
-    };
-    // The committed document records the pending day it was generated for.
-    // Re-generating with "today" would make this test fail after midnight, so
-    // treat the recorded day as an input and reproduce it exactly.
+fn a_written_document_reproduces_from_the_history_that_contains_it() {
+    let repo = TempRepo::new("reproduce");
+    repo.commit(
+        "2026-10-10T09:00:00+05:30",
+        "Pratyay Mukherjee",
+        &[("a.txt", "one\n")],
+    );
+    repo.commit(
+        "2026-10-14T09:00:00+05:30",
+        "Pratyay Mukherjee",
+        &[("b.txt", "two\n"), ("c.txt", "three\n")],
+    );
+    repo.commit(
+        "2026-10-22T09:00:00+05:30",
+        "Pratyay Mukherjee",
+        &[("d.txt", "four\n")],
+    );
+    let config = config_with_milestones(&[
+        ("2026-10-12", "Rule pack", "Rules"),
+        ("2026-10-20", "CBOM export", "CBOM"),
+        ("2026-11-10", "Release", "Release"),
+    ]);
+    let graph = write_artifacts_from(repo.path(), &repo, &config, "HEAD");
+    let written = std::fs::read_to_string(repo.path().join(JSON_PATH)).expect("the document");
+    // The document records the pending day it was generated for. Re-generating
+    // with "today" would make this test fail after midnight, so treat the
+    // recorded day as an input and reproduce it exactly.
     let pending = match graph.pending_date.as_deref() {
-        Some(day) => Pending::On(parse_iso_date(day).expect("committed pending date is valid")),
+        Some(day) => Pending::On(parse_iso_date(day).expect("the pending date is valid")),
         None => Pending::Disabled,
     };
-    let (_, regenerated) = generate_with(&history, &config, Some(&graph.as_of_sha), pending)
+    let (_, regenerated) = generate_with(repo.path(), &config, Some(&graph.as_of_sha), pending)
         .expect("regenerate from the containing history");
-    assert_eq!(regenerated, committed);
+    assert_eq!(regenerated, written);
 }
 
 #[test]
-fn the_committed_cards_pass_the_documentation_check() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("xtask lives inside the workspace");
-    let outcome = check::check_docs(root).expect("check runs");
+fn a_consistent_card_set_passes_the_documentation_check() {
+    let repo = TempRepo::new("docs-check");
+    repo.commit(
+        "2026-10-10T09:00:00+05:30",
+        "Pratyay Mukherjee",
+        &[("a.txt", "one\n")],
+    );
+    repo.commit(
+        "2026-10-12T09:00:00+05:30",
+        "Pratyay Mukherjee",
+        &[("b.txt", "two\n")],
+    );
+    let config = config_with_milestones(&[
+        ("2026-10-11", "Rule pack", "Rules"),
+        ("2026-10-20", "Release", "Release"),
+    ]);
+    write_artifacts_from(repo.path(), &repo, &config, "HEAD");
+    let outcome = check::check_docs(repo.path()).expect("check runs");
     assert!(outcome.violations.is_empty(), "{:#?}", outcome.violations);
+    assert!(
+        outcome.note.is_none(),
+        "a full checkout at the as-of commit needs no skip note: {:?}",
+        outcome.note
+    );
 }
 
 #[test]
@@ -829,38 +850,90 @@ fn totals_commits_equals_git_rev_list_count() {
     assert_eq!(graph.totals.refresh_commits, 0);
 }
 
-/// Write a configuration file that `load_config` parses into `config`.
+/// Quote a value for a TOML basic string.
+fn toml_string(value: &str) -> String {
+    let mut quoted = String::with_capacity(value.len() + 2);
+    quoted.push('"');
+    for character in value.chars() {
+        match character {
+            '"' => quoted.push_str("\\\""),
+            '\\' => quoted.push_str("\\\\"),
+            '\n' => quoted.push_str("\\n"),
+            '\r' => quoted.push_str("\\r"),
+            '\t' => quoted.push_str("\\t"),
+            other => quoted.push(other),
+        }
+    }
+    quoted.push('"');
+    quoted
+}
+
+/// Write a configuration file that `load_config` parses back into exactly
+/// `config`, including the presentation knobs, display names and milestones.
+/// The documentation check compares a document's `config_hash` with the file,
+/// so every field that feeds the hash has to round-trip.
 fn write_config(root: &Path, config: &CommitGraphConfig) {
-    let patterns = config
-        .refresh_commits_whose_files_all_match
+    let mut text = String::from("[commit_graph]\n");
+    let _ = writeln!(text, "timezone = {}", toml_string(&config.timezone));
+    let _ = writeln!(text, "source_url = {}", toml_string(&config.source_url));
+    let _ = writeln!(text, "source_ref = {}", toml_string(&config.source_ref));
+    let _ = writeln!(text, "source_cache = {}", toml_string(&config.source_cache));
+    let _ = writeln!(text, "repo_web_url = {}", toml_string(&config.repo_web_url));
+    let excluded = config
+        .exclude_authors
         .iter()
-        .map(|pattern| format!("\"{pattern}\""))
+        .map(|author| toml_string(author))
         .collect::<Vec<_>>()
         .join(", ");
-    let text = format!(
-        "[commit_graph]\n\
-         timezone = \"{}\"\n\
-         source_url = \"{}\"\n\
-         source_ref = \"{}\"\n\
-         source_cache = \"{}\"\n\
-         repo_web_url = \"{}\"\n\
-         refresh_commits_whose_files_all_match = [{patterns}]\n\
+    let _ = writeln!(
+        text,
+        "exclude_authors = [{excluded}]\n\
          refresh_commits_allow_readme = {}\n\
          self_count = {}\n\
          budget_kb = {}\n\
+         strip_budget_kb = {}\n\
          staleness_commits = {}\n\
-         staleness_days = {}\n",
-        config.timezone,
-        config.source_url,
-        config.source_ref,
-        config.source_cache,
-        config.repo_web_url,
+         staleness_days = {}",
         config.refresh_commits_allow_readme,
         config.self_count,
         config.budget_kb,
+        config.strip_budget_kb,
         config.staleness_commits,
         config.staleness_days,
     );
+    let patterns = config
+        .refresh_commits_whose_files_all_match
+        .iter()
+        .map(|pattern| toml_string(pattern))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let _ = writeln!(text, "refresh_commits_whose_files_all_match = [{patterns}]");
+    if !config.display_names.is_empty() {
+        text.push_str("\n[commit_graph.display_names]\n");
+        for (author, display) in &config.display_names {
+            let _ = writeln!(text, "{} = {}", toml_string(author), toml_string(display));
+        }
+    }
+    text.push_str("\n[commit_graph.style]\n");
+    if let Some(accent) = &config.style.accent {
+        let _ = writeln!(text, "accent = {}", toml_string(accent));
+    }
+    let _ = writeln!(text, "title = {}", toml_string(&config.style.title));
+    let _ = writeln!(text, "show_flags = {}", config.style.show_flags);
+    let _ = writeln!(text, "show_bars = {}", config.style.show_bars);
+    let _ = writeln!(
+        text,
+        "display_font = {}",
+        toml_string(&config.style.display_font)
+    );
+    for milestone in &config.milestones {
+        text.push_str("\n[[commit_graph.milestones]]\n");
+        let _ = writeln!(text, "date = {}", toml_string(&milestone.date));
+        let _ = writeln!(text, "label = {}", toml_string(&milestone.label));
+        if let Some(short) = &milestone.short {
+            let _ = writeln!(text, "short = {}", toml_string(short));
+        }
+    }
     std::fs::write(root.join(CONFIG_PATH), text).expect("write the configuration");
 }
 
@@ -868,14 +941,14 @@ fn write_config(root: &Path, config: &CommitGraphConfig) {
 /// caption, matching the shape the documentation check enforces.
 fn readme_text(permalink: &str) -> String {
     format!(
-        "# CLIMB\n\n\
+        "# Orion\n\n\
          <!-- badges:begin -->\n\
          <!-- badges:end -->\n\n\
          <!-- commit-graph-strip:begin -->\n\
          <a href=\"{permalink}\" target=\"_blank\" rel=\"noopener\">\n\
          <picture>\n\
          <source media=\"(max-width: 600px)\" srcset=\"docs/media/commit-graph-compact-narrow.svg\" width=\"390\">\n\
-         <img src=\"docs/media/commit-graph-compact.svg\" alt=\"the climb so far\" width=\"840\">\n\
+         <img src=\"docs/media/commit-graph-compact.svg\" alt=\"the graph so far\" width=\"840\">\n\
          </picture>\n\
          </a>\n\
          <!-- commit-graph-strip:end -->\n\n\
@@ -888,7 +961,7 @@ fn readme_text(permalink: &str) -> String {
          </a>\n\n\
          Read from the public commit history of this repository.\n\n\
          Generated by `cargo xtask commit-graph` from the public history of\n\
-         aiori-hackathon/A3-PS036-TC529, as of the commit shown in the image; later\n\
+         profm0r14rty/orion, as of the commit shown in the image; later\n\
          commits appear after the next refresh.\n\
          <!-- commit-graph:end -->\n"
     )
@@ -897,7 +970,7 @@ fn readme_text(permalink: &str) -> String {
 /// Write a complete, consistent set of artifacts for `repo` at `as_of`, read
 /// from `history`, so the `--check` command has something to read. A
 /// self-counting configuration is generated for the fixed fixture day.
-fn write_artifacts_from(
+pub(crate) fn write_artifacts_from(
     history: &Path,
     repo: &TempRepo,
     config: &CommitGraphConfig,
@@ -1678,9 +1751,9 @@ fn a_card_without_self_count_is_not_checked_against_its_refresh_tip() {
     assert!(outcome.violations.is_empty(), "{:#?}", outcome.violations);
 }
 
-/// A configuration with the three live milestones and a self-counted refresh
+/// A configuration with the supplied milestones and a self-counted refresh
 /// commit, so the pending day decides every status.
-fn config_with_milestones(milestones: &[(&str, &str, &str)]) -> CommitGraphConfig {
+pub(crate) fn config_with_milestones(milestones: &[(&str, &str, &str)]) -> CommitGraphConfig {
     let mut config = config();
     config.self_count = true;
     config.refresh_commits_whose_files_all_match = vec!["docs/media/commit-graph*".to_string()];
@@ -1769,53 +1842,57 @@ fn a_milestone_at_the_right_edge_is_omitted_with_a_notice_instead_of_failing() {
     );
 }
 
-/// The committed configuration is the one that matters: on the day before the
-/// regional round the flag is upcoming, on the day itself it is done, and on
-/// the day after it is a past milestone. All four cards render on each day.
+/// The configuration committed in `docs/readme-config.toml` is the one the
+/// published card describes: on the day before its milestone the flag is
+/// upcoming, on the day itself it is done, and on the day after it stays done.
+/// All four cards render on each day.
 #[test]
-fn the_real_configuration_renders_for_the_regional_day_and_its_neighbours() {
+fn the_real_configuration_renders_for_the_ecdat_milestone_and_its_neighbours() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .expect("xtask lives inside the workspace");
     let config = load_config(&root.join(CONFIG_PATH)).expect("the committed configuration");
     let repo = TempRepo::new("real-config-days");
     repo.commit(
-        "2026-09-26T09:00:00+05:30",
+        "2026-08-01T09:00:00+05:30",
         "Pratyay Mukherjee",
         &[("a.txt", "a\n")],
     );
     repo.commit(
-        "2026-11-17T09:00:00+05:30",
+        "2026-09-01T09:00:00+05:30",
         "Pratyay Mukherjee",
         &[("b.txt", "b\n")],
     );
 
-    for (today, regional) in [
-        ("2026-11-18", MilestoneStatus::Upcoming),
-        ("2026-11-19", MilestoneStatus::Done),
-        ("2026-11-20", MilestoneStatus::Done),
+    assert_eq!(
+        config.milestones.len(),
+        1,
+        "the committed configuration carries one milestone"
+    );
+    assert!(
+        config
+            .milestones
+            .iter()
+            .any(|milestone| milestone.date == "2026-09-08"),
+        "the committed configuration carries the ECDAT milestone"
+    );
+
+    for (today, status) in [
+        ("2026-09-07", MilestoneStatus::Upcoming),
+        ("2026-09-08", MilestoneStatus::Done),
+        ("2026-09-09", MilestoneStatus::Done),
     ] {
         let (graph, _) = generate(repo.path(), &config, Some("HEAD"), day_of(today))
             .unwrap_or_else(|error| panic!("generate for {today}: {error:#}"));
         assert_eq!(
-            status_of(&graph, "2026-11-19"),
-            regional,
-            "the regional milestone on {today}"
+            status_of(&graph, "2026-09-08"),
+            status,
+            "the ECDAT milestone on {today}"
         );
         assert_eq!(
-            status_of(&graph, "2026-12-17"),
-            MilestoneStatus::Upcoming,
-            "the finals milestone is still ahead on {today}"
-        );
-        assert_eq!(
-            status_of(&graph, "2026-10-14"),
-            MilestoneStatus::Done,
-            "a past milestone stays done on {today}"
-        );
-        assert_eq!(
-            status_of(&graph, "2026-10-20"),
-            MilestoneStatus::Done,
-            "a past milestone stays done on {today}"
+            graph.milestones.len(),
+            1,
+            "the committed milestone list stays as configured on {today}"
         );
         assert_eq!(graph.range.end, today, "the chart ends on {today}");
         let cards = render_all(&graph, &config.style);
@@ -1839,23 +1916,37 @@ fn a_milestone_short_label_change_changes_the_config_hash_and_a_stale_card_is_re
     changed
         .milestones
         .iter_mut()
-        .find(|milestone| milestone.date == "2026-11-19")
-        .expect("the regional milestone")
-        .short = Some("Reg won".to_string());
+        .find(|milestone| milestone.date == "2026-09-08")
+        .expect("the ECDAT milestone")
+        .short = Some("ECDAT start".to_string());
     assert_ne!(
         config_hash(&config).expect("hash"),
         config_hash(&changed).expect("hash"),
-        "editing the regional short label must change the config hash"
+        "editing the milestone short label must change the config hash"
     );
 
+    let repo = TempRepo::new("stale-config");
+    repo.commit(
+        "2026-08-01T09:00:00+05:30",
+        "Pratyay Mukherjee",
+        &[("a.txt", "a\n")],
+    );
+    repo.commit(
+        "2026-09-01T09:00:00+05:30",
+        "Pratyay Mukherjee",
+        &[("b.txt", "b\n")],
+    );
+    write_artifacts_from(repo.path(), &repo, &config, "HEAD");
+
     let committed =
-        std::fs::read_to_string(root.join(JSON_PATH)).expect("the committed commit graph");
+        std::fs::read_to_string(repo.path().join(JSON_PATH)).expect("the written commit graph");
     let mut value: serde_json::Value =
-        serde_json::from_str(&committed).expect("the committed document is valid JSON");
+        serde_json::from_str(&committed).expect("the document is valid JSON");
     *value
         .pointer_mut("/config_hash")
         .expect("the document carries config_hash") = serde_json::json!("0".repeat(64));
-    let stale = root.join("target/commit-graph-stale-config.json");
+    let stale = repo.path().join("target/commit-graph-stale-config.json");
+    std::fs::create_dir_all(repo.path().join("target")).expect("create the target directory");
     std::fs::write(
         &stale,
         format!(
@@ -1866,12 +1957,12 @@ fn a_milestone_short_label_change_changes_the_config_hash_and_a_stale_card_is_re
     .expect("write the stale document");
 
     let outcome = check::check_with_paths(
-        root,
+        repo.path(),
         &stale,
-        &root.join(SVG_PATH),
-        &root.join(NARROW_PATH),
-        &root.join(COMPACT_PATH),
-        &root.join(COMPACT_NARROW_PATH),
+        &repo.path().join(SVG_PATH),
+        &repo.path().join(NARROW_PATH),
+        &repo.path().join(COMPACT_PATH),
+        &repo.path().join(COMPACT_NARROW_PATH),
     )
     .expect("the check runs");
     assert!(
@@ -1882,33 +1973,35 @@ fn a_milestone_short_label_change_changes_the_config_hash_and_a_stale_card_is_re
         "a stale card must be rejected: {:?}",
         outcome.violations
     );
-    let _ = std::fs::remove_file(stale);
 }
 
-/// The regional label states the result and keeps its date. It must place on
-/// every variant five days after the regional result, in the run-up to the
-/// finals, and after the finals, with the clock injected each time so the test
-/// cannot drift with the host date.
+/// A long milestone label must place on all four variants: five days after its
+/// result, in the run-up to a later milestone, and after that milestone is
+/// done. The clock is injected each time so the test cannot drift with the host
+/// date. The fixture carries four milestones, so the multi-milestone layout is
+/// still exercised.
 #[test]
-fn the_regional_result_label_places_on_all_four_cards_before_and_after_the_finals() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("xtask lives inside the workspace");
-    let config = load_config(&root.join(CONFIG_PATH)).expect("the committed configuration");
-    let regional = config
+fn the_result_label_places_on_all_four_cards_before_and_after_a_later_milestone() {
+    let config = config_with_milestones(&[
+        ("2026-09-08", "ECDAT begins", "ECDAT"),
+        ("2026-09-20", "Rule pack", "Rules"),
+        ("2026-10-19", "CBOM export", "CBOM export"),
+        ("2026-11-10", "Release", "Release"),
+    ]);
+    let result = config
         .milestones
         .iter()
-        .find(|milestone| milestone.date == "2026-11-19")
-        .expect("the regional milestone");
+        .find(|milestone| milestone.date == "2026-10-19")
+        .expect("the result milestone");
     assert_eq!(
-        regional.short.as_deref(),
-        Some("Regional champion"),
-        "the regional short label records the result"
+        result.short.as_deref(),
+        Some("CBOM export"),
+        "the result short label records the milestone"
     );
 
     let font = super::text::Font::load().expect("the embedded font");
-    let wide_text = "Regional champion - 19 Nov";
-    let narrow_text = "3. Regional champion - 19 Nov";
+    let wide_text = "CBOM export - 19 Oct";
+    let narrow_text = "3. CBOM export - 19 Oct";
     let wide_width = font
         .width(super::text::Typeface::Mono, wide_text, 13.0, 0.0)
         .expect("a wide label width");
@@ -1916,7 +2009,7 @@ fn the_regional_result_label_places_on_all_four_cards_before_and_after_the_final
         .width(super::text::Typeface::Mono, narrow_text, 13.0, 0.0)
         .expect("a narrow label width");
     eprintln!(
-        "regional label widths: wide {wide_width:.1} px, narrow legend {narrow_width:.1} px \
+        "result label widths: wide {wide_width:.1} px, narrow legend {narrow_width:.1} px \
          (available {:.1} px)",
         400.0 - 52.0 - 24.0
     );
@@ -1927,9 +2020,9 @@ fn the_regional_result_label_places_on_all_four_cards_before_and_after_the_final
 
     // One commit per day keeps the staircase and the milestone geometry close
     // to the real history while the three clock dates stay explicit.
-    let repo = TempRepo::new("regional-result-days");
+    let repo = TempRepo::new("result-days");
     let mut shas = BTreeMap::new();
-    for day in day_of("2026-09-26")..=day_of("2026-12-18") {
+    for day in day_of("2026-09-08")..=day_of("2026-11-15") {
         let date = format_date(day);
         let content = format!("{date}\n");
         let sha = repo.commit(
@@ -1937,12 +2030,12 @@ fn the_regional_result_label_places_on_all_four_cards_before_and_after_the_final
             "Pratyay Mukherjee",
             &[("daily.txt", content.as_str())],
         );
-        if matches!(date.as_str(), "2026-11-24" | "2026-12-16" | "2026-12-18") {
+        if matches!(date.as_str(), "2026-10-24" | "2026-11-05" | "2026-11-15") {
             shas.insert(date, sha);
         }
     }
 
-    for date in ["2026-11-24", "2026-12-16", "2026-12-18"] {
+    for date in ["2026-10-24", "2026-11-05", "2026-11-15"] {
         let sha = shas
             .get(date)
             .unwrap_or_else(|| panic!("a commit for {date}"));
@@ -1950,18 +2043,18 @@ fn the_regional_result_label_places_on_all_four_cards_before_and_after_the_final
             .unwrap_or_else(|error| panic!("generate for {date}: {error:#}"));
         assert_eq!(graph.range.end, date, "the chart ends on {date}");
         assert_eq!(
-            status_of(&graph, "2026-11-19"),
+            status_of(&graph, "2026-10-19"),
             MilestoneStatus::Done,
-            "the regional result is done on {date}"
+            "the result is done on {date}"
         );
         assert_eq!(
-            status_of(&graph, "2026-12-17"),
-            if date == "2026-12-18" {
+            status_of(&graph, "2026-11-10"),
+            if date == "2026-11-15" {
                 MilestoneStatus::Done
             } else {
                 MilestoneStatus::Upcoming
             },
-            "the finals status on {date}"
+            "the later milestone status on {date}"
         );
 
         let palette = svg::Palette::default();
@@ -1985,7 +2078,7 @@ fn the_regional_result_label_places_on_all_four_cards_before_and_after_the_final
         );
         assert!(
             full.contains("data-name=\"milestone-3\""),
-            "the regional label is drawn on the wide card for {date}"
+            "the result label is drawn on the wide card for {date}"
         );
         for (name, card) in [
             ("narrow", &narrow),
