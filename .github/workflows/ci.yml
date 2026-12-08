@@ -92,6 +92,5 @@ jobs:
       - uses: Swatinem/rust-cache@v2 # pinact: pin to commit SHA
       - name: Rule snippets
         run: cargo run -p orion-scan -- rules test
-      # Phase 8.3 enables this gate once `cargo xtask docs-check` exists.
-      # - name: Docs honesty
-      #   run: cargo xtask docs-check
+      - name: Docs honesty
+        run: cargo xtask docs-check

@@ -26,8 +26,6 @@ Finds the cryptography quantum computers will break and exports a CycloneDX 1.6 
 </a>
 <!-- commit-graph-strip:end -->
 
-<img src="docs/media/orion-tour.gif" alt="A short terminal tour: orion demo, orion scan, orion explain" width="100%">
-
 ## Install
 
 <!-- install:begin -->
@@ -50,7 +48,11 @@ orion doctor          # check the local environment
 ## What Orion finds
 
 <!-- stats:begin -->
-*Rule and language counts are generated from the shipped rule packs (Phase 8.3b).*
+- rules: 22 across 8 families — asymmetric-encryption, hash, key-exchange, pqc-kem, pqc-signature, signature, symmetric-encryption, tls-protocol
+- languages: 9 — python, javascript, typescript, java, go, c, cpp, rust, config
+- manifest ecosystems: 5 — cargo, go, maven, npm, pypi
+- output formats: 7 — pretty, json, cbom, sarif, markdown, html, summary
+- speed: 139.9× faster than the Python ECDAT on the large corpus (5725 files)
 <!-- stats:end -->
 
 ## Output formats

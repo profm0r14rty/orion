@@ -12,6 +12,7 @@ use orion_scan::cli::Cli;
 
 mod bench;
 mod commit_graph;
+mod docs;
 mod proc;
 
 /// The vendored `commit_graph` submodules reach the repository probe through
@@ -27,6 +28,8 @@ fn main() -> ExitCode {
     match args.next().as_deref() {
         Some("parity") if args.next().is_none() => run_parity(),
         Some("gen-assets") if args.next().is_none() => run_gen_assets(),
+        Some("readme-stats") if args.next().is_none() => run_readme_stats(),
+        Some("docs-check") if args.next().is_none() => run_docs_check(),
         Some("bench") => run_bench(args.collect()),
         Some("commit-graph") => run_commit_graph(args.collect()),
         Some(command) => {
@@ -112,6 +115,88 @@ fn run_commit_graph(rest: Vec<String>) -> ExitCode {
             err_line(format_args!("commit-graph failed: {error:#}"));
             ExitCode::from(3)
         }
+    }
+}
+
+/// Rewrite the generated statistics block in `README.md`.
+fn run_readme_stats() -> ExitCode {
+    let Some(root) = repo_root() else {
+        err_line(format_args!("cannot locate the repository root"));
+        return ExitCode::from(3);
+    };
+
+    let path = root.join("README.md");
+    let readme = match fs::read_to_string(&path) {
+        Ok(readme) => readme,
+        Err(error) => {
+            err_line(format_args!("cannot read {}: {error}", path.display()));
+            return ExitCode::from(3);
+        }
+    };
+    let stats = match docs::render_stats(&root) {
+        Ok(stats) => stats,
+        Err(error) => {
+            err_line(format_args!("cannot render the stats block: {error:#}"));
+            return ExitCode::from(3);
+        }
+    };
+    let updated = match docs::replace_stats(&readme, &stats) {
+        Ok(updated) => updated,
+        Err(error) => {
+            err_line(format_args!("cannot update {}: {error:#}", path.display()));
+            return ExitCode::from(3);
+        }
+    };
+
+    if updated == readme {
+        out_line(format_args!("README stats are already current"));
+        return ExitCode::SUCCESS;
+    }
+    if let Err(error) = fs::write(&path, updated) {
+        err_line(format_args!("cannot write {}: {error}", path.display()));
+        return ExitCode::from(3);
+    }
+    out_line(format_args!("README stats updated"));
+    ExitCode::SUCCESS
+}
+
+/// Check the README and documentation against the code and the project rules.
+fn run_docs_check() -> ExitCode {
+    let Some(root) = repo_root() else {
+        err_line(format_args!("cannot locate the repository root"));
+        return ExitCode::from(3);
+    };
+
+    let mut violations = match docs::check(&root) {
+        Ok(report) => report.violations,
+        Err(error) => {
+            err_line(format_args!("docs-check failed: {error:#}"));
+            return ExitCode::from(3);
+        }
+    };
+
+    match commit_graph::check_docs(&root) {
+        Ok(outcome) => {
+            for warning in outcome.warnings {
+                err_line(format_args!("docs-check: warning: {warning}"));
+            }
+            if let Some(note) = outcome.note {
+                out_line(format_args!("docs-check: {note}"));
+            }
+            violations.extend(outcome.violations);
+        }
+        Err(error) => violations.push(format!("commit graph: {error:#}")),
+    }
+
+    if violations.is_empty() {
+        out_line(format_args!("docs-check: ok"));
+        ExitCode::SUCCESS
+    } else {
+        err_line(format_args!("docs-check: {} failure(s)", violations.len()));
+        for violation in &violations {
+            err_line(format_args!("  - {violation}"));
+        }
+        ExitCode::from(1)
     }
 }
 

@@ -191,6 +191,19 @@ impl LibraryMap {
         self.entries.get(&key)
     }
 
+    /// Every ecosystem represented in the map, sorted by name.
+    #[must_use]
+    pub fn ecosystems(&self) -> Vec<Ecosystem> {
+        let mut ecosystems = self
+            .entries
+            .keys()
+            .map(|key| key.ecosystem)
+            .collect::<Vec<_>>();
+        ecosystems.sort_by_key(|ecosystem| ecosystem.as_str());
+        ecosystems.dedup();
+        ecosystems
+    }
+
     /// Number of entries in the map.
     #[must_use]
     pub fn len(&self) -> usize {

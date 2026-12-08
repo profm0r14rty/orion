@@ -1,0 +1,1093 @@
+//! README statistics and documentation checks.
+//!
+//! `cargo xtask readme-stats` rewrites the generated block in `README.md` from
+//! the embedded rule set, the language enum, the embedded library map, the
+//! output-format enum and the measured performance report.
+//!
+//! `cargo xtask docs-check` regenerates that block in memory and compares it
+//! with the committed README, then checks relative links, Bash examples,
+//! licences, forbidden marketing phrases and install URLs. Both commands share
+//! the same renderer, so the README cannot drift from the code.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Result, bail};
+use clap::{CommandFactory as _, ValueEnum as _};
+use orion_scan::cli::{Cli, Format};
+use orion_scan_core::{Language, LibraryMap, RuleSet};
+use serde::Deserialize;
+
+/// Start marker of the generated statistics block in `README.md`.
+pub(crate) const STATS_BEGIN: &str = "<!-- stats:begin -->";
+/// End marker of the generated statistics block in `README.md`.
+pub(crate) const STATS_END: &str = "<!-- stats:end -->";
+/// Start marker of the install block in `README.md`.
+pub(crate) const INSTALL_BEGIN: &str = "<!-- install:begin -->";
+/// End marker of the install block in `README.md`.
+pub(crate) const INSTALL_END: &str = "<!-- install:end -->";
+
+/// Marketing phrases the project blueprint forbids in public documentation.
+const BANNED_PHRASES: &[&str] = &[
+    "Private Limited",
+    "Pvt Ltd",
+    "SOC 2",
+    "ISO 27001",
+    "auto-fix",
+    "fully automated",
+];
+
+/// The result of a documentation check: every violation, not just the first.
+#[derive(Debug, Default)]
+pub(crate) struct CheckReport {
+    /// One human-readable message per failed check.
+    pub(crate) violations: Vec<String>,
+}
+
+/// Render the statistics block body from the compiled code and the benchmark
+/// report. The returned text ends with a newline and contains no markers.
+///
+/// # Errors
+///
+/// Returns an error when the embedded rule set or library map cannot be loaded,
+/// or when `docs/PERFORMANCE.json` exists but is not a readable performance
+/// report.
+pub(crate) fn render_stats(root: &Path) -> Result<String> {
+    let rules = RuleSet::embedded().map_err(|error| anyhow::anyhow!("{error}"))?;
+    let families: BTreeSet<&str> = rules
+        .rules()
+        .iter()
+        .map(|rule| rule.family.as_str())
+        .collect();
+    let family_count = families.len();
+    let family_list = families.into_iter().collect::<Vec<_>>().join(", ");
+
+    let languages = all_languages();
+    let language_list = languages
+        .iter()
+        .map(|language| language.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+
+    let libraries = LibraryMap::embedded().map_err(|error| anyhow::anyhow!("{error}"))?;
+    let ecosystems = libraries.ecosystems();
+    let ecosystem_list = ecosystems
+        .iter()
+        .map(|ecosystem| ecosystem.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+
+    let formats = Format::value_variants()
+        .iter()
+        .filter_map(|format| format.to_possible_value())
+        .map(|value| value.get_name().to_owned())
+        .collect::<Vec<_>>();
+    let format_list = formats.join(", ");
+
+    let speed = headline_speed(root)?;
+
+    let mut stats = String::new();
+    let _ = writeln!(
+        stats,
+        "- rules: {} across {family_count} families — {family_list}",
+        rules.len()
+    );
+    let _ = writeln!(stats, "- languages: {} — {language_list}", languages.len());
+    let _ = writeln!(
+        stats,
+        "- manifest ecosystems: {} — {ecosystem_list}",
+        ecosystems.len()
+    );
+    let _ = writeln!(stats, "- output formats: {} — {format_list}", formats.len());
+    let _ = writeln!(stats, "- speed: {speed}");
+    Ok(stats)
+}
+
+/// Replace the body between the statistics markers in `readme`.
+///
+/// # Errors
+///
+/// Returns an error when either marker is missing or appears more than once.
+pub(crate) fn replace_stats(readme: &str, stats: &str) -> Result<String> {
+    replace_block(readme, STATS_BEGIN, STATS_END, stats)
+}
+
+/// Check every machine-checkable documentation claim under `root`.
+///
+/// The function collects all failures into [`CheckReport::violations`]; it only
+/// returns an error when the check itself cannot run.
+///
+/// # Errors
+///
+/// Returns an error when shared inputs (the embedded rule set or library map)
+/// cannot be loaded.
+pub(crate) fn check(root: &Path) -> Result<CheckReport> {
+    let mut report = CheckReport::default();
+    let readme_path = root.join("README.md");
+    let documents = read_markdown_documents(root, &mut report.violations);
+    let readme = documents
+        .iter()
+        .find(|(path, _)| path == &readme_path)
+        .map_or("", |(_, text)| text.as_str());
+
+    check_stats(root, readme, &mut report.violations);
+
+    for (path, text) in &documents {
+        let label = relative_label(root, path);
+        check_links(root, path, &label, text, &mut report.violations);
+        check_banned_phrases(&label, text, &mut report.violations);
+    }
+
+    let help = HelpIndex::from_cli();
+    check_commands(readme, &help, &mut report.violations);
+
+    let package = match read_package_section(root) {
+        Ok(package) => Some(package),
+        Err(error) => {
+            report.violations.push(format!("Cargo.toml: {error:#}"));
+            None
+        }
+    };
+    check_licence(root, package.as_ref(), &mut report.violations);
+    check_install(readme, package.as_ref(), &mut report.violations);
+
+    Ok(report)
+}
+
+/// Every accepted language, taken from the `Language` enum.
+fn all_languages() -> Vec<Language> {
+    Language::NAMES
+        .split(", ")
+        .filter_map(Language::parse)
+        .collect()
+}
+
+/// A one-line headline from the measured benchmark report.
+///
+/// The report only exists after `cargo xtask bench`. Choose the largest
+/// measured legacy speedup, which is the headline corpus result.
+fn headline_speed(root: &Path) -> Result<String> {
+    let path = root.join("docs/PERFORMANCE.json");
+    if !path.is_file() {
+        return Ok("not yet measured".to_owned());
+    }
+
+    let text = fs::read_to_string(&path)
+        .map_err(|error| anyhow::anyhow!("cannot read {}: {error}", path.display()))?;
+    let report: serde_json::Value = serde_json::from_str(&text)
+        .map_err(|error| anyhow::anyhow!("{} is not valid JSON: {error}", path.display()))?;
+
+    let mut best: Option<(f64, &str, Option<u64>)> = None;
+    for repository in report
+        .get("repos")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let Some(speedup) = repository
+            .get("speedup_legacy_over_orion")
+            .and_then(serde_json::Value::as_f64)
+        else {
+            continue;
+        };
+        let name = repository
+            .get("name")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("benchmark");
+        let files = repository
+            .get("files_scanned")
+            .and_then(serde_json::Value::as_u64);
+        if best.is_none_or(|(current, _, _)| speedup > current) {
+            best = Some((speedup, name, files));
+        }
+    }
+
+    Ok(match best {
+        Some((speedup, name, Some(files))) => format!(
+            "{speedup:.1}× faster than the Python ECDAT on the {name} corpus ({files} files)"
+        ),
+        Some((speedup, name, None)) => {
+            format!("{speedup:.1}× faster than the Python ECDAT on the {name} corpus")
+        }
+        None => "not yet measured".to_owned(),
+    })
+}
+
+fn replace_block(text: &str, begin: &str, end: &str, body: &str) -> Result<String> {
+    let (body_start, body_end) = block_range(text, begin, end)?;
+    let mut replaced = String::with_capacity(text.len() + body.len());
+    replaced.push_str(&text[..body_start]);
+    replaced.push_str(body);
+    replaced.push_str(&text[body_end..]);
+    Ok(replaced)
+}
+
+fn block_body<'a>(text: &'a str, begin: &str, end: &str) -> Result<&'a str> {
+    let (body_start, body_end) = block_range(text, begin, end)?;
+    Ok(&text[body_start..body_end])
+}
+
+/// Return the byte range of a marked block's body, excluding the markers and
+/// the newline that follows the opening marker.
+fn block_range(text: &str, begin: &str, end: &str) -> Result<(usize, usize)> {
+    let begin_position = text
+        .find(begin)
+        .ok_or_else(|| anyhow::anyhow!("missing marker `{begin}`"))?;
+    let after_begin = begin_position + begin.len();
+    if text[after_begin..].contains(begin) {
+        bail!("marker `{begin}` appears more than once");
+    }
+
+    let mut body_start = after_begin;
+    if text[body_start..].starts_with("\r\n") {
+        body_start += 2;
+    } else if text[body_start..].starts_with('\n') {
+        body_start += 1;
+    }
+
+    let relative_end = text[body_start..]
+        .find(end)
+        .ok_or_else(|| anyhow::anyhow!("missing marker `{end}`"))?;
+    let body_end = body_start + relative_end;
+    if text[body_end + end.len()..].contains(end) {
+        bail!("marker `{end}` appears more than once");
+    }
+    Ok((body_start, body_end))
+}
+
+fn check_stats(root: &Path, readme: &str, violations: &mut Vec<String>) {
+    let expected = match render_stats(root) {
+        Ok(stats) => stats,
+        Err(error) => {
+            violations.push(format!(
+                "README.md: cannot compute the stats block: {error:#}"
+            ));
+            return;
+        }
+    };
+
+    match block_body(readme, STATS_BEGIN, STATS_END) {
+        Ok(actual) if actual == expected => {}
+        Ok(_) => violations
+            .push("README.md: the stats block is stale; run `cargo xtask readme-stats`".to_owned()),
+        Err(error) => violations.push(format!("README.md: stats block: {error}")),
+    }
+}
+
+fn read_markdown_documents(root: &Path, violations: &mut Vec<String>) -> Vec<(PathBuf, String)> {
+    let mut paths = vec![root.join("README.md")];
+    let docs_dir = root.join("docs");
+    match fs::read_dir(&docs_dir) {
+        Ok(entries) => {
+            for entry in entries {
+                match entry {
+                    Ok(entry) => {
+                        let path = entry.path();
+                        if path.is_file() && path.extension().is_some_and(|ext| ext == "md") {
+                            paths.push(path);
+                        }
+                    }
+                    Err(error) => {
+                        violations.push(format!("docs: cannot read directory entry: {error}"));
+                    }
+                }
+            }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => violations.push(format!("docs: cannot read directory: {error}")),
+    }
+    paths.sort();
+
+    let mut documents = Vec::new();
+    for path in paths {
+        match fs::read_to_string(&path) {
+            Ok(text) => documents.push((path, text)),
+            Err(error) => violations.push(format!(
+                "{}: cannot read: {error}",
+                relative_label(root, &path)
+            )),
+        }
+    }
+    documents
+}
+
+fn check_links(root: &Path, path: &Path, label: &str, text: &str, violations: &mut Vec<String>) {
+    let base = path.parent().unwrap_or(root);
+    let targets: BTreeSet<String> = link_targets(text).into_iter().collect();
+    for target in targets {
+        if is_external(&target) {
+            continue;
+        }
+        let without_fragment = target.split('#').next().unwrap_or("");
+        let without_query = without_fragment.split('?').next().unwrap_or("");
+        let decoded = percent_decode(without_query);
+        if decoded.is_empty() || decoded.starts_with('/') || decoded.starts_with('\\') {
+            continue;
+        }
+        if !base.join(&decoded).exists() {
+            violations.push(format!(
+                "{label}: relative link or image target does not exist: {target}"
+            ));
+        }
+    }
+}
+
+fn link_targets(text: &str) -> Vec<String> {
+    let mut targets = markdown_targets(text);
+    targets.extend(html_targets(text));
+    targets
+}
+
+fn markdown_targets(text: &str) -> Vec<String> {
+    let mut targets = Vec::new();
+    let mut search = 0;
+    while let Some(relative) = text[search..].find("](") {
+        let open = search + relative + 2;
+        let Some(close_relative) = text[open..].find(')') else {
+            break;
+        };
+        let raw = &text[open..open + close_relative];
+        if let Some(target) = markdown_target(raw) {
+            targets.push(target);
+        }
+        search = open + close_relative + 1;
+    }
+    targets
+}
+
+fn markdown_target(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if let Some(rest) = trimmed.strip_prefix('<') {
+        return rest
+            .split_once('>')
+            .map(|(target, _)| target.trim().to_owned());
+    }
+    trimmed
+        .split_whitespace()
+        .next()
+        .filter(|target| !target.is_empty())
+        .map(str::to_owned)
+}
+
+fn html_targets(text: &str) -> Vec<String> {
+    let mut targets = Vec::new();
+    for attribute in ["src", "href", "srcset"] {
+        let needle = format!("{attribute}=");
+        let mut search = 0;
+        while let Some(relative) = text[search..].find(&needle) {
+            let position = search + relative;
+            if text[..position]
+                .chars()
+                .next_back()
+                .is_some_and(|character| character.is_ascii_alphanumeric() || character == '-')
+            {
+                search = position + needle.len();
+                continue;
+            }
+            let mut value_start = position + needle.len();
+            let Some(&quote) = text.as_bytes().get(value_start) else {
+                break;
+            };
+            let value = if quote == b'"' || quote == b'\'' {
+                let quote = char::from(quote);
+                let rest = &text[value_start + 1..];
+                let Some(end) = rest.find(quote) else {
+                    break;
+                };
+                value_start += end + 2;
+                &rest[..end]
+            } else {
+                let rest = &text[value_start..];
+                let end = rest
+                    .find(|character: char| character.is_whitespace() || character == '>')
+                    .unwrap_or(rest.len());
+                value_start += end;
+                &rest[..end]
+            };
+            if attribute == "srcset" {
+                for candidate in value.split(',') {
+                    if let Some(target) = candidate.split_whitespace().next() {
+                        targets.push(target.to_owned());
+                    }
+                }
+            } else {
+                targets.push(value.to_owned());
+            }
+            search = value_start.max(position + needle.len());
+        }
+    }
+    targets
+}
+
+fn is_external(target: &str) -> bool {
+    let target = target.trim();
+    if target.is_empty() || target.starts_with('#') || target.starts_with("//") {
+        return true;
+    }
+    if let Some((scheme, _)) = target.split_once(':')
+        && !scheme.is_empty()
+        && scheme.chars().all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '+' | '-' | '.')
+        })
+    {
+        return true;
+    }
+    false
+}
+
+fn percent_decode(value: &str) -> String {
+    let bytes = value.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%'
+            && index + 2 < bytes.len()
+            && let (Some(high), Some(low)) =
+                (hex_value(bytes[index + 1]), hex_value(bytes[index + 2]))
+        {
+            decoded.push(high * 16 + low);
+            index += 3;
+        } else {
+            decoded.push(bytes[index]);
+            index += 1;
+        }
+    }
+    String::from_utf8_lossy(&decoded).into_owned()
+}
+
+fn hex_value(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn check_banned_phrases(label: &str, text: &str, violations: &mut Vec<String>) {
+    let lower = text.to_ascii_lowercase();
+    for phrase in BANNED_PHRASES {
+        if lower.contains(&phrase.to_ascii_lowercase()) {
+            violations.push(format!("{label}: banned phrase appears: '{phrase}'"));
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+struct PackageSection {
+    license: Option<String>,
+    repository: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct CargoManifest {
+    workspace: Option<WorkspaceSection>,
+    package: Option<PackageSectionToml>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct WorkspaceSection {
+    package: Option<PackageSectionToml>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct PackageSectionToml {
+    license: Option<String>,
+    repository: Option<String>,
+}
+
+fn read_package_section(root: &Path) -> Result<PackageSection> {
+    let path = root.join("Cargo.toml");
+    let text = fs::read_to_string(&path)
+        .map_err(|error| anyhow::anyhow!("cannot read {}: {error}", path.display()))?;
+    let manifest: CargoManifest = toml::from_str(&text)
+        .map_err(|error| anyhow::anyhow!("{} is not valid TOML: {error}", path.display()))?;
+    let section = manifest
+        .workspace
+        .and_then(|workspace| workspace.package)
+        .or(manifest.package)
+        .unwrap_or_default();
+    Ok(PackageSection {
+        license: section.license,
+        repository: section.repository,
+    })
+}
+
+fn check_licence(root: &Path, package: Option<&PackageSection>, violations: &mut Vec<String>) {
+    for name in ["LICENSE-MIT", "LICENSE-APACHE"] {
+        if !root.join(name).is_file() {
+            violations.push(format!("{name}: file is missing"));
+        }
+    }
+
+    let Some(package) = package else {
+        return;
+    };
+    match package.license.as_deref() {
+        Some(license) if normalise_license(license) == "MIT OR Apache-2.0" => {}
+        Some(license) => violations.push(format!(
+            "Cargo.toml: license is `{license}`, expected `MIT OR Apache-2.0`"
+        )),
+        None => {
+            violations
+                .push("Cargo.toml: no license field; expected `MIT OR Apache-2.0`".to_owned());
+        }
+    }
+}
+
+fn normalise_license(license: &str) -> String {
+    license.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn check_install(readme: &str, package: Option<&PackageSection>, violations: &mut Vec<String>) {
+    let block = match block_body(readme, INSTALL_BEGIN, INSTALL_END) {
+        Ok(block) => block,
+        Err(error) => {
+            violations.push(format!("README.md: install block: {error}"));
+            return;
+        }
+    };
+
+    let urls = github_urls(block);
+    if urls.is_empty() {
+        return;
+    }
+    let Some(package) = package else {
+        return;
+    };
+    let Some(expected) = package
+        .repository
+        .as_deref()
+        .and_then(canonical_github_repository)
+    else {
+        for url in urls {
+            violations.push(format!(
+                "README.md install block: {url} does not match Cargo.toml, which has no GitHub repository"
+            ));
+        }
+        return;
+    };
+
+    for url in urls {
+        match canonical_github_repository(&url) {
+            Some(actual) if actual == expected => {}
+            Some(actual) => violations.push(format!(
+                "README.md install block: {url} points at {actual}, expected {expected}"
+            )),
+            None => violations.push(format!(
+                "README.md install block: cannot parse the GitHub repository in {url}"
+            )),
+        }
+    }
+}
+
+fn github_urls(text: &str) -> Vec<String> {
+    let mut urls = Vec::new();
+    let mut search = 0;
+    while let Some(relative) = text[search..].find("github.com/") {
+        let position = search + relative;
+        let start = text[..position]
+            .rfind(|character: char| {
+                character.is_whitespace()
+                    || matches!(character, '"' | '\'' | '<' | '>' | '(' | ')' | '`')
+            })
+            .map_or(0, |found| found + 1);
+        let end = text[position..]
+            .find(|character: char| {
+                character.is_whitespace()
+                    || matches!(character, '"' | '\'' | '<' | '>' | '(' | ')' | '`')
+            })
+            .map_or(text.len(), |found| position + found);
+        let candidate = text[start..end].trim_end_matches([',', '.', ';']);
+        if candidate.starts_with("https://") || candidate.starts_with("http://") {
+            urls.push(candidate.to_owned());
+        }
+        search = end.max(position + 1);
+    }
+    urls
+}
+
+fn canonical_github_repository(url: &str) -> Option<String> {
+    let trimmed = url
+        .trim()
+        .trim_end_matches(['.', ',', ';', ')', ']', '}'])
+        .to_ascii_lowercase();
+    let rest = trimmed
+        .strip_prefix("https://github.com/")
+        .or_else(|| trimmed.strip_prefix("http://github.com/"))?;
+    let mut parts = rest.split('/').filter(|part| !part.is_empty());
+    let owner = parts.next()?;
+    let repository = parts.next()?;
+    let repository = repository.strip_suffix(".git").unwrap_or(repository);
+    if owner.is_empty() || repository.is_empty() {
+        return None;
+    }
+    Some(format!("{owner}/{repository}"))
+}
+
+#[derive(Debug, Default)]
+struct HelpIndex {
+    subcommands: BTreeSet<String>,
+    top_flags: BTreeSet<String>,
+    flags: BTreeMap<String, BTreeSet<String>>,
+}
+
+impl HelpIndex {
+    fn from_cli() -> Self {
+        let command = Cli::command();
+        let top_flags = flags_from_help(&command.clone().render_long_help().to_string());
+        let mut index = Self {
+            subcommands: BTreeSet::new(),
+            top_flags,
+            flags: BTreeMap::new(),
+        };
+
+        let subcommands = command
+            .get_subcommands()
+            .map(|subcommand| (subcommand.get_name().to_owned(), subcommand.clone()))
+            .collect::<Vec<_>>();
+        for (name, mut subcommand) in subcommands {
+            let flags = flags_from_help(&subcommand.render_long_help().to_string());
+            index.flags.insert(name.clone(), flags);
+            index.subcommands.insert(name);
+        }
+        index
+    }
+
+    fn flags_for(&self, subcommand: &str) -> Option<&BTreeSet<String>> {
+        self.flags.get(subcommand)
+    }
+}
+
+fn flags_from_help(text: &str) -> BTreeSet<String> {
+    let mut flags = BTreeSet::new();
+    for line in text.lines() {
+        let line = line.trim_start();
+        if !line.starts_with('-') {
+            continue;
+        }
+        for token in line.split_whitespace() {
+            let token = token.trim_end_matches(',');
+            if token == "--" {
+                break;
+            }
+            if let Some(long) = token.strip_prefix("--") {
+                let long = long.split('=').next().unwrap_or(long);
+                if !long.is_empty()
+                    && long
+                        .chars()
+                        .all(|character| character.is_ascii_alphanumeric() || character == '-')
+                {
+                    flags.insert(format!("--{long}"));
+                }
+            } else if token.starts_with('-')
+                && token.len() == 2
+                && token.as_bytes()[1].is_ascii_alphabetic()
+            {
+                flags.insert(token.to_owned());
+            }
+        }
+    }
+    flags
+}
+
+fn check_commands(readme: &str, help: &HelpIndex, violations: &mut Vec<String>) {
+    for block in bash_blocks(readme) {
+        for line in shell_logical_lines(&block) {
+            let tokens = shell_tokens(&line);
+            let mut index = 0;
+            while index < tokens.len() {
+                if tokens[index] == "orion" {
+                    index = check_orion_invocation(&tokens, index + 1, help, violations);
+                } else {
+                    index += 1;
+                }
+            }
+        }
+    }
+}
+
+fn check_orion_invocation(
+    tokens: &[String],
+    start: usize,
+    help: &HelpIndex,
+    violations: &mut Vec<String>,
+) -> usize {
+    let mut subcommand: Option<&str> = None;
+    let mut index = start;
+    while index < tokens.len() {
+        let token = &tokens[index];
+        if is_shell_operator(token) {
+            index += 1;
+            break;
+        }
+        if token == "--" || token == "-" {
+            index += 1;
+            continue;
+        }
+        if token.starts_with('-') {
+            let allowed = match subcommand {
+                Some(name) => help.flags_for(name),
+                None => Some(&help.top_flags),
+            };
+            if let Some(allowed) = allowed {
+                for flag in flag_forms(token) {
+                    if !allowed.contains(&flag) {
+                        let context = subcommand
+                            .map_or_else(|| "orion".to_owned(), |name| format!("orion {name}"));
+                        violations.push(format!(
+                            "README.md: `{context}` has no flag `{flag}` (seen in `{token}`)"
+                        ));
+                    }
+                }
+            }
+        } else if subcommand.is_none() {
+            if help.subcommands.contains(token) {
+                subcommand = Some(token.as_str());
+            } else {
+                violations.push(format!(
+                    "README.md: `orion {token}` is not a real subcommand"
+                ));
+                subcommand = Some(token.as_str());
+            }
+        }
+        index += 1;
+    }
+    index
+}
+
+fn flag_forms(token: &str) -> Vec<String> {
+    if let Some(long) = token.strip_prefix("--") {
+        let long = long.split('=').next().unwrap_or(long);
+        return if long.is_empty() {
+            Vec::new()
+        } else {
+            vec![format!("--{long}")]
+        };
+    }
+    let Some(shorts) = token.strip_prefix('-') else {
+        return Vec::new();
+    };
+    if shorts.is_empty() {
+        return Vec::new();
+    }
+    if shorts
+        .chars()
+        .all(|character| character.is_ascii_alphabetic())
+    {
+        return shorts
+            .chars()
+            .map(|character| format!("-{character}"))
+            .collect();
+    }
+    vec![token.to_owned()]
+}
+
+fn is_shell_operator(token: &str) -> bool {
+    matches!(token, ";" | "|" | "&" | ">" | "<")
+}
+
+fn bash_blocks(text: &str) -> Vec<String> {
+    let mut blocks = Vec::new();
+    let mut current = String::new();
+    let mut inside = false;
+    for line in text.lines() {
+        let trimmed = line.trim_start();
+        if let Some(rest) = trimmed.strip_prefix("```") {
+            if inside {
+                blocks.push(std::mem::take(&mut current));
+                inside = false;
+            } else {
+                let language = rest.trim();
+                inside = matches!(language, "bash" | "sh" | "shell");
+            }
+            continue;
+        }
+        if inside {
+            current.push_str(line);
+            current.push('\n');
+        }
+    }
+    if inside && !current.trim().is_empty() {
+        blocks.push(current);
+    }
+    blocks
+}
+
+fn shell_logical_lines(block: &str) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut current = String::new();
+    for line in block.lines() {
+        let trimmed = line.trim_end();
+        if let Some(prefix) = trimmed.strip_suffix('\\') {
+            current.push_str(prefix);
+            current.push(' ');
+        } else {
+            current.push_str(trimmed);
+            lines.push(std::mem::take(&mut current));
+        }
+    }
+    if !current.trim().is_empty() {
+        lines.push(current);
+    }
+    lines
+}
+
+fn shell_tokens(line: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut token = String::new();
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+
+    for character in line.chars() {
+        if escaped {
+            token.push(character);
+            escaped = false;
+            continue;
+        }
+        if let Some(delimiter) = quote {
+            if character == delimiter {
+                quote = None;
+            } else if character == '\\' && delimiter == '"' {
+                escaped = true;
+            } else {
+                token.push(character);
+            }
+            continue;
+        }
+
+        match character {
+            '\'' | '"' => quote = Some(character),
+            '\\' => escaped = true,
+            '#' if token.is_empty() => break,
+            character if character.is_whitespace() => {
+                if !token.is_empty() {
+                    tokens.push(std::mem::take(&mut token));
+                }
+            }
+            ';' | '|' | '&' | '>' | '<' => {
+                if !token.is_empty() {
+                    tokens.push(std::mem::take(&mut token));
+                }
+                tokens.push(character.to_string());
+            }
+            character => token.push(character),
+        }
+    }
+    if !token.is_empty() {
+        tokens.push(token);
+    }
+    tokens
+}
+
+fn relative_label(root: &Path, path: &Path) -> String {
+    path.strip_prefix(root)
+        .unwrap_or(path)
+        .display()
+        .to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::{Path, PathBuf};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use super::{check, render_stats, replace_stats};
+
+    struct Fixture {
+        root: PathBuf,
+    }
+
+    impl Fixture {
+        fn new(name: &str) -> Self {
+            let nanos = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |duration| duration.as_nanos());
+            let root = std::env::temp_dir()
+                .join(format!("orion-docs-{name}-{}-{nanos}", std::process::id()));
+            fs::create_dir_all(root.join("docs")).expect("create docs directory");
+            fs::write(
+                root.join("Cargo.toml"),
+                "[workspace.package]\nlicense = \"MIT OR Apache-2.0\"\nrepository = \"https://github.com/example/orion\"\n",
+            )
+            .expect("write Cargo.toml");
+            fs::write(root.join("LICENSE-MIT"), "MIT\n").expect("write MIT licence");
+            fs::write(root.join("LICENSE-APACHE"), "Apache\n").expect("write Apache licence");
+            fs::write(
+                root.join("docs/guide.md"),
+                "See the [README](../README.md).\n",
+            )
+            .expect("write guide");
+            fs::write(root.join("docs/logo.png"), b"png").expect("write image");
+
+            let fixture = Self { root };
+            let stats = render_stats(&fixture.root).expect("render stats");
+            fixture.write_readme(&format!(
+                "# Fixture\n\n## Install\n\n<!-- install:begin -->\n```bash\ncargo install --git https://github.com/example/orion orion-scan\n```\n<!-- install:end -->\n\n## What it finds\n\n<!-- stats:begin -->\n{stats}<!-- stats:end -->\n\n[Guide](docs/guide.md)\n\n![Logo](docs/logo.png)\n\n```bash\norion scan . --fail-on high\norion rules list\n```\n"
+            ));
+            fixture
+        }
+
+        fn readme(&self) -> String {
+            fs::read_to_string(self.root.join("README.md")).expect("read README")
+        }
+
+        fn write_readme(&self, text: &str) {
+            fs::write(self.root.join("README.md"), text).expect("write README");
+        }
+
+        fn append_readme(&self, text: &str) {
+            let mut readme = self.readme();
+            readme.push_str(text);
+            self.write_readme(&readme);
+        }
+
+        fn violations(&self) -> Vec<String> {
+            check(&self.root).expect("check runs").violations
+        }
+    }
+
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.root);
+        }
+    }
+
+    fn assert_violation(violations: &[String], needle: &str) {
+        assert!(
+            violations
+                .iter()
+                .any(|violation| violation.contains(needle)),
+            "expected a violation containing {needle:?}, got {violations:#?}"
+        );
+    }
+
+    #[test]
+    fn a_passing_fixture_has_no_violations() {
+        let fixture = Fixture::new("pass");
+        assert_eq!(fixture.violations(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn stale_stats_are_reported() {
+        let fixture = Fixture::new("stale-stats");
+        let readme = fixture.readme().replacen(
+            "<!-- stats:end -->",
+            "- an extra claim\n<!-- stats:end -->",
+            1,
+        );
+        fixture.write_readme(&readme);
+
+        assert_violation(&fixture.violations(), "stats block is stale");
+    }
+
+    #[test]
+    fn missing_relative_links_and_images_are_reported() {
+        let fixture = Fixture::new("missing-link");
+        fixture.append_readme("\n[Missing](docs/nope.md)\n![Missing](docs/nope.png)\n");
+
+        let violations = fixture.violations();
+        assert_violation(&violations, "docs/nope.md");
+        assert_violation(&violations, "docs/nope.png");
+    }
+
+    #[test]
+    fn unknown_subcommands_and_flags_are_reported() {
+        let fixture = Fixture::new("bad-command");
+        fixture.append_readme(
+            "\n```bash\norion frobnicate --nonsense\norion scan . --definitely-not-a-flag\norion scan --version\n```\n",
+        );
+
+        let violations = fixture.violations();
+        assert_violation(&violations, "`orion frobnicate` is not a real subcommand");
+        assert_violation(&violations, "--definitely-not-a-flag");
+        assert_violation(&violations, "has no flag `--version`");
+    }
+
+    #[test]
+    fn measured_speed_uses_the_largest_legacy_speedup() {
+        let fixture = Fixture::new("speed");
+        fs::write(
+            fixture.root.join("docs/PERFORMANCE.json"),
+            r#"{"repos":[
+                {"name":"small","files_scanned":10,"speedup_legacy_over_orion":2.0},
+                {"name":"large","files_scanned":20,"speedup_legacy_over_orion":12.34}
+            ]}"#,
+        )
+        .expect("write performance report");
+
+        let stats = render_stats(&fixture.root).expect("render stats");
+        assert!(
+            stats.contains(
+                "- speed: 12.3× faster than the Python ECDAT on the large corpus (20 files)"
+            ),
+            "{stats}"
+        );
+    }
+
+    #[test]
+    fn missing_licence_files_and_a_wrong_licence_field_are_reported() {
+        let fixture = Fixture::new("licence");
+        fs::remove_file(fixture.root.join("LICENSE-APACHE")).expect("remove Apache licence");
+        fs::write(
+            fixture.root.join("Cargo.toml"),
+            "[workspace.package]\nlicense = \"MIT\"\nrepository = \"https://github.com/example/orion\"\n",
+        )
+        .expect("write Cargo.toml");
+
+        let violations = fixture.violations();
+        assert_violation(&violations, "LICENSE-APACHE: file is missing");
+        assert_violation(&violations, "license is `MIT`");
+    }
+
+    #[test]
+    fn banned_phrases_in_any_document_are_reported() {
+        let fixture = Fixture::new("banned");
+        fs::write(
+            fixture.root.join("docs/guide.md"),
+            "We are SOC 2 compliant and fully automated.\n",
+        )
+        .expect("write guide");
+
+        let violations = fixture.violations();
+        assert_violation(&violations, "SOC 2");
+        assert_violation(&violations, "fully automated");
+    }
+
+    #[test]
+    fn install_urls_must_match_the_cargo_repository() {
+        let fixture = Fixture::new("install-url");
+        let readme = fixture.readme().replace(
+            "https://github.com/example/orion",
+            "https://github.com/someone-else/orion",
+        );
+        fixture.write_readme(&readme);
+
+        assert_violation(&fixture.violations(), "someone-else/orion");
+    }
+
+    #[test]
+    fn stats_rewrite_changes_only_the_marked_block() {
+        let before = "before\n<!-- stats:begin -->\nold\n<!-- stats:end -->\nafter\n";
+        let rewritten = replace_stats(before, "new\n").expect("replace stats");
+        assert_eq!(
+            rewritten,
+            "before\n<!-- stats:begin -->\nnew\n<!-- stats:end -->\nafter\n"
+        );
+    }
+
+    #[test]
+    fn stats_contain_the_code_counts_and_the_unmeasured_speed_line() {
+        let fixture = Fixture::new("stats-content");
+        let stats = render_stats(&fixture.root).expect("render stats");
+        assert!(stats.contains("- rules: "), "{stats}");
+        assert!(stats.contains("- languages: 9"), "{stats}");
+        assert!(stats.contains("- manifest ecosystems: "), "{stats}");
+        assert!(stats.contains("- output formats: 7"), "{stats}");
+        assert!(stats.contains("- speed: not yet measured"), "{stats}");
+        assert!(Path::new(&fixture.root).is_dir());
+    }
+}
