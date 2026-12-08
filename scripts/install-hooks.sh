@@ -123,7 +123,7 @@ set -uo pipefail
 
 repo_root="$(git rev-parse --show-toplevel)" || exit 0
 
-if [ "${CLIMB_AUTOPUBLISH_RUNNING:-}" = "$repo_root" ]; then
+if [ "${ORION_AUTOPUBLISH_RUNNING:-}" = "$repo_root" ]; then
   exit 0
 fi
 
@@ -161,7 +161,7 @@ echo ""
 if [ "$mode" = "autopublish" ]; then
   echo "The post-commit hook, on every commit:"
   echo "  1. runs: scripts/publish.sh"
-  echo "  2. pushes, syncs to the public repository and refreshes the card"
+  echo "  2. pushes, refreshes the card and checks the result"
   echo "  3. adds one graph-refresh commit whenever there is new work"
   echo "  4. warns in the terminal and logs to target/autopublish.log on failure"
   echo ""

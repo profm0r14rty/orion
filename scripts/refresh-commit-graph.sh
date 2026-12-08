@@ -21,9 +21,9 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 xtask_cmd=(cargo xtask)
-if [ -n "${CLIMB_XTASK:-}" ]; then
+if [ -n "${ORION_XTASK:-}" ]; then
   # One executable path, never a command line: paths may contain spaces.
-  xtask_cmd=("$CLIMB_XTASK")
+  xtask_cmd=("$ORION_XTASK")
 fi
 
 status=0
@@ -75,5 +75,6 @@ echo ""
 echo "Review the staged change above, then commit it with:"
 echo "  git commit -m 'docs: refresh commit graph'"
 echo ""
-echo "Then publish it with tools/sync-aiori.sh, or let scripts/publish.sh do"
-echo "the sync, the refresh and the convergence check in one command."
+echo "Then commit it and push, or run scripts/publish.sh to do the checks,"
+echo "the push, the refresh and the convergence check in one command."
+exit 10
