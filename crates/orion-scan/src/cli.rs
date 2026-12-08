@@ -100,6 +100,15 @@ pub enum FailOn {
     Low,
 }
 
+/// Legacy compatibility mode for the CBOM exporter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum Compat {
+    /// Emit the `ecdat:` property mirrors alongside the `orion:` ones.
+    Ecdat,
+    /// Emit only the `orion:` properties.
+    None,
+}
+
 /// Arguments for `orion scan`.
 #[derive(Debug, Args)]
 pub struct ScanArgs {
@@ -115,13 +124,41 @@ pub struct ScanArgs {
     #[arg(short, long, value_enum, default_value = "pretty")]
     pub format: Format,
 
-    /// Also write `cbom.json` and `summary.json` into DIR.
-    #[arg(short, long, value_name = "DIR")]
+    /// Write the payload to FILE instead of standard output.
+    #[arg(short, long, value_name = "FILE")]
     pub output: Option<PathBuf>,
 
     /// Exit 1 when a finding is at or above LEVEL.
     #[arg(long, value_name = "LEVEL", value_enum)]
     pub fail_on: Option<FailOn>,
+
+    /// Disable abstract-syntax-tree context refinement.
+    #[arg(long)]
+    pub no_ast: bool,
+
+    /// Legacy CBOM property mirrors (default: ecdat during 0.x).
+    #[arg(long, value_name = "MODE", value_enum)]
+    pub compat: Option<Compat>,
+
+    /// Shelf life (Y) in years, overriding the path heuristic.
+    #[arg(long, value_name = "YEARS")]
+    pub shelf_life: Option<f64>,
+
+    /// Migration time (X) in years, overriding the asset-type heuristic.
+    #[arg(long, value_name = "YEARS")]
+    pub migration_years: Option<f64>,
+
+    /// Exclude files or directories whose path matches GLOB (repeatable).
+    #[arg(long, value_name = "GLOB")]
+    pub exclude: Vec<String>,
+
+    /// Skip files larger than MB mebibytes.
+    #[arg(long, value_name = "MB")]
+    pub max_file_size: Option<u64>,
+
+    /// Include the rationale and migration note per finding.
+    #[arg(long)]
+    pub detail: bool,
 
     /// Never show a progress spinner.
     #[arg(long)]

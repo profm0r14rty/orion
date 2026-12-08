@@ -79,7 +79,6 @@ fn completions_write_a_script_to_stdout_only() {
 #[test]
 fn stub_commands_exit_three_without_payload() {
     for command in [
-        vec!["scan"],
         vec!["demo"],
         vec!["doctor"],
         vec!["about"],

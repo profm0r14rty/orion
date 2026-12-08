@@ -14,12 +14,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 use rayon::prelude::*;
 
 #[cfg(feature = "ast")]
 use crate::ast::PythonClassifier;
 use crate::certs::CertScanner;
-use crate::error::Result;
+use crate::error::{OrionError, Result};
 #[cfg(feature = "ast")]
 use crate::lang::Language;
 use crate::manifest::ManifestScanner;
@@ -83,6 +84,14 @@ pub struct ScanRequest {
     ///
     /// This is a no-op when the crate is built without the `ast` feature.
     pub ast: bool,
+    /// Glob patterns for paths that must not be scanned.
+    ///
+    /// A walked file is dropped when its scan-root-relative path, or any one
+    /// of its parent directory names, matches a pattern. The semantics follow
+    /// the legacy ECDAT `--exclude` option: `*` also matches `/`, so `*.py`
+    /// excludes Python files at any depth. An invalid pattern is reported by
+    /// [`scan`] as [`crate::OrionError::InvalidInput`].
+    pub exclude: Vec<String>,
     /// Optional progress callback. It is invoked once before scanning with
     /// `done == 0` and then once per walked file.
     pub progress: Option<Arc<dyn Fn(Progress) + Send + Sync>>,
@@ -102,6 +111,7 @@ impl ScanRequest {
             walk: WalkOptions::default(),
             scanners: builtin_scanners()?,
             ast: cfg!(feature = "ast"),
+            exclude: Vec::new(),
             progress: None,
         })
     }
@@ -147,15 +157,23 @@ pub struct ScanFindings {
 ///
 /// Files are scanned with rayon's current thread pool; callers that need a
 /// specific pool can run this function inside `rayon::ThreadPool::install`.
-/// A scanner panic is caught and recorded as a [`SkipReason::ScannerPanicked`]
-/// entry, never propagated to the caller.
+/// Paths matching [`ScanRequest::exclude`] are removed after the walk and are
+/// never read or scanned. A scanner panic is caught and recorded as a
+/// [`SkipReason::ScannerPanicked`] entry, never propagated to the caller.
 ///
 /// # Errors
 ///
 /// Returns an error only when the walk itself fails, for example when `root`
-/// does not exist or is neither a file nor a directory.
+/// does not exist or is neither a file nor a directory, or when an exclude
+/// pattern is not a valid glob.
 pub fn scan(request: &ScanRequest) -> Result<ScanFindings> {
-    let walk_report = walk(&request.root, &request.walk)?;
+    let exclude = build_exclude(&request.exclude)?;
+    let mut walk_report = walk(&request.root, &request.walk)?;
+    if !request.exclude.is_empty() {
+        walk_report
+            .files
+            .retain(|entry| !is_excluded(&entry.rel_path, &exclude));
+    }
     let total = u64::try_from(walk_report.files.len()).unwrap_or(u64::MAX);
     let progress = request.progress.as_ref();
 
@@ -229,6 +247,29 @@ pub fn scan(request: &ScanRequest) -> Result<ScanFindings> {
         skipped_files,
         findings,
     })
+}
+
+/// Compile the exclude patterns once per scan.
+fn build_exclude(patterns: &[String]) -> Result<GlobSet> {
+    let mut builder = GlobSetBuilder::new();
+    for pattern in patterns {
+        let glob = GlobBuilder::new(pattern)
+            .literal_separator(false)
+            .backslash_escape(false)
+            .build()
+            .map_err(|error| {
+                OrionError::InvalidInput(format!("invalid exclude pattern {pattern:?}: {error}"))
+            })?;
+        builder.add(glob);
+    }
+    builder
+        .build()
+        .map_err(|error| OrionError::InvalidInput(format!("invalid exclude patterns: {error}")))
+}
+
+/// Whether `rel_path` or any of its parent directory names matches a pattern.
+fn is_excluded(rel_path: &str, exclude: &GlobSet) -> bool {
+    exclude.is_match(rel_path) || rel_path.split('/').any(|part| exclude.is_match(part))
 }
 
 /// Result of processing one walked file.

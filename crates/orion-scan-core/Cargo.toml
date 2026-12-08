@@ -13,6 +13,7 @@ workspace = true
 
 [dependencies]
 aho-corasick = "1.1.5"
+globset = "0.4.22"
 hex = "0.4.3"
 ignore = "0.4.35"
 pem = "4.0.0"

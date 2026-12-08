@@ -1,0 +1,454 @@
+//! `orion scan`: walk a target, score the findings and render one payload.
+//!
+//! This module owns the end-to-end scan command. It resolves a local path or
+//! an `https://` Git URL, applies `.orion.toml` defaults, builds the
+//! [`ScanRequest`], scores the findings with Mosca's inequality and writes
+//! exactly one document to standard output or to `--output`.
+//!
+//! Progress goes to standard error only. Payload formats never write there,
+//! and `--quiet` suppresses progress entirely while leaving errors visible.
+
+use std::fs;
+use std::io::IsTerminal;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::{Duration, Instant};
+
+use orion_scan_core::cbom::{CbomOptions, to_cbom};
+use orion_scan_core::export::{to_html, to_json, to_markdown, to_sarif, to_summary};
+use orion_scan_core::model::{RiskLevel, ScanReport};
+use orion_scan_core::risk::{RiskOptions, score};
+use orion_scan_core::rules::RuleSet;
+use orion_scan_core::scan::{Progress, ScanRequest, scan};
+use orion_scan_core::walk::{DEFAULT_MAX_FILE_SIZE, WalkOptions};
+use orion_scan_core::{
+    CertScanner, ManifestScanner, OrionError, RegexScanner, Scanner, clone_repository,
+};
+
+use crate::cli::{Compat, FailOn, Format, ScanArgs};
+use crate::config;
+use crate::exit::ExitStatus;
+use crate::ui;
+use crate::ui::RenderOptions;
+use crate::ui::console::{self, Out};
+use crate::ui::sanitize::safe_display;
+
+/// Default file-size ceiling in MiB, derived from the walker's byte default.
+const DEFAULT_MAX_FILE_SIZE_MB: u64 = DEFAULT_MAX_FILE_SIZE / (1024 * 1024);
+
+/// Run `orion scan` and return its exit status.
+///
+/// Errors are printed here as one sanitised stderr line; the payload never
+/// shares standard output with diagnostics.
+pub fn run(args: &ScanArgs, quiet: bool) -> ExitStatus {
+    match execute(args, quiet) {
+        Ok(status) => status,
+        Err(failure) => {
+            ui::report_error(&failure.message);
+            failure.status
+        }
+    }
+}
+
+/// A scan failure plus the exit status it maps to.
+#[derive(Debug)]
+struct Failure {
+    status: ExitStatus,
+    message: String,
+}
+
+impl Failure {
+    fn usage(message: impl Into<String>) -> Self {
+        Self {
+            status: ExitStatus::Usage,
+            message: message.into(),
+        }
+    }
+
+    fn runtime(message: impl Into<String>) -> Self {
+        Self {
+            status: ExitStatus::Runtime,
+            message: message.into(),
+        }
+    }
+
+    /// Classify a core error into the CLI exit-code contract.
+    fn from_core(error: &OrionError) -> Self {
+        let status = match &error {
+            OrionError::InvalidInput(_) => ExitStatus::Usage,
+            OrionError::Io { source, .. } if source.kind() == std::io::ErrorKind::NotFound => {
+                ExitStatus::Usage
+            }
+            _ => ExitStatus::Runtime,
+        };
+        Self {
+            status,
+            message: error.to_string(),
+        }
+    }
+}
+
+fn execute(args: &ScanArgs, quiet: bool) -> Result<ExitStatus, Failure> {
+    let is_url = args.git_url || args.target.starts_with("https://");
+
+    // The clone must outlive the scan because its temporary directory is
+    // removed on drop, after the payload has been rendered.
+    let (root, label, _clone) = if is_url {
+        if crate::exit::interrupted() {
+            return Ok(ExitStatus::Interrupted);
+        }
+        let cloned = clone_repository(&args.target).map_err(|error| Failure::from_core(&error))?;
+        (
+            cloned.root().to_path_buf(),
+            args.target.clone(),
+            Some(cloned),
+        )
+    } else {
+        let root = PathBuf::from(&args.target);
+        check_local_target(&root)?;
+        (root, args.target.clone(), None)
+    };
+
+    let config = config::load(&root).map_err(Failure::usage)?;
+    let fail_on = args.fail_on.or(config.fail_on);
+    let compat = args.compat.or(config.compat).unwrap_or(Compat::Ecdat);
+
+    let exclude = if args.exclude.is_empty() {
+        config.exclude
+    } else {
+        args.exclude.clone()
+    };
+    let disable = config.disable;
+
+    let max_file_size_mb = args
+        .max_file_size
+        .or(config.max_file_size_mb)
+        .unwrap_or(DEFAULT_MAX_FILE_SIZE_MB);
+    if max_file_size_mb == 0 {
+        return Err(Failure::usage("--max-file-size must be greater than zero"));
+    }
+    let max_file_size = max_file_size_mb
+        .checked_mul(1024 * 1024)
+        .ok_or_else(|| Failure::usage("--max-file-size is too large"))?;
+
+    let shelf_life = years("--shelf-life", args.shelf_life)?;
+    let migration_time = years("--migration-years", args.migration_years)?;
+    let risk_options = RiskOptions {
+        shelf_life,
+        migration_time,
+    };
+
+    let rules = RuleSet::embedded().map_err(|error| Failure::from_core(&error))?;
+    let scanners: Vec<Arc<dyn Scanner>> = vec![
+        Arc::new(RegexScanner::new(rules.clone())),
+        Arc::new(ManifestScanner::embedded().map_err(|error| Failure::from_core(&error))?),
+        Arc::new(CertScanner::new()),
+    ];
+    let rule_count = rules
+        .rules()
+        .iter()
+        .filter(|rule| !disable.iter().any(|id| id == &rule.id))
+        .count();
+
+    let progress = ProgressReporter::start(quiet, args.no_progress, &label);
+    let request = ScanRequest {
+        root,
+        walk: WalkOptions::default().with_max_file_size(max_file_size),
+        scanners,
+        ast: !args.no_ast,
+        exclude,
+        progress: Some(progress.callback()),
+    };
+
+    let started = Instant::now();
+    let scanned = match scan(&request) {
+        Ok(scanned) => scanned,
+        Err(error) => {
+            progress.abort();
+            return Err(Failure::from_core(&error));
+        }
+    };
+    let duration = started.elapsed();
+    progress.finish(scanned.files_scanned, duration);
+
+    if crate::exit::interrupted() {
+        return Ok(ExitStatus::Interrupted);
+    }
+
+    let mut findings = scanned.findings;
+    if !disable.is_empty() {
+        findings.retain(|finding| !disable.iter().any(|id| id == &finding.rule_id));
+    }
+    let mut scored = score(&findings, &rules, &risk_options);
+
+    let mut report = ScanReport::new(orion_scan_core::VERSION, label);
+    report.files_scanned = scanned.files_scanned;
+    report.findings = std::mem::take(&mut scored);
+    sort_findings(&mut report);
+
+    let options = RenderOptions {
+        width: console::width(),
+        colour: console::colour_depth(),
+        ascii: !cfg!(unix),
+        detail: args.detail,
+        limit: args.limit,
+        fail_on,
+        hints: args.format == Format::Pretty && !quiet && console::is_tty(),
+        duration,
+        rule_count,
+    };
+
+    let payload = render(args.format, &report, &options, compat)?;
+    if crate::exit::interrupted() {
+        return Ok(ExitStatus::Interrupted);
+    }
+
+    emit(&payload, args.output.as_deref(), quiet)?;
+
+    if let Some(line) = ui::footer::upsell_line(&options) {
+        Out::status(&line);
+    }
+
+    Ok(exit_status(&report, fail_on))
+}
+
+/// Confirm a local target exists, mapping a missing path to a usage error.
+fn check_local_target(root: &Path) -> Result<(), Failure> {
+    match fs::metadata(root) {
+        Ok(_) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(Failure::usage(format!(
+            "path does not exist: {}",
+            root.display()
+        ))),
+        Err(error) => Err(Failure::runtime(format!(
+            "cannot access {}: {error}",
+            root.display()
+        ))),
+    }
+}
+
+/// Validate a years value supplied on the command line.
+fn years(flag: &str, value: Option<f64>) -> Result<Option<f64>, Failure> {
+    match value {
+        Some(value) if !value.is_finite() || value < 0.0 => Err(Failure::usage(format!(
+            "{flag} must be a finite number of years greater than or equal to zero"
+        ))),
+        other => Ok(other),
+    }
+}
+
+/// Render the chosen payload format.
+fn render(
+    format: Format,
+    report: &ScanReport,
+    options: &RenderOptions,
+    compat: Compat,
+) -> Result<String, Failure> {
+    match format {
+        Format::Pretty => Ok(ui::render_pretty(report, options)),
+        Format::Json => to_json(report).map_err(|error| Failure::from_core(&error)),
+        Format::Cbom => to_cbom(
+            report,
+            &CbomOptions {
+                compat_ecdat: compat == Compat::Ecdat,
+                timestamp: None,
+            },
+        )
+        .map_err(|error| Failure::from_core(&error)),
+        Format::Sarif => to_sarif(report).map_err(|error| Failure::from_core(&error)),
+        Format::Markdown => Ok(to_markdown(report)),
+        Format::Html => Ok(to_html(report)),
+        Format::Summary => to_summary(report).map_err(|error| Failure::from_core(&error)),
+    }
+}
+
+/// Write the payload to `--output` or to standard output.
+fn emit(payload: &str, output: Option<&Path>, quiet: bool) -> Result<(), Failure> {
+    if let Some(path) = output {
+        fs::write(path, payload).map_err(|error| {
+            Failure::runtime(format!("could not write {}: {error}", path.display()))
+        })?;
+        if !quiet {
+            Out::status(&format!(
+                "wrote {}",
+                safe_display(&path.display().to_string())
+            ));
+        }
+    } else {
+        Out::payload(payload);
+    }
+    Ok(())
+}
+
+/// Sorted deterministically by `(path, line, rule id, finding id)`.
+fn sort_findings(report: &mut ScanReport) {
+    report.findings.sort_by(|left, right| {
+        left.finding
+            .path
+            .cmp(&right.finding.path)
+            .then_with(|| left.finding.line.cmp(&right.finding.line))
+            .then_with(|| left.finding.rule_id.cmp(&right.finding.rule_id))
+            .then_with(|| left.finding.id.cmp(&right.finding.id))
+    });
+}
+
+/// Apply the `--fail-on` threshold. Quantum-safe findings never count.
+fn exit_status(report: &ScanReport, fail_on: Option<FailOn>) -> ExitStatus {
+    let Some(fail_on) = fail_on else {
+        return ExitStatus::Ok;
+    };
+    let threshold = fail_on_rank(fail_on);
+    let failed = report.findings.iter().any(|scored| {
+        scored.risk.level != RiskLevel::QuantumSafe && ui::risk_rank(scored.risk.level) >= threshold
+    });
+
+    if failed {
+        ExitStatus::Findings
+    } else {
+        ExitStatus::Ok
+    }
+}
+
+fn fail_on_rank(fail_on: FailOn) -> u8 {
+    match fail_on {
+        FailOn::Critical => 4,
+        FailOn::High => 3,
+        FailOn::Medium => 2,
+        FailOn::Low => 1,
+    }
+}
+
+/// Standard-error progress reporting.
+///
+/// A non-interactive stderr receives one start line and one summary line. On a
+/// terminal the summary replaces a transient spinner. Nothing is written when
+/// progress is disabled (`--quiet` or `--no-progress`).
+struct ProgressReporter {
+    done: Arc<AtomicU64>,
+    total: Arc<AtomicU64>,
+    stop: Option<Arc<AtomicBool>>,
+    handle: Option<std::thread::JoinHandle<()>>,
+    show: bool,
+    tty: bool,
+}
+
+impl ProgressReporter {
+    fn start(quiet: bool, no_progress: bool, label: &str) -> Self {
+        let show = !quiet && !no_progress;
+        let tty = std::io::stderr().is_terminal();
+        let done = Arc::new(AtomicU64::new(0));
+        let total = Arc::new(AtomicU64::new(0));
+
+        let mut reporter = Self {
+            done,
+            total,
+            stop: None,
+            handle: None,
+            show,
+            tty,
+        };
+
+        if !show {
+            return reporter;
+        }
+
+        if tty {
+            reporter.start_spinner();
+        } else {
+            Out::status(&format!("scanning {}", safe_display(label)));
+        }
+
+        reporter
+    }
+
+    fn start_spinner(&mut self) {
+        let stop = Arc::new(AtomicBool::new(false));
+        let stop_thread = Arc::clone(&stop);
+        let done = Arc::clone(&self.done);
+        let total = Arc::clone(&self.total);
+
+        self.handle = Some(std::thread::spawn(move || {
+            const FRAMES: [char; 4] = ['|', '/', '-', '\\'];
+            let mut frame = 0usize;
+            while !stop_thread.load(Ordering::Relaxed) {
+                let done = done.load(Ordering::Relaxed);
+                let total = total.load(Ordering::Relaxed);
+                let text = if total == 0 {
+                    format!("\r{} scanning", FRAMES[frame % FRAMES.len()])
+                } else {
+                    format!("\r{} {done}/{total} files", FRAMES[frame % FRAMES.len()])
+                };
+                Out::progress(&text);
+                frame += 1;
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            Out::progress("\r");
+        }));
+        self.stop = Some(stop);
+    }
+
+    /// A callback for [`ScanRequest::progress`].
+    fn callback(&self) -> Arc<dyn Fn(Progress) + Send + Sync> {
+        let done = Arc::clone(&self.done);
+        let total = Arc::clone(&self.total);
+        Arc::new(move |progress: Progress| {
+            total.store(progress.total, Ordering::Relaxed);
+            done.store(progress.done, Ordering::Relaxed);
+        })
+    }
+
+    /// Stop the spinner and print the final progress line.
+    fn finish(mut self, files: u64, elapsed: Duration) {
+        self.stop_thread();
+        if self.show {
+            if self.tty {
+                Out::progress(&format!("\r{}\r", " ".repeat(60)));
+            }
+            Out::status(&format!(
+                "scanned {files} files in {:.2}s",
+                elapsed.as_secs_f64()
+            ));
+        }
+    }
+
+    /// Stop the spinner without claiming the scan completed.
+    fn abort(mut self) {
+        self.stop_thread();
+        if self.tty {
+            Out::progress(&format!("\r{}\r", " ".repeat(60)));
+        }
+    }
+
+    fn stop_thread(&mut self) {
+        if let Some(stop) = self.stop.take() {
+            stop.store(true, Ordering::Relaxed);
+        }
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{fail_on_rank, years};
+    use crate::cli::FailOn;
+
+    #[test]
+    fn fail_on_ranks_order_the_thresholds() {
+        assert_eq!(fail_on_rank(FailOn::Critical), 4);
+        assert_eq!(fail_on_rank(FailOn::High), 3);
+        assert_eq!(fail_on_rank(FailOn::Medium), 2);
+        assert_eq!(fail_on_rank(FailOn::Low), 1);
+    }
+
+    #[test]
+    fn invalid_years_are_rejected() {
+        for value in [-1.0, f64::NAN, f64::INFINITY] {
+            assert!(years("--shelf-life", Some(value)).is_err(), "{value}");
+        }
+        assert_eq!(years("--shelf-life", Some(0.0)).ok(), Some(Some(0.0)));
+        assert_eq!(years("--shelf-life", None).ok(), Some(None));
+    }
+}

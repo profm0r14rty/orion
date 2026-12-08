@@ -4,6 +4,8 @@
 // surface and exit-status variants warning-free until later phases consume
 // every field. A binary exports nothing, so this has no API impact.
 pub mod cli;
+pub mod commands;
+pub mod config;
 pub mod exit;
 mod panic;
 // Public like `cli` and `exit`: the output and colour modules are a complete
@@ -66,6 +68,7 @@ fn main() -> ExitCode {
 /// command reports that it is not implemented and exits with
 /// [`exit::ExitStatus::Runtime`].
 fn dispatch(cli: cli::Cli) -> exit::ExitStatus {
+    let quiet = cli.quiet;
     match cli.command {
         cli::Commands::Version => {
             ui::console::version();
@@ -75,8 +78,8 @@ fn dispatch(cli: cli::Cli) -> exit::ExitStatus {
             ui::console::completions(args.shell);
             exit::ExitStatus::Ok
         }
-        cli::Commands::Scan(_)
-        | cli::Commands::Demo(_)
+        cli::Commands::Scan(args) => commands::scan::run(&args, quiet),
+        cli::Commands::Demo(_)
         | cli::Commands::Doctor
         | cli::Commands::About(_)
         | cli::Commands::Explain(_)

@@ -70,6 +70,17 @@ impl Out {
     pub fn error(text: &str) {
         write_line(text);
     }
+
+    /// Write a transient progress fragment to standard error, adding nothing.
+    ///
+    /// The caller supplies any carriage returns or padding. This is only used
+    /// for the interactive spinner, which is drawn on a terminal; piped
+    /// stderr receives ordinary status lines instead.
+    pub fn progress(text: &str) {
+        let mut stderr = io::stderr().lock();
+        let _ = stderr.write_all(text.as_bytes());
+        let _ = stderr.flush();
+    }
 }
 
 /// Record the global `--no-color` flag.

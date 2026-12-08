@@ -1109,8 +1109,12 @@ dependencies = [
  "ctrlc",
  "directories",
  "insta",
+ "jsonschema",
  "orion-scan-core",
  "proptest",
+ "serde_json",
+ "tempfile",
+ "toml",
  "unicode-width",
 ]
 
@@ -1119,6 +1123,7 @@ name = "orion-scan-core"
 version = "0.1.0-dev"
 dependencies = [
  "aho-corasick",
+ "globset",
  "hex",
  "ignore",
  "insta",
