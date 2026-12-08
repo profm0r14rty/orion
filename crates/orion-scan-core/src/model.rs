@@ -85,6 +85,8 @@ pub struct FindingSpec {
     pub path: String,
     /// One-based line number.
     pub line: u32,
+    /// One-based column number, counted in Unicode scalar values.
+    pub column: u32,
     /// Text that triggered the match; truncated to
     /// [`MAX_MATCHED_TEXT_CHARS`] characters by [`Finding::new`].
     pub matched_text: String,
@@ -122,6 +124,12 @@ pub struct Finding {
     pub path: String,
     /// One-based line number.
     pub line: u32,
+    /// One-based column number, counted in Unicode scalar values.
+    ///
+    /// The column identifies the first byte of the match on its line. It is
+    /// deliberately not part of [`Finding::stable_id`], so adding it cannot
+    /// change existing identifiers.
+    pub column: u32,
     /// Text that triggered the match, at most [`MAX_MATCHED_TEXT_CHARS`]
     /// characters long and always truncated on a character boundary.
     pub matched_text: String,
@@ -152,13 +160,18 @@ impl Finding {
     ///
     /// # Errors
     ///
-    /// Returns [`OrionError::InvalidInput`] when `line` is zero or when
-    /// `confidence` is outside the inclusive range `0.0..=1.0` (including
+    /// Returns [`OrionError::InvalidInput`] when `line` or `column` is zero or
+    /// when `confidence` is outside the inclusive range `0.0..=1.0` (including
     /// `NaN`).
     pub fn new(spec: FindingSpec) -> Result<Self> {
         if spec.line == 0 {
             return Err(OrionError::InvalidInput(
                 "line must be greater than zero".to_owned(),
+            ));
+        }
+        if spec.column == 0 {
+            return Err(OrionError::InvalidInput(
+                "column must be greater than zero".to_owned(),
             ));
         }
         if !(0.0..=1.0).contains(&spec.confidence) {
@@ -177,6 +190,7 @@ impl Finding {
             rule_id: spec.rule_id,
             path: spec.path,
             line: spec.line,
+            column: spec.column,
             matched_text,
             asset_type: spec.asset_type,
             algorithm: spec.algorithm,
@@ -196,6 +210,9 @@ impl Finding {
     /// The identifier is `orf_` followed by the first 16 hex characters of the
     /// SHA-256 digest over `rule_id`, `path`, `line` (rendered in decimal) and
     /// `matched_text`, each separated by a single NUL byte.
+    ///
+    /// `column`, `context` and `confidence` are deliberately excluded: adding
+    /// or refining them must never renumber existing findings.
     #[must_use]
     pub fn stable_id(rule_id: &str, path: &str, line: u32, matched_text: &str) -> String {
         let mut hasher = Sha256::new();
@@ -360,6 +377,7 @@ mod tests {
             rule_id: "ORION-RSA-001".to_owned(),
             path: "src/crypto.py".to_owned(),
             line: 12,
+            column: 18,
             matched_text: "RSA.generate(".to_owned(),
             asset_type: AssetType::Algorithm,
             algorithm: "RSA-2048".to_owned(),
@@ -551,6 +569,25 @@ mod tests {
             Err(OrionError::InvalidInput(message))
                 if message == "line must be greater than zero"
         ));
+
+        let mut spec = sample_spec();
+        spec.column = 0;
+        assert!(matches!(
+            Finding::new(spec),
+            Err(OrionError::InvalidInput(message))
+                if message == "column must be greater than zero"
+        ));
+    }
+
+    #[test]
+    fn column_does_not_change_the_stable_id() {
+        let first = sample_finding();
+
+        let mut spec = sample_spec();
+        spec.column = 1;
+        let second = Finding::new(spec).expect("column change must stay valid");
+        assert_ne!(first.column, second.column);
+        assert_eq!(first.id, second.id);
     }
 
     #[test]

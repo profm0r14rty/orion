@@ -38,6 +38,13 @@ fn trim_matched_text(text: &str) -> &str {
         .map_or(text, |(index, _)| &text[..index])
 }
 
+fn column_of(line: &str, byte_index: usize) -> u32 {
+    let prefix = line
+        .get(..byte_index)
+        .expect("match start is on a char boundary");
+    u32::try_from(prefix.chars().count().saturating_add(1)).expect("fixture line fits in u32")
+}
+
 fn confidence(pattern: &Pattern, matched_text: &str) -> f32 {
     pattern.confidence.unwrap_or_else(|| {
         if api_call_regex().is_match(matched_text) {
@@ -60,6 +67,7 @@ fn is_excluded(line: &str, match_end: usize, exclusions: Option<&str>) -> bool {
 #[derive(Debug, Clone)]
 struct RawMatch {
     line: u32,
+    column: u32,
     matched_text: String,
     key_size_bits: Option<u32>,
     confidence: f32,
@@ -90,6 +98,7 @@ fn brute_force(rule_set: &RuleSet, rel_path: &str, language: Language, text: &st
                     }
                     raw_matches.push(RawMatch {
                         line: u32::try_from(index + 1).expect("test line fits in u32"),
+                        column: column_of(line, matched.start()),
                         matched_text: trim_matched_text(matched.as_str()).to_owned(),
                         key_size_bits: key_sizes[index],
                         confidence: confidence(pattern, matched.as_str()),
@@ -136,6 +145,7 @@ fn build_finding(rule: &Rule, rel_path: &str, language: Language, raw: RawMatch)
         rule_id: rule.id.clone(),
         path: rel_path.to_owned(),
         line: raw.line,
+        column: raw.column,
         matched_text: raw.matched_text,
         asset_type: rule.asset_type,
         algorithm: rule.name.clone(),

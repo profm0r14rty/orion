@@ -165,6 +165,7 @@ impl Scanner for CertScanner {
                 rule_id: CERT_RULE_ID.to_owned(),
                 path: ctx.rel_path.to_owned(),
                 line: asset.line,
+                column: 1,
                 matched_text: asset.matched_text,
                 asset_type: asset.asset_type,
                 algorithm: asset.algorithm,

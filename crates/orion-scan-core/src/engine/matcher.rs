@@ -101,6 +101,7 @@ fn append_rule_findings(
             rule_id: rule.id.clone(),
             path: rel_path.to_owned(),
             line: raw.line_number,
+            column: raw.column,
             matched_text: raw.matched_text,
             asset_type: rule.asset_type,
             algorithm: rule.name.clone(),
@@ -135,6 +136,7 @@ fn collect_pattern_matches(
             let matched_text = matched.as_str();
             raw_matches.push(RawMatch {
                 line_number: *line_number,
+                column: column_of(line, matched.start()),
                 matched_text: trim_match(matched_text).to_owned(),
                 key_size_bits: *key_size_bits,
                 confidence: pattern
@@ -149,6 +151,7 @@ fn collect_pattern_matches(
 #[derive(Debug, Clone)]
 struct RawMatch {
     line_number: u32,
+    column: u32,
     matched_text: String,
     key_size_bits: Option<u32>,
     confidence: f32,
@@ -203,6 +206,12 @@ fn resolve_quantum_vulnerable(rule: &Rule, key_size_bits: Option<u32>) -> bool {
         (Some(threshold), Some(key_size)) => key_size < threshold,
         _ => rule.quantum_vulnerable,
     }
+}
+
+/// Convert a byte offset within `line` to a one-based Unicode scalar column.
+fn column_of(line: &str, byte_index: usize) -> u32 {
+    let prefix = line.get(..byte_index).unwrap_or(line);
+    u32::try_from(prefix.chars().count().saturating_add(1)).unwrap_or(u32::MAX)
 }
 
 /// Trim to at most [`MAX_MATCHED_TEXT_CHARS`] Unicode scalar values.

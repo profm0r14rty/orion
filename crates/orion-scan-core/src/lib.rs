@@ -5,6 +5,8 @@
 //! [`scan`] entry point together with the [`Scanner`] extension trait.
 //! Risk assessment, recommendations and exporters build on those results.
 
+#[cfg(feature = "ast")]
+pub mod ast;
 pub mod certs;
 pub mod engine;
 pub mod error;
@@ -16,6 +18,8 @@ pub mod scan;
 pub mod scanner;
 pub mod walk;
 
+#[cfg(feature = "ast")]
+pub use ast::{Classifier, DOWNGRADE_FACTOR, PythonClassifier, adjust_confidence, byte_offset};
 pub use certs::{
     CERT_CONFIDENCE, CERT_RULE_ID, CertAsset, CertScanner, parse_der_certificate, parse_pem,
 };

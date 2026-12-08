@@ -124,6 +124,7 @@ impl Scanner for ManifestScanner {
                 rule_id: LIBRARY_RULE_ID.to_owned(),
                 path: ctx.rel_path.to_owned(),
                 line: dependency.line,
+                column: 1,
                 matched_text,
                 asset_type: entry.asset_type,
                 algorithm: entry.label.clone(),

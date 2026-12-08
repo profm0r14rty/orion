@@ -34,6 +34,7 @@ fn custom_finding(ctx: &FileContext<'_>, rule_id: &str) -> Finding {
         rule_id: rule_id.to_owned(),
         path: ctx.rel_path.to_owned(),
         line: 1,
+        column: 1,
         matched_text: "custom-marker".to_owned(),
         asset_type: AssetType::Algorithm,
         algorithm: "CUSTOM".to_owned(),

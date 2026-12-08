@@ -16,8 +16,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use rayon::prelude::*;
 
+#[cfg(feature = "ast")]
+use crate::ast::PythonClassifier;
 use crate::certs::CertScanner;
 use crate::error::Result;
+#[cfg(feature = "ast")]
+use crate::lang::Language;
 use crate::manifest::ManifestScanner;
 use crate::model::Finding;
 use crate::scanner::{FileContext, RegexScanner, Scanner};
@@ -71,6 +75,14 @@ pub struct ScanRequest {
     /// Scanners to run on every file. Use [`builtin_scanners`] for the
     /// default set.
     pub scanners: Vec<Arc<dyn Scanner>>,
+    /// Refine regex findings with source context and contextual confidence.
+    ///
+    /// When enabled, Python files with at least one finding are parsed with
+    /// tree-sitter. The set of findings never changes; only
+    /// [`Finding::context`] and [`Finding::confidence`] are adjusted.
+    ///
+    /// This is a no-op when the crate is built without the `ast` feature.
+    pub ast: bool,
     /// Optional progress callback. It is invoked once before scanning with
     /// `done == 0` and then once per walked file.
     pub progress: Option<Arc<dyn Fn(Progress) + Send + Sync>>,
@@ -89,6 +101,7 @@ impl ScanRequest {
             root: root.into(),
             walk: WalkOptions::default(),
             scanners: builtin_scanners()?,
+            ast: cfg!(feature = "ast"),
             progress: None,
         })
     }
@@ -155,7 +168,7 @@ pub fn scan(request: &ScanRequest) -> Result<ScanFindings> {
         .files
         .par_iter()
         .map(|entry| {
-            let outcome = scan_one_file(entry, request.scanners.as_slice());
+            let outcome = scan_one_file(entry, request.scanners.as_slice(), request.ast);
             if let Some(callback) = progress {
                 let done = done.fetch_add(1, Ordering::Relaxed).saturating_add(1);
                 callback(Progress {
@@ -227,7 +240,7 @@ struct FileOutcome {
     skips: Vec<SkipReason>,
 }
 
-fn scan_one_file(entry: &FileEntry, scanners: &[Arc<dyn Scanner>]) -> FileOutcome {
+fn scan_one_file(entry: &FileEntry, scanners: &[Arc<dyn Scanner>], ast: bool) -> FileOutcome {
     let Ok(bytes) = fs::read(&entry.abs_path) else {
         return FileOutcome {
             rel_path: entry.rel_path.clone(),
@@ -265,10 +278,31 @@ fn scan_one_file(entry: &FileEntry, scanners: &[Arc<dyn Scanner>]) -> FileOutcom
         }
     }
 
+    #[cfg(feature = "ast")]
+    if ast {
+        apply_ast_context(entry.language, &text, &mut findings);
+    }
+    #[cfg(not(feature = "ast"))]
+    let _ = ast;
+
     FileOutcome {
         rel_path: entry.rel_path.clone(),
         scanned: true,
         findings,
         skips,
     }
+}
+
+/// Refine the context and confidence of Python findings after regex matching.
+///
+/// The findings themselves are never filtered, reordered or regenerated: this
+/// only rewrites the two fields the AST stage owns. The file is parsed once
+/// and every finding is classified against that tree.
+#[cfg(feature = "ast")]
+fn apply_ast_context(language: Option<Language>, source: &str, findings: &mut [Finding]) {
+    if language != Some(Language::Python) || findings.is_empty() {
+        return;
+    }
+
+    PythonClassifier.classify_findings(source, findings);
 }
