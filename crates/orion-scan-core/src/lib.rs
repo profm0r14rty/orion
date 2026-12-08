@@ -3,6 +3,7 @@
 //! The crate currently exposes the shared typed data model and error types
 //! used by every later scanning, risk, recommendation and export phase.
 
+pub mod engine;
 pub mod error;
 pub mod lang;
 pub mod model;

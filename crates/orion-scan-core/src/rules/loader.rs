@@ -88,6 +88,16 @@ impl RuleSet {
     pub fn is_empty(&self) -> bool {
         self.rules.is_empty()
     }
+
+    /// Run every rule's embedded `[[rule.test]]` through the real matcher.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`OrionError::Rule`] for the first failing test. The message
+    /// names the rule id and carries a sanitised snippet preview.
+    pub fn selftest(&self) -> Result<()> {
+        crate::engine::selftest::run(self)
+    }
 }
 
 /// A validated rule ready for the matching engine.
