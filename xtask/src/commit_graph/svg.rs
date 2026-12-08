@@ -80,7 +80,7 @@ fn display_face(style: &StyleConfig) -> Typeface {
 
 /// Machine-readable numbers carried by the SVG `<desc>`; the documentation
 /// check compares these with the JSON document.
-pub(crate) fn desc_text(graph: &CommitGraph) -> String {
+pub(crate) fn desc_text(graph: &CommitGraph, title: &str) -> String {
     let totals = &graph.totals;
     let milestones = graph
         .milestones
@@ -102,7 +102,7 @@ pub(crate) fn desc_text(graph: &CommitGraph) -> String {
         .collect::<Vec<_>>()
         .join(", ");
     format!(
-        "CLIMB commit graph. commits={} refresh_commits={} active_days={} longest_streak={} \
+        "Commit graph: {title}. commits={} refresh_commits={} active_days={} longest_streak={} \
          current_streak={} lines_added={} lines_removed={} files_touched={} as_of={} date={} \
          authors={} first_commit={} last_commit={} busiest_day={} busiest_commits={} \
          streak_start={} streak_end={} Milestones: {milestones} Contributors: {authors}",
@@ -764,12 +764,12 @@ impl Variant {
         }
     }
 
-    fn title(self) -> &'static str {
+    fn title(self, title: &str) -> String {
         match self {
-            Self::Wide => "CLIMB commit graph: The Climb",
-            Self::Narrow => "CLIMB commit graph: The Climb (narrow)",
-            Self::Compact => "CLIMB commit graph: compact strip",
-            Self::CompactNarrow => "CLIMB commit graph: compact strip (narrow)",
+            Self::Wide => format!("Commit graph: {title}"),
+            Self::Narrow => format!("Commit graph: {title} (narrow)"),
+            Self::Compact => format!("Commit graph: {title} (compact strip)"),
+            Self::CompactNarrow => format!("Commit graph: {title} (compact strip, narrow)"),
         }
     }
 }
@@ -2184,13 +2184,13 @@ fn refresh_note(count: u64) -> Option<String> {
 /// public URL, and the picture must not either, so the slug is a constant that
 /// names the same repository as the configuration.
 fn repository_slug(_graph: &CommitGraph) -> &'static str {
-    "aiori-hackathon/A3-PS036-TC529"
+    "profm0r14rty/orion"
 }
 
 /// The repository name alone, for the narrow footer where the full slug does
 /// not fit on one line.
 fn repository_name(_graph: &CommitGraph) -> &'static str {
-    "A3-PS036-TC529"
+    "orion"
 }
 
 fn draw_compact(
@@ -2341,8 +2341,8 @@ fn render(
         let svg = canvas.finish(
             layout.width,
             layout.height,
-            layout.variant.title(),
-            &desc_text(graph),
+            &layout.variant.title(&style.title),
+            &desc_text(graph, &style.title),
             palette,
             false,
         )?;
@@ -2482,8 +2482,8 @@ fn render(
     let svg = canvas.finish(
         layout.width,
         layout.height,
-        layout.variant.title(),
-        &desc_text(graph),
+        &layout.variant.title(&style.title),
+        &desc_text(graph, &style.title),
         palette,
         true,
     )?;

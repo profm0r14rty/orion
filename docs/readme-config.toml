@@ -1,0 +1,20 @@
+# Configuration for the README commit-graph artwork.
+# Regenerate with `cargo xtask commit-graph`.
+
+[commit_graph]
+timezone = "Asia/Kolkata"
+source_url = "https://github.com/profm0r14rty/orion.git"
+source_ref = "main"
+repo_web_url = "https://github.com/profm0r14rty/orion"
+exclude_authors = ["dependabot[bot]", "github-actions[bot]", "renovate[bot]"]
+self_count = true
+budget_kb = 60
+
+[commit_graph.style]
+accent = "#EB5E28"
+title = "Built in the open"
+
+[[commit_graph.milestones]]
+date = "2026-09-08"
+label = "ECDAT begins"
+short = "ECDAT"

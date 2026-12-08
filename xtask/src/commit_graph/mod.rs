@@ -3,7 +3,7 @@
 //!
 //! The graph is a pure function of the history reachable from one commit, the
 //! `[commit_graph]` configuration in `docs/readme-config.toml`, and the day
-//! treated as today. The day is an explicit input (`--today`, `CLIMB_TODAY`, or
+//! treated as today. The day is an explicit input (`--today`, `ORION_TODAY`, or
 //! the system clock resolved once by [`resolve_today`]); nothing else depends
 //! on the wall clock, the machine or the git version's display defaults: dates
 //! are bucketed in a fixed-offset zone, the log format is pinned, and the JSON
@@ -65,9 +65,9 @@ pub(crate) const CARD_BUDGET_BYTES: usize = 60 * 1024;
 pub(crate) const STRIP_BUDGET_BYTES: usize = 25 * 1024;
 
 /// Default public repository the committed card describes.
-const DEFAULT_SOURCE_URL: &str = "https://github.com/aiori-hackathon/A3-PS036-TC529.git";
+const DEFAULT_SOURCE_URL: &str = "https://github.com/profm0r14rty/orion.git";
 /// Default human-facing URL of that repository.
-const DEFAULT_REPO_WEB_URL: &str = "https://github.com/aiori-hackathon/A3-PS036-TC529";
+const DEFAULT_REPO_WEB_URL: &str = "https://github.com/profm0r14rty/orion";
 
 /// Where the history comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, ValueEnum)]
@@ -95,7 +95,7 @@ pub(crate) struct CommitGraphArgs {
     pub(crate) as_of: Option<String>,
 
     /// Treat this ISO date (`YYYY-MM-DD`) as today when counting the refresh
-    /// commit. Defaults to `CLIMB_TODAY`, then to the system clock.
+    /// commit. Defaults to `ORION_TODAY`, then to the system clock.
     #[arg(long, value_name = "YYYY-MM-DD")]
     pub(crate) today: Option<String>,
 
@@ -269,7 +269,7 @@ impl Default for StyleConfig {
 }
 
 fn default_title() -> String {
-    "The Climb".to_string()
+    "Built in the open".to_string()
 }
 
 fn default_display_font() -> String {
@@ -1168,7 +1168,7 @@ fn now_unix_seconds() -> Result<i64> {
 
 /// The one place the generator reads the date.
 ///
-/// `--today` wins over `CLIMB_TODAY`; without either, the system clock is
+/// `--today` wins over `ORION_TODAY`; without either, the system clock is
 /// bucketed in the configured zone. Every date-dependent decision downstream
 /// takes the returned day as an input, so a caller can pin it and no test has
 /// to read the real date.
@@ -1176,12 +1176,12 @@ pub(crate) fn resolve_today(args: &CommitGraphArgs, config: &CommitGraphConfig) 
     let injected = args
         .today
         .clone()
-        .or_else(|| std::env::var("CLIMB_TODAY").ok())
+        .or_else(|| std::env::var("ORION_TODAY").ok())
         .filter(|text| !text.trim().is_empty());
     if let Some(text) = injected {
         let text = text.trim();
         return parse_iso_date(text).with_context(|| {
-            format!("`{text}` is not an ISO date (YYYY-MM-DD) for --today or CLIMB_TODAY")
+            format!("`{text}` is not an ISO date (YYYY-MM-DD) for --today or ORION_TODAY")
         });
     }
     let offset = tz_offset_minutes(&config.timezone)?;

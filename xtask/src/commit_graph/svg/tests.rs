@@ -1773,14 +1773,11 @@ fn the_config_defaults_keep_staleness_bounded() {
     assert_eq!(config.staleness_days, 7);
     assert_eq!(
         config.source_url,
-        "https://github.com/aiori-hackathon/A3-PS036-TC529.git"
+        "https://github.com/profm0r14rty/orion.git"
     );
     assert_eq!(config.source_ref, "main");
     assert_eq!(config.source_cache, "target/commit-graph-source.git");
-    assert_eq!(
-        config.repo_web_url,
-        "https://github.com/aiori-hackathon/A3-PS036-TC529"
-    );
+    assert_eq!(config.repo_web_url, "https://github.com/profm0r14rty/orion");
 }
 
 /// Distance from a point to a segment; zero when the point lies on it.
