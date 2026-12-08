@@ -11,6 +11,7 @@ pub mod go;
 pub mod java;
 pub mod javascript;
 pub mod python;
+pub mod rust;
 pub mod typescript;
 
 pub use c::CClassifier;
@@ -20,4 +21,5 @@ pub use go::GoClassifier;
 pub use java::JavaClassifier;
 pub use javascript::JavascriptClassifier;
 pub use python::{PythonClassifier, byte_offset};
+pub use rust::RustClassifier;
 pub use typescript::{TsxClassifier, TypeScriptClassifier};

@@ -30,6 +30,7 @@ tree-sitter-go = { version = "0.25.0", optional = true }
 tree-sitter-java = { version = "0.23.5", optional = true }
 tree-sitter-javascript = { version = "0.25.0", optional = true }
 tree-sitter-python = { version = "0.25.0", optional = true }
+tree-sitter-rust = { version = "0.24.2", optional = true }
 tree-sitter-typescript = { version = "0.23.2", optional = true }
 x509-parser = "0.18.1"
 
@@ -40,7 +41,7 @@ tempfile = "3.27.0"
 [features]
 default = ["ast"]
 # AST context classification for Python, JavaScript, TypeScript, Java, Go,
-# C and C++. Optional so the core regex engine can be built and tested
+# C, C++ and Rust. Optional so the core regex engine can be built and tested
 # without the tree-sitter C toolchain.
 ast = [
     "dep:tree-sitter",
@@ -51,4 +52,5 @@ ast = [
     "dep:tree-sitter-go",
     "dep:tree-sitter-c",
     "dep:tree-sitter-cpp",
+    "dep:tree-sitter-rust",
 ]
