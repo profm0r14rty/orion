@@ -16,11 +16,15 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # Short backtraces in failure output: enough to locate a panic, not a wall
+  # of irrelevant frames in the CI log.
+  RUST_BACKTRACE: short
 
 jobs:
   lint:
     name: lint
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       # Third-party actions are pinned by version tag; run `pinact run` to
       # rewrite them to full commit SHAs.
@@ -36,6 +40,7 @@ jobs:
   test:
     name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -50,11 +55,14 @@ jobs:
         with:
           tool: cargo-nextest
       - name: Tests
-        run: cargo nextest run --workspace
+        # ci profile: keep going after a failure (report every failure) and
+        # terminate hung tests via .config/nextest.toml.
+        run: cargo nextest run --workspace --profile ci
 
   deny:
     name: deny
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7 # pinact: pin to commit SHA
       - name: Install toolchain from rust-toolchain.toml
@@ -70,6 +78,7 @@ jobs:
   parity:
     name: parity
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7 # pinact: pin to commit SHA
       - name: Install toolchain from rust-toolchain.toml
@@ -85,6 +94,7 @@ jobs:
   rules:
     name: rules
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7 # pinact: pin to commit SHA
       - name: Install toolchain from rust-toolchain.toml
@@ -94,3 +104,22 @@ jobs:
         run: cargo run -p orion-scan -- rules test
       - name: Docs honesty
         run: cargo xtask docs-check
+
+  # Guards .gitattributes: a file committed with CRLF or mixed line endings
+  # breaks byte-for-byte golden and fixture comparisons. assets/fonts/OFL.txt
+  # is the single exception (marked -text, so git never normalises it).
+  eol:
+    name: eol
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7 # pinact: pin to commit SHA
+      - name: Check for CRLF or mixed line endings
+        shell: bash
+        run: |
+          offenders="$(git ls-files --eol | awk '($1=="i/crlf" || $1=="i/mixed") && $NF != "assets/fonts/OFL.txt"')"
+          if [ -n "$offenders" ]; then
+            printf 'Files with CRLF or mixed line endings (expected LF):\n%s\n' "$offenders" >&2
+            printf 'Normalise with: git add --renormalize .\n' >&2
+            exit 1
+          fi
