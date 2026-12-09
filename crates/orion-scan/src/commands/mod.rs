@@ -7,6 +7,7 @@ pub mod explain;
 pub mod mosca;
 pub mod rules;
 pub mod scan;
+pub mod tui;
 
 use crate::exit::ExitStatus;
 use crate::ui;

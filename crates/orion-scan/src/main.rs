@@ -11,6 +11,8 @@ pub mod commands;
 pub mod config;
 pub mod exit;
 mod panic;
+#[cfg(feature = "tui")]
+pub mod tui;
 // Public like `cli` and `exit`: the output and colour modules are a complete
 // surface whose later renderers consume piece by piece, and keeping them
 // reachable avoids dead-code warnings on the not-yet-used tokens.
@@ -79,6 +81,7 @@ fn dispatch(cli: cli::Cli) -> exit::ExitStatus {
         }
         cli::Commands::Scan(args) => commands::scan::run(&args, quiet),
         cli::Commands::Demo(args) => commands::demo::run(&args, quiet),
+        cli::Commands::Tui(args) => commands::tui::run(&args),
         cli::Commands::Explain(args) => commands::explain::run(&args),
         cli::Commands::Rules(args) => commands::rules::run(&args),
         cli::Commands::Mosca(args) => commands::mosca::run(&args),

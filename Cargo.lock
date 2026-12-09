@@ -1653,6 +1653,7 @@ dependencies = [
  "ratatui",
  "rustix",
  "serde_json",
+ "signal-hook",
  "strsim",
  "tachyonfx",
  "tempfile",

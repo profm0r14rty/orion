@@ -46,6 +46,9 @@ pub enum Commands {
     /// Scan the bundled, deliberately insecure sample project.
     Demo(DemoArgs),
 
+    /// Open the interactive terminal dashboard.
+    Tui(TuiArgs),
+
     /// Check the local environment for common problems.
     Doctor,
 
@@ -190,6 +193,43 @@ pub struct DemoArgs {
     /// Maximum findings shown in the pretty report.
     #[arg(long, default_value_t = 15, value_name = "N")]
     pub limit: usize,
+}
+
+/// Arguments for `orion tui`.
+#[derive(Debug, Args)]
+pub struct TuiArgs {
+    /// Directory to scan, or an https:// Git repository URL.
+    #[arg(default_value = ".")]
+    pub path: String,
+
+    /// Open straight at the bundled, deliberately insecure demo project.
+    #[arg(long)]
+    pub demo: bool,
+
+    /// Starting colour theme.
+    #[arg(long, value_enum, default_value = "auto")]
+    pub theme: Theme,
+
+    /// Disable animation and transition effects.
+    #[arg(long)]
+    pub no_motion: bool,
+
+    /// Debug builds only: panic after the first frame to verify the terminal
+    /// lifecycle (guard restore and crash reporting). Hidden from help.
+    #[cfg(debug_assertions)]
+    #[arg(long, hide = true)]
+    pub debug_panic: bool,
+}
+
+/// Starting colour theme for the TUI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum Theme {
+    /// Ask the terminal which scheme it uses.
+    Auto,
+    /// The dark brand palette.
+    Dark,
+    /// The light brand palette.
+    Light,
 }
 
 /// Arguments for `orion about`.

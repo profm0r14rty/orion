@@ -1,0 +1,468 @@
+//! The E-design keymap as data.
+//!
+//! Every binding the batch-E playbook defines for `orion tui` lives in this
+//! table: a scoped key, its human label, and the [`Action`] it performs. The
+//! help overlay and `cargo xtask docs-check` consume the same rows later, and
+//! [`crate::tui::state::update`] is the only behaviour consumer, so a binding
+//! can never be handled in one place and forgotten in another.
+//!
+//! Matching is exact on the key code and on Control/Alt; Shift is ignored
+//! because terminals disagree about reporting it. A row scoped to a screen
+//! wins over a [`Scope::Global`] row, which is how `h` can be history on the
+//! splash and the high-risk filter on the dashboard.
+
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+use orion_scan_core::model::RiskLevel;
+
+use crate::tui::state::Screen;
+
+/// What a bound key performs. Variants whose state arrives in a later phase
+/// are already bound and routed; `update` documents them as inert.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    /// Leave the TUI (bound to `q` and Ctrl-C).
+    Quit,
+    /// Start a scan of the configured target (`Enter` on the splash).
+    StartScan,
+    /// Start a scan of the bundled demo project (`d` on the splash).
+    StartDemo,
+    /// Ask the running scan to stop and return to the splash (`Esc` while scanning).
+    CancelScan,
+    /// Re-run the current scan after a failure (`r` on the scanning error).
+    RetryScan,
+    /// Leave the dashboard back to the splash (`n`, or `b` on the error panel).
+    NewScan,
+    /// Show or hide the help overlay (`?`).
+    ToggleHelp,
+    /// Dismiss the open overlay (`Esc` on the dashboard).
+    CloseOverlay,
+    /// Cycle the theme auto → dark → light (`t`).
+    CycleTheme,
+    /// Jump to a dashboard tab, zero-based (`1`..`4`).
+    SelectTab(u8),
+    /// Toggle one risk-filter chip (`c h m l s` on the findings tab).
+    ToggleFilter(RiskLevel),
+    /// Open the scan history screen (`h` on the splash).
+    ShowHistory,
+    /// Open the folder picker (`Ctrl-O` on the splash).
+    OpenFolderPicker,
+    /// Open the export dialog (`e` on the dashboard).
+    ExportReport,
+    /// Focus the findings search (`/` on the dashboard).
+    FocusSearch,
+    /// Cycle the findings sort order (`o` on the dashboard).
+    CycleSort,
+    /// Copy the selected finding's `file:line` (`y` on the dashboard).
+    CopyLocation,
+    /// Open the command palette (`Ctrl-P`).
+    CommandPalette,
+}
+
+/// The screen a row applies on; [`Scope::Global`] applies everywhere.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope {
+    /// Every screen.
+    Global,
+    /// The landing screen.
+    Splash,
+    /// The live scan screen.
+    Scanning,
+    /// The results dashboard.
+    Dashboard,
+}
+
+/// One physical key plus the modifiers it must be pressed with (Shift is
+/// ignored when matching).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeySpec {
+    /// The key code.
+    pub code: KeyCode,
+    /// The required modifiers.
+    pub modifiers: KeyModifiers,
+}
+
+impl KeySpec {
+    /// Bind a key code with exact modifiers.
+    #[must_use]
+    pub const fn new(code: KeyCode, modifiers: KeyModifiers) -> Self {
+        Self { code, modifiers }
+    }
+
+    /// Bind a character key with no modifier.
+    #[must_use]
+    pub const fn char(value: char) -> Self {
+        Self::new(KeyCode::Char(value), KeyModifiers::NONE)
+    }
+
+    /// Bind a character key held with Ctrl.
+    #[must_use]
+    pub const fn ctrl(value: char) -> Self {
+        Self::new(KeyCode::Char(value), KeyModifiers::CONTROL)
+    }
+
+    /// Bind a named key (arrows, Esc, Enter, …) with no modifier.
+    #[must_use]
+    pub const fn named(code: KeyCode) -> Self {
+        Self::new(code, KeyModifiers::NONE)
+    }
+}
+
+/// One row of the E-design table: key, label, action.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeyBinding {
+    /// Where the row applies.
+    pub scope: Scope,
+    /// The physical binding.
+    pub key: KeySpec,
+    /// Short human description for the help overlay and docs.
+    pub label: &'static str,
+    /// What the press performs.
+    pub action: Action,
+}
+
+/// The complete batch-E binding table, grouped by scope in playbook order.
+pub const KEYMAP: &[KeyBinding] = &[
+    // Global: quit, help, theme, palette.
+    KeyBinding {
+        scope: Scope::Global,
+        key: KeySpec::char('q'),
+        label: "Quit",
+        action: Action::Quit,
+    },
+    KeyBinding {
+        scope: Scope::Global,
+        key: KeySpec::ctrl('c'),
+        label: "Quit (interrupt)",
+        action: Action::Quit,
+    },
+    KeyBinding {
+        scope: Scope::Global,
+        key: KeySpec::char('?'),
+        label: "Toggle help",
+        action: Action::ToggleHelp,
+    },
+    KeyBinding {
+        scope: Scope::Global,
+        key: KeySpec::char('t'),
+        label: "Cycle theme",
+        action: Action::CycleTheme,
+    },
+    KeyBinding {
+        scope: Scope::Global,
+        key: KeySpec::ctrl('p'),
+        label: "Command palette",
+        action: Action::CommandPalette,
+    },
+    // Splash (E-design Home).
+    KeyBinding {
+        scope: Scope::Splash,
+        key: KeySpec::named(KeyCode::Enter),
+        label: "Scan the target",
+        action: Action::StartScan,
+    },
+    KeyBinding {
+        scope: Scope::Splash,
+        key: KeySpec::char('d'),
+        label: "Scan the demo project",
+        action: Action::StartDemo,
+    },
+    KeyBinding {
+        scope: Scope::Splash,
+        key: KeySpec::char('h'),
+        label: "Recent scans",
+        action: Action::ShowHistory,
+    },
+    KeyBinding {
+        scope: Scope::Splash,
+        key: KeySpec::ctrl('o'),
+        label: "Browse folders",
+        action: Action::OpenFolderPicker,
+    },
+    // Scanning (E-design Scan).
+    KeyBinding {
+        scope: Scope::Scanning,
+        key: KeySpec::named(KeyCode::Esc),
+        label: "Cancel the scan",
+        action: Action::CancelScan,
+    },
+    KeyBinding {
+        scope: Scope::Scanning,
+        key: KeySpec::char('r'),
+        label: "Retry the scan",
+        action: Action::RetryScan,
+    },
+    KeyBinding {
+        scope: Scope::Scanning,
+        key: KeySpec::char('b'),
+        label: "Back to the start",
+        action: Action::NewScan,
+    },
+    // Dashboard (E-design Results and Findings).
+    KeyBinding {
+        scope: Scope::Dashboard,
+        key: KeySpec::named(KeyCode::Esc),
+        label: "Close the overlay",
+        action: Action::CloseOverlay,
+    },
+    KeyBinding {
+        scope: Scope::Dashboard,
+        key: KeySpec::char('1'),
+        label: "Tab: Overview",
+        action: Action::SelectTab(0),
+    },
+    KeyBinding {
+        scope: Scope::Dashboard,
+        key: KeySpec::char('2'),
+        label: "Tab: Findings",
+        action: Action::SelectTab(1),
+    },
+    KeyBinding {
+        scope: Scope::Dashboard,
+        key: KeySpec::char('3'),
+        label: "Tab: Recommendations",
+        action: Action::SelectTab(2),
+    },
+    KeyBinding {
+        scope: Scope::Dashboard,
+        key: KeySpec::char('4'),
+        label: "Tab: Files",
+        action: Action::SelectTab(3),
+    },
+    KeyBinding {
+        scope: Scope::Dashboard,
+        key: KeySpec::char('n'),
+        label: "New scan",
+        action: Action::NewScan,
+    },
+    KeyBinding {
+        scope: Scope::Dashboard,
+        key: KeySpec::char('e'),
+        label: "Export the results",
+        action: Action::ExportReport,
+    },
+    KeyBinding {
+        scope: Scope::Dashboard,
+        key: KeySpec::char('c'),
+        label: "Filter: critical",
+        action: Action::ToggleFilter(RiskLevel::Critical),
+    },
+    KeyBinding {
+        scope: Scope::Dashboard,
+        key: KeySpec::char('h'),
+        label: "Filter: high",
+        action: Action::ToggleFilter(RiskLevel::High),
+    },
+    KeyBinding {
+        scope: Scope::Dashboard,
+        key: KeySpec::char('m'),
+        label: "Filter: medium",
+        action: Action::ToggleFilter(RiskLevel::Medium),
+    },
+    KeyBinding {
+        scope: Scope::Dashboard,
+        key: KeySpec::char('l'),
+        label: "Filter: low",
+        action: Action::ToggleFilter(RiskLevel::Low),
+    },
+    KeyBinding {
+        scope: Scope::Dashboard,
+        key: KeySpec::char('s'),
+        label: "Filter: quantum-safe",
+        action: Action::ToggleFilter(RiskLevel::QuantumSafe),
+    },
+    KeyBinding {
+        scope: Scope::Dashboard,
+        key: KeySpec::char('/'),
+        label: "Search findings",
+        action: Action::FocusSearch,
+    },
+    KeyBinding {
+        scope: Scope::Dashboard,
+        key: KeySpec::char('o'),
+        label: "Cycle sort order",
+        action: Action::CycleSort,
+    },
+    KeyBinding {
+        scope: Scope::Dashboard,
+        key: KeySpec::char('y'),
+        label: "Copy file:line",
+        action: Action::CopyLocation,
+    },
+];
+
+/// The action for one key press on one screen, screen rows before global ones.
+#[must_use]
+pub fn action_for(screen: Screen, key: &KeyEvent) -> Option<Action> {
+    let scope = match screen {
+        Screen::Splash => Scope::Splash,
+        Screen::Scanning => Scope::Scanning,
+        Screen::Dashboard => Scope::Dashboard,
+    };
+    let modifiers = key.modifiers - KeyModifiers::SHIFT;
+    let matches =
+        |binding: &KeyBinding| binding.key.code == key.code && binding.key.modifiers == modifiers;
+    KEYMAP
+        .iter()
+        .find(|binding| binding.scope == scope && matches(binding))
+        .or_else(|| {
+            KEYMAP
+                .iter()
+                .find(|binding| binding.scope == Scope::Global && matches(binding))
+        })
+        .map(|binding| binding.action)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn press(code: KeyCode, modifiers: KeyModifiers) -> KeyEvent {
+        KeyEvent::new(code, modifiers)
+    }
+
+    #[test]
+    fn quit_and_help_are_bound_on_every_screen() {
+        for screen in [Screen::Splash, Screen::Scanning, Screen::Dashboard] {
+            assert_eq!(
+                action_for(screen, &press(KeyCode::Char('q'), KeyModifiers::NONE)),
+                Some(Action::Quit),
+                "q must quit on {screen:?}"
+            );
+            assert_eq!(
+                action_for(screen, &press(KeyCode::Char('c'), KeyModifiers::CONTROL)),
+                Some(Action::Quit),
+                "Ctrl-C must quit on {screen:?}"
+            );
+            assert_eq!(
+                action_for(screen, &press(KeyCode::Char('?'), KeyModifiers::NONE)),
+                Some(Action::ToggleHelp),
+                "? must open help on {screen:?}"
+            );
+            assert_eq!(
+                action_for(screen, &press(KeyCode::Char('t'), KeyModifiers::NONE)),
+                Some(Action::CycleTheme),
+                "t must cycle the theme on {screen:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn screen_scoped_rows_beat_global_ones() {
+        // `h` is history on the splash but the high-risk filter on the dashboard.
+        assert_eq!(
+            action_for(
+                Screen::Splash,
+                &press(KeyCode::Char('h'), KeyModifiers::NONE)
+            ),
+            Some(Action::ShowHistory)
+        );
+        assert_eq!(
+            action_for(
+                Screen::Dashboard,
+                &press(KeyCode::Char('h'), KeyModifiers::NONE)
+            ),
+            Some(Action::ToggleFilter(RiskLevel::High))
+        );
+        assert_eq!(
+            action_for(
+                Screen::Scanning,
+                &press(KeyCode::Char('h'), KeyModifiers::NONE)
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn escape_is_screen_dependent() {
+        assert_eq!(
+            action_for(Screen::Scanning, &press(KeyCode::Esc, KeyModifiers::NONE)),
+            Some(Action::CancelScan)
+        );
+        assert_eq!(
+            action_for(Screen::Dashboard, &press(KeyCode::Esc, KeyModifiers::NONE)),
+            Some(Action::CloseOverlay)
+        );
+        assert_eq!(
+            action_for(Screen::Splash, &press(KeyCode::Esc, KeyModifiers::NONE)),
+            None,
+            "Esc on the splash does nothing"
+        );
+    }
+
+    #[test]
+    fn shift_never_breaks_a_binding() {
+        // Terminals disagree about reporting Shift for `?`; it must match anyway.
+        assert_eq!(
+            action_for(
+                Screen::Dashboard,
+                &press(KeyCode::Char('?'), KeyModifiers::SHIFT)
+            ),
+            Some(Action::ToggleHelp)
+        );
+        // Shift+q is still `q`; the capital itself is unbound.
+        assert_eq!(
+            action_for(
+                Screen::Dashboard,
+                &press(KeyCode::Char('Q'), KeyModifiers::SHIFT)
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn dashboard_tabs_are_four_keys() {
+        for (digit, index) in [('1', 0u8), ('2', 1), ('3', 2), ('4', 3)] {
+            assert_eq!(
+                action_for(
+                    Screen::Dashboard,
+                    &press(KeyCode::Char(digit), KeyModifiers::NONE)
+                ),
+                Some(Action::SelectTab(index)),
+                "'{digit}' must select tab {index}"
+            );
+        }
+    }
+
+    #[test]
+    fn unbound_keys_are_ignored() {
+        for screen in [Screen::Splash, Screen::Scanning, Screen::Dashboard] {
+            for code in [
+                KeyCode::Char('z'),
+                KeyCode::Char('x'),
+                KeyCode::F(1),
+                KeyCode::PageUp,
+                KeyCode::Null,
+            ] {
+                assert_eq!(
+                    action_for(screen, &press(code, KeyModifiers::NONE)),
+                    None,
+                    "{code:?} must be unbound on {screen:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn every_row_has_a_label() {
+        for binding in KEYMAP {
+            assert!(!binding.label.is_empty(), "{binding:?} has no label");
+        }
+    }
+
+    #[test]
+    fn no_scope_binds_the_same_key_twice() {
+        for (index, left) in KEYMAP.iter().enumerate() {
+            for right in &KEYMAP[index + 1..] {
+                assert!(
+                    left.scope != right.scope
+                        || left.key.code != right.key.code
+                        || left.key.modifiers != right.key.modifiers,
+                    "duplicate binding for {:?} on {:?}",
+                    left.key,
+                    left.scope
+                );
+            }
+        }
+    }
+}
