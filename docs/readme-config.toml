@@ -18,3 +18,10 @@ title = "Built in the open"
 date = "2026-09-08"
 label = "ECDAT begins"
 short = "ECDAT"
+
+# README badges. Regenerate with `cargo xtask readme-badges`.
+# `ci_branch` defaults to `commit_graph.source_ref` when omitted.
+[badges]
+crates_published = false
+sih_label = "SIH 2026 internal round"
+sih_message = "1st place"

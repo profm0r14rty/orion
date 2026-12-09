@@ -24,6 +24,19 @@ use serde::Deserialize;
 pub(crate) const STATS_BEGIN: &str = "<!-- stats:begin -->";
 /// End marker of the generated statistics block in `README.md`.
 pub(crate) const STATS_END: &str = "<!-- stats:end -->";
+/// Start marker of the generated badge block in `README.md`.
+pub(crate) const BADGES_BEGIN: &str = "<!-- badges:begin -->";
+/// End marker of the generated badge block in `README.md`.
+pub(crate) const BADGES_END: &str = "<!-- badges:end -->";
+
+/// Workflow page the CI badge links to.
+const CI_WORKFLOW_URL: &str = "https://github.com/profm0r14rty/orion/actions/workflows/ci.yml";
+/// crates.io page the package badge links to.
+const CRATES_URL: &str = "https://crates.io/crates/orion-scan";
+/// Palette: ink, flame and taupe.
+const INK: &str = "403D39";
+const FLAME: &str = "EB5E28";
+const TAUPE: &str = "CCC5B9";
 /// Start marker of the install block in `README.md`.
 pub(crate) const INSTALL_BEGIN: &str = "<!-- install:begin -->";
 /// End marker of the install block in `README.md`.
@@ -114,6 +127,253 @@ pub(crate) fn replace_stats(readme: &str, stats: &str) -> Result<String> {
     replace_block(readme, STATS_BEGIN, STATS_END, stats)
 }
 
+/// One rendered badge: the link, the image URL and the alt text.
+struct Badge {
+    href: String,
+    src: String,
+    alt: String,
+}
+
+/// The `[badges]` table of `docs/readme-config.toml`. Unknown keys are
+/// rejected so a typo cannot silently change nothing.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BadgesConfig {
+    #[serde(default)]
+    ci_branch: Option<String>,
+    #[serde(default)]
+    crates_published: bool,
+    #[serde(default)]
+    sih_label: Option<String>,
+    #[serde(default)]
+    sih_message: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct CommitGraphSource {
+    #[serde(default = "default_source_ref")]
+    source_ref: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BadgeConfigFile {
+    #[serde(default)]
+    commit_graph: Option<CommitGraphSource>,
+    #[serde(default)]
+    badges: Option<BadgesConfig>,
+}
+
+fn default_source_ref() -> String {
+    "main".to_owned()
+}
+
+/// Badge settings with the CI branch default resolved.
+struct BadgeSettings {
+    ci_branch: String,
+    crates_published: bool,
+    sih_label: Option<String>,
+    sih_message: Option<String>,
+}
+
+/// Read the `[badges]` configuration, defaulting the CI branch to the
+/// `[commit_graph] source_ref` value.
+fn load_badge_settings(root: &Path) -> Result<BadgeSettings> {
+    let path = root.join("docs/readme-config.toml");
+    let parsed: BadgeConfigFile = match fs::read_to_string(&path) {
+        Ok(text) => toml::from_str(&text)
+            .map_err(|error| anyhow::anyhow!("{} is not valid TOML: {error}", path.display()))?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => BadgeConfigFile {
+            commit_graph: None,
+            badges: None,
+        },
+        Err(error) => bail!("cannot read {}: {error}", path.display()),
+    };
+
+    let source_ref = parsed
+        .commit_graph
+        .map_or_else(default_source_ref, |graph| graph.source_ref);
+    let badges = parsed.badges.unwrap_or_default();
+    let ci_branch = match badges.ci_branch {
+        Some(branch) if branch.trim().is_empty() => {
+            bail!("badges.ci_branch must not be empty");
+        }
+        Some(branch) => branch,
+        None => source_ref,
+    };
+    if ci_branch.trim().is_empty() {
+        bail!("badges.ci_branch (or commit_graph.source_ref) must not be empty");
+    }
+
+    let (sih_label, sih_message) = match (badges.sih_label, badges.sih_message) {
+        (None, None) => (None, None),
+        (Some(label), Some(message)) if !label.trim().is_empty() && !message.trim().is_empty() => {
+            (Some(label), Some(message))
+        }
+        _ => bail!("badges.sih_label and badges.sih_message must both be set and non-empty"),
+    };
+
+    Ok(BadgeSettings {
+        ci_branch,
+        crates_published: badges.crates_published,
+        sih_label,
+        sih_message,
+    })
+}
+
+/// Percent-encode every byte outside the RFC 3986 unreserved set.
+fn percent_encode(value: &str) -> String {
+    let mut encoded = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+            encoded.push(char::from(byte));
+        } else {
+            let _ = write!(encoded, "%{byte:02X}");
+        }
+    }
+    encoded
+}
+
+/// Escape a value for an HTML attribute.
+fn escape_attr(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('"', "&quot;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
+/// Build a static shields.io badge URL in the query form, which avoids the
+/// dash and underscore doubling rules of the path form.
+fn static_badge_url(label: &str, message: &str, color: &str, extra: &[(&str, &str)]) -> String {
+    let mut url = format!(
+        "https://img.shields.io/static/v1?label={}&message={}&color={}",
+        percent_encode(label),
+        percent_encode(message),
+        percent_encode(color)
+    );
+    let _ = write!(url, "&labelColor={INK}&style=flat-square");
+    for (key, value) in extra {
+        let _ = write!(url, "&{key}={}", percent_encode(value));
+    }
+    url
+}
+
+fn static_badge(label: &str, message: &str, color: &str, href: &str) -> Badge {
+    Badge {
+        href: href.to_owned(),
+        src: static_badge_url(label, message, color, &[]),
+        alt: format!("{label}: {message}"),
+    }
+}
+
+/// Render the badge block body from the configuration and the compiled code.
+///
+/// Two centred rows: status badges first, measured facts second. The returned
+/// text ends with a newline and contains no markers.
+///
+/// # Errors
+///
+/// Returns an error when the configuration is malformed, the embedded rule set
+/// cannot be loaded, or the benchmark report exists but is not readable.
+pub(crate) fn render_badges(root: &Path) -> Result<String> {
+    let settings = load_badge_settings(root)?;
+    let rule_count = RuleSet::embedded()
+        .map_err(|error| anyhow::anyhow!("{error}"))?
+        .len();
+    let language_count = all_languages().len();
+
+    let ci_src = format!(
+        "https://img.shields.io/github/actions/workflow/status/profm0r14rty/orion/ci.yml?branch={}&label=CI&labelColor={INK}&style=flat-square",
+        percent_encode(&settings.ci_branch)
+    );
+    let mut status = vec![Badge {
+        href: CI_WORKFLOW_URL.to_owned(),
+        src: ci_src,
+        alt: format!("CI: {}", settings.ci_branch),
+    }];
+    if settings.crates_published {
+        status.push(Badge {
+            href: CRATES_URL.to_owned(),
+            src: format!(
+                "https://img.shields.io/crates/v/orion-scan?color={FLAME}&label=crates.io&labelColor={INK}&style=flat-square"
+            ),
+            alt: "crates.io: published".to_owned(),
+        });
+    }
+    status.push(static_badge(
+        "license",
+        "MIT OR Apache-2.0",
+        TAUPE,
+        "LICENSE-MIT",
+    ));
+    status.push(Badge {
+        href: "https://www.rust-lang.org/".to_owned(),
+        src: static_badge_url(
+            "Rust",
+            "edition 2024",
+            TAUPE,
+            &[("logo", "rust"), ("logoColor", "FFFCF2")],
+        ),
+        alt: "Rust: edition 2024".to_owned(),
+    });
+
+    let mut facts = vec![
+        static_badge("rules", &rule_count.to_string(), TAUPE, "docs/RULES.md"),
+        static_badge(
+            "languages",
+            &language_count.to_string(),
+            TAUPE,
+            "#what-orion-finds",
+        ),
+    ];
+    if let Some(speedup) = best_legacy_speedup(root)? {
+        facts.push(static_badge(
+            "speed",
+            &format!("{:.0}x vs ECDAT", speedup.factor),
+            TAUPE,
+            "docs/PERFORMANCE.md",
+        ));
+    }
+    facts.push(static_badge(
+        "offline",
+        "no telemetry",
+        TAUPE,
+        "#privacy-and-trust",
+    ));
+    if let (Some(label), Some(message)) = (&settings.sih_label, &settings.sih_message) {
+        facts.push(static_badge(label, message, FLAME, "#credits-and-license"));
+    }
+
+    let mut badges = String::new();
+    render_badge_row(&mut badges, &status);
+    render_badge_row(&mut badges, &facts);
+    Ok(badges)
+}
+
+fn render_badge_row(out: &mut String, badges: &[Badge]) {
+    out.push_str("<p align=\"center\">\n");
+    for badge in badges {
+        let _ = writeln!(
+            out,
+            "  <a href=\"{}\"><img src=\"{}\" alt=\"{}\"></a>",
+            escape_attr(&badge.href),
+            badge.src,
+            escape_attr(&badge.alt)
+        );
+    }
+    out.push_str("</p>\n");
+}
+
+/// Replace the body between the badge markers in `readme`.
+///
+/// # Errors
+///
+/// Returns an error when either marker is missing or appears more than once.
+pub(crate) fn replace_badges(readme: &str, badges: &str) -> Result<String> {
+    replace_block(readme, BADGES_BEGIN, BADGES_END, badges)
+}
+
 /// Check every machine-checkable documentation claim under `root`.
 ///
 /// The function collects all failures into [`CheckReport::violations`]; it only
@@ -133,6 +393,7 @@ pub(crate) fn check(root: &Path) -> Result<CheckReport> {
         .map_or("", |(_, text)| text.as_str());
 
     check_stats(root, readme, &mut report.violations);
+    check_badges(root, readme, &mut report.violations);
 
     for (path, text) in &documents {
         let label = relative_label(root, path);
@@ -298,14 +559,42 @@ fn all_languages() -> Vec<Language> {
         .collect()
 }
 
+/// One measured legacy speedup from the benchmark report.
+struct LegacySpeedup {
+    factor: f64,
+    corpus: String,
+    files: Option<u64>,
+}
+
 /// A one-line headline from the measured benchmark report.
 ///
 /// The report only exists after `cargo xtask bench`. Choose the largest
 /// measured legacy speedup, which is the headline corpus result.
 fn headline_speed(root: &Path) -> Result<String> {
+    Ok(match best_legacy_speedup(root)? {
+        Some(LegacySpeedup {
+            factor,
+            corpus,
+            files: Some(files),
+        }) => format!(
+            "{factor:.1}× faster than the Python ECDAT on the {corpus} corpus ({files} files)"
+        ),
+        Some(LegacySpeedup {
+            factor,
+            corpus,
+            files: None,
+        }) => format!("{factor:.1}× faster than the Python ECDAT on the {corpus} corpus"),
+        None => "not yet measured".to_owned(),
+    })
+}
+
+/// Choose the largest `speedup_legacy_over_orion` in the benchmark report.
+///
+/// Returns `None` when the report is missing or lists no measured speedup.
+fn best_legacy_speedup(root: &Path) -> Result<Option<LegacySpeedup>> {
     let path = root.join("docs/PERFORMANCE.json");
     if !path.is_file() {
-        return Ok("not yet measured".to_owned());
+        return Ok(None);
     }
 
     let text = fs::read_to_string(&path)
@@ -313,40 +602,39 @@ fn headline_speed(root: &Path) -> Result<String> {
     let report: serde_json::Value = serde_json::from_str(&text)
         .map_err(|error| anyhow::anyhow!("{} is not valid JSON: {error}", path.display()))?;
 
-    let mut best: Option<(f64, &str, Option<u64>)> = None;
+    let mut best: Option<LegacySpeedup> = None;
     for repository in report
         .get("repos")
         .and_then(serde_json::Value::as_array)
         .into_iter()
         .flatten()
     {
-        let Some(speedup) = repository
+        let Some(factor) = repository
             .get("speedup_legacy_over_orion")
             .and_then(serde_json::Value::as_f64)
         else {
             continue;
         };
-        let name = repository
-            .get("name")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or("benchmark");
-        let files = repository
-            .get("files_scanned")
-            .and_then(serde_json::Value::as_u64);
-        if best.is_none_or(|(current, _, _)| speedup > current) {
-            best = Some((speedup, name, files));
+        if best
+            .as_ref()
+            .is_some_and(|current| factor <= current.factor)
+        {
+            continue;
         }
+        best = Some(LegacySpeedup {
+            factor,
+            corpus: repository
+                .get("name")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("benchmark")
+                .to_owned(),
+            files: repository
+                .get("files_scanned")
+                .and_then(serde_json::Value::as_u64),
+        });
     }
 
-    Ok(match best {
-        Some((speedup, name, Some(files))) => format!(
-            "{speedup:.1}× faster than the Python ECDAT on the {name} corpus ({files} files)"
-        ),
-        Some((speedup, name, None)) => {
-            format!("{speedup:.1}× faster than the Python ECDAT on the {name} corpus")
-        }
-        None => "not yet measured".to_owned(),
-    })
+    Ok(best)
 }
 
 fn replace_block(text: &str, begin: &str, end: &str, body: &str) -> Result<String> {
@@ -407,6 +695,25 @@ fn check_stats(root: &Path, readme: &str, violations: &mut Vec<String>) {
         Ok(_) => violations
             .push("README.md: the stats block is stale; run `cargo xtask readme-stats`".to_owned()),
         Err(error) => violations.push(format!("README.md: stats block: {error}")),
+    }
+}
+
+fn check_badges(root: &Path, readme: &str, violations: &mut Vec<String>) {
+    let expected = match render_badges(root) {
+        Ok(badges) => badges,
+        Err(error) => {
+            violations.push(format!(
+                "README.md: cannot compute the badges block: {error:#}"
+            ));
+            return;
+        }
+    };
+
+    match block_body(readme, BADGES_BEGIN, BADGES_END) {
+        Ok(actual) if actual == expected => {}
+        Ok(_) => violations
+            .push("README.md: badges are stale; run `cargo xtask readme-badges`".to_owned()),
+        Err(error) => violations.push(format!("README.md: badges block: {error}")),
     }
 }
 
@@ -1029,7 +1336,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    use super::{check, render_stats, replace_stats};
+    use super::{check, percent_encode, render_badges, render_stats, replace_stats};
 
     struct Fixture {
         root: PathBuf,
@@ -1055,12 +1362,14 @@ mod tests {
                 "See the [README](../README.md).\n",
             )
             .expect("write guide");
+            fs::write(root.join("docs/RULES.md"), "# Rules\n").expect("write rules");
             fs::write(root.join("docs/logo.png"), b"png").expect("write image");
 
             let fixture = Self { root };
             let stats = render_stats(&fixture.root).expect("render stats");
+            let badges = render_badges(&fixture.root).expect("render badges");
             fixture.write_readme(&format!(
-                "# Fixture\n\n## Install\n\n<!-- install:begin -->\n```bash\ncargo install --git https://github.com/example/orion orion-scan\n```\n<!-- install:end -->\n\n## What it finds\n\n<!-- stats:begin -->\n{stats}<!-- stats:end -->\n\n[Guide](docs/guide.md)\n\n![Logo](docs/logo.png)\n\n```bash\norion scan . --fail-on high\norion rules list\n```\n"
+                "# Fixture\n\n<!-- badges:begin -->\n{badges}<!-- badges:end -->\n\n## Install\n\n<!-- install:begin -->\n```bash\ncargo install --git https://github.com/example/orion orion-scan\n```\n<!-- install:end -->\n\n## What it finds\n\n<!-- stats:begin -->\n{stats}<!-- stats:end -->\n\n[Guide](docs/guide.md)\n\n![Logo](docs/logo.png)\n\n```bash\norion scan . --fail-on high\norion rules list\n```\n"
             ));
             fixture
         }
@@ -1077,6 +1386,11 @@ mod tests {
             let mut readme = self.readme();
             readme.push_str(text);
             self.write_readme(&readme);
+        }
+
+        fn write_badge_config(&self, text: &str) {
+            fs::write(self.root.join("docs/readme-config.toml"), text)
+                .expect("write badge configuration");
         }
 
         fn violations(&self) -> Vec<String> {
@@ -1116,6 +1430,121 @@ mod tests {
         fixture.write_readme(&readme);
 
         assert_violation(&fixture.violations(), "stats block is stale");
+    }
+
+    #[test]
+    fn stale_badges_are_reported() {
+        let fixture = Fixture::new("stale-badges");
+        let readme = fixture.readme().replacen(
+            "<!-- badges:end -->",
+            "  <a href=\"#credits-and-license\"><img src=\"https://example.com/x.png\" alt=\"x: y\"></a>\n<!-- badges:end -->",
+            1,
+        );
+        fixture.write_readme(&readme);
+
+        assert_violation(&fixture.violations(), "badges are stale");
+    }
+
+    #[test]
+    fn badge_text_is_percent_encoded() {
+        assert_eq!(percent_encode("a b"), "a%20b");
+        assert_eq!(percent_encode("a&b"), "a%26b");
+        assert_eq!(percent_encode("a/b"), "a%2Fb");
+        assert_eq!(percent_encode("a+b"), "a%2Bb");
+        assert_eq!(percent_encode("×"), "%C3%97");
+    }
+
+    #[test]
+    fn crates_badge_appears_only_when_published() {
+        let fixture = Fixture::new("crates-badge");
+
+        let unpublished = render_badges(&fixture.root).expect("render badges");
+        assert!(
+            !unpublished.contains("crates/v/orion-scan"),
+            "{unpublished}"
+        );
+
+        fixture.write_badge_config(
+            "[badges]\ncrates_published = true\nsih_label = \"SIH 2026 internal round\"\nsih_message = \"1st place\"\n",
+        );
+        let published = render_badges(&fixture.root).expect("render badges");
+        assert!(
+            published.contains(
+                "https://img.shields.io/crates/v/orion-scan?color=EB5E28&label=crates.io&labelColor=403D39&style=flat-square"
+            ),
+            "{published}"
+        );
+        assert!(
+            published.contains("alt=\"crates.io: published\""),
+            "{published}"
+        );
+    }
+
+    #[test]
+    fn ci_branch_comes_from_the_configuration() {
+        let fixture = Fixture::new("ci-branch");
+
+        fixture.write_badge_config(
+            "[commit_graph]\nsource_ref = \"develop\"\n[badges]\nsih_label = \"SIH\"\nsih_message = \"1st\"\n",
+        );
+        let defaulted = render_badges(&fixture.root).expect("render badges");
+        assert!(
+            defaulted.contains("ci.yml?branch=develop&label=CI"),
+            "{defaulted}"
+        );
+
+        fixture.write_badge_config(
+            "[commit_graph]\nsource_ref = \"develop\"\n[badges]\nci_branch = \"release\"\nsih_label = \"SIH\"\nsih_message = \"1st\"\n",
+        );
+        let explicit = render_badges(&fixture.root).expect("render badges");
+        assert!(
+            explicit.contains("ci.yml?branch=release&label=CI"),
+            "{explicit}"
+        );
+    }
+
+    #[test]
+    fn every_badge_image_has_non_empty_alt_text() {
+        let fixture = Fixture::new("badge-alt");
+        let badges = render_badges(&fixture.root).expect("render badges");
+
+        let mut count = 0;
+        for tag in badges.split("<img ").skip(1) {
+            let tag = tag.split('>').next().unwrap_or("");
+            let alt = tag
+                .split("alt=\"")
+                .nth(1)
+                .and_then(|rest| rest.split('"').next());
+            let Some(alt) = alt else {
+                panic!("badge image has no alt text: {tag}");
+            };
+            assert!(!alt.trim().is_empty(), "badge alt text is empty: {tag}");
+            count += 1;
+        }
+        assert!(count > 0, "rendered no badges");
+    }
+
+    #[test]
+    fn badges_use_the_static_query_form() {
+        let fixture = Fixture::new("badge-form");
+        let badges = render_badges(&fixture.root).expect("render badges");
+
+        assert!(
+            badges.contains(
+                "https://img.shields.io/static/v1?label=license&message=MIT%20OR%20Apache-2.0"
+            ),
+            "{badges}"
+        );
+        assert!(!badges.contains("img.shields.io/badge/"), "{badges}");
+    }
+
+    #[test]
+    fn unknown_badge_keys_are_rejected() {
+        let fixture = Fixture::new("unknown-badge");
+        fixture.write_badge_config("[badges]\ncolour = \"red\"\n");
+
+        let error = render_badges(&fixture.root).expect_err("unknown key must fail");
+        assert!(format!("{error:#}").contains("unknown field"), "{error:#}");
     }
 
     #[test]

@@ -29,6 +29,7 @@ fn main() -> ExitCode {
         Some("parity") if args.next().is_none() => run_parity(),
         Some("gen-assets") if args.next().is_none() => run_gen_assets(),
         Some("readme-stats") if args.next().is_none() => run_readme_stats(),
+        Some("readme-badges") if args.next().is_none() => run_readme_badges(),
         Some("docs-check") if args.next().is_none() => run_docs_check(),
         Some("bench") => run_bench(args.collect()),
         Some("commit-graph") => run_commit_graph(args.collect()),
@@ -120,6 +121,20 @@ fn run_commit_graph(rest: Vec<String>) -> ExitCode {
 
 /// Rewrite the generated statistics block in `README.md`.
 fn run_readme_stats() -> ExitCode {
+    run_readme_block("stats", docs::render_stats, docs::replace_stats)
+}
+
+/// Rewrite the generated badge block in `README.md`.
+fn run_readme_badges() -> ExitCode {
+    run_readme_block("badges", docs::render_badges, docs::replace_badges)
+}
+
+/// Rewrite one generated block in `README.md` from a renderer and a replacer.
+fn run_readme_block(
+    what: &str,
+    render: fn(&Path) -> anyhow::Result<String>,
+    replace: fn(&str, &str) -> anyhow::Result<String>,
+) -> ExitCode {
     let Some(root) = repo_root() else {
         err_line(format_args!("cannot locate the repository root"));
         return ExitCode::from(3);
@@ -133,14 +148,14 @@ fn run_readme_stats() -> ExitCode {
             return ExitCode::from(3);
         }
     };
-    let stats = match docs::render_stats(&root) {
-        Ok(stats) => stats,
+    let body = match render(&root) {
+        Ok(body) => body,
         Err(error) => {
-            err_line(format_args!("cannot render the stats block: {error:#}"));
+            err_line(format_args!("cannot render the {what} block: {error:#}"));
             return ExitCode::from(3);
         }
     };
-    let updated = match docs::replace_stats(&readme, &stats) {
+    let updated = match replace(&readme, &body) {
         Ok(updated) => updated,
         Err(error) => {
             err_line(format_args!("cannot update {}: {error:#}", path.display()));
@@ -149,14 +164,14 @@ fn run_readme_stats() -> ExitCode {
     };
 
     if updated == readme {
-        out_line(format_args!("README stats are already current"));
+        out_line(format_args!("README {what} are already current"));
         return ExitCode::SUCCESS;
     }
     if let Err(error) = fs::write(&path, updated) {
         err_line(format_args!("cannot write {}: {error}", path.display()));
         return ExitCode::from(3);
     }
-    out_line(format_args!("README stats updated"));
+    out_line(format_args!("README {what} updated"));
     ExitCode::SUCCESS
 }
 

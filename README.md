@@ -10,11 +10,18 @@
 Finds the cryptography quantum computers will break and exports a CycloneDX 1.6 CBOM — offline, one binary.
 
 <!-- badges:begin -->
-[![crates.io](https://img.shields.io/crates/v/orion-scan?color=EB5E28&label=crates.io)](https://crates.io/crates/orion-scan)
-[![CI](https://img.shields.io/github/actions/workflow/status/profm0r14rty/orion/ci.yml?branch=main&color=EB5E28&label=CI)](https://github.com/profm0r14rty/orion/actions/workflows/ci.yml)
-[![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-403D39)](https://github.com/profm0r14rty/orion/blob/main/LICENSE-MIT)
-[![Rust](https://img.shields.io/badge/Rust-edition%202024-403D39)](https://www.rust-lang.org/)
-[![SIH 2026](https://img.shields.io/badge/SIH%202026%20internal%20round-1st%20place-EB5E28)](https://github.com/profm0r14rty/orion)
+<p align="center">
+  <a href="https://github.com/profm0r14rty/orion/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/profm0r14rty/orion/ci.yml?branch=rust&label=CI&labelColor=403D39&style=flat-square" alt="CI: rust"></a>
+  <a href="LICENSE-MIT"><img src="https://img.shields.io/static/v1?label=license&message=MIT%20OR%20Apache-2.0&color=CCC5B9&labelColor=403D39&style=flat-square" alt="license: MIT OR Apache-2.0"></a>
+  <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/static/v1?label=Rust&message=edition%202024&color=CCC5B9&labelColor=403D39&style=flat-square&logo=rust&logoColor=FFFCF2" alt="Rust: edition 2024"></a>
+</p>
+<p align="center">
+  <a href="docs/RULES.md"><img src="https://img.shields.io/static/v1?label=rules&message=22&color=CCC5B9&labelColor=403D39&style=flat-square" alt="rules: 22"></a>
+  <a href="#what-orion-finds"><img src="https://img.shields.io/static/v1?label=languages&message=9&color=CCC5B9&labelColor=403D39&style=flat-square" alt="languages: 9"></a>
+  <a href="docs/PERFORMANCE.md"><img src="https://img.shields.io/static/v1?label=speed&message=162x%20vs%20ECDAT&color=CCC5B9&labelColor=403D39&style=flat-square" alt="speed: 162x vs ECDAT"></a>
+  <a href="#privacy-and-trust"><img src="https://img.shields.io/static/v1?label=offline&message=no%20telemetry&color=CCC5B9&labelColor=403D39&style=flat-square" alt="offline: no telemetry"></a>
+  <a href="#credits-and-license"><img src="https://img.shields.io/static/v1?label=SIH%202026%20internal%20round&message=1st%20place&color=EB5E28&labelColor=403D39&style=flat-square" alt="SIH 2026 internal round: 1st place"></a>
+</p>
 <!-- badges:end -->
 
 <!-- commit-graph-strip:begin -->
