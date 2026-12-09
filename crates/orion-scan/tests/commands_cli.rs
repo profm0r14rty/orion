@@ -59,9 +59,15 @@ mod commands_cli {
     fn demo_extraction_is_removed_after_the_run() {
         let sandbox = tempfile::tempdir().expect("sandbox");
 
+        // `std::env::temp_dir` (and therefore `tempfile`) honours TMPDIR on
+        // unix but TMP/TEMP on Windows. Set all three so the child really
+        // extracts into the sandbox everywhere and the leftover check below
+        // proves removal instead of passing vacuously.
         let output = orion()
             .args(["demo", "-f", "json"])
             .env("TMPDIR", sandbox.path())
+            .env("TMP", sandbox.path())
+            .env("TEMP", sandbox.path())
             .output()
             .expect("run orion demo");
 

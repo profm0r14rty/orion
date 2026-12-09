@@ -161,25 +161,99 @@ fn stderr_suffix(stderr: &[u8]) -> String {
 mod tests {
     use super::*;
 
+    /// A command that writes `out` to stdout and `err` to stderr, together
+    /// with the exact bytes each pipe must receive.
+    ///
+    /// `sh` is not a Windows executable, so each platform spawns its native
+    /// shell: `printf` emits the bytes unchanged while `cmd`'s `echo`
+    /// terminates every line with `\r\n`. The capture is still asserted
+    /// byte-for-byte on both platforms.
+    fn capture_command() -> (Command, &'static [u8], &'static [u8]) {
+        #[cfg(unix)]
+        {
+            let mut command = Command::new("sh");
+            command.args(["-c", "printf out; printf err >&2"]);
+            (command, b"out", b"err")
+        }
+        #[cfg(windows)]
+        {
+            let mut command = Command::new("cmd");
+            command.args(["/c", "echo out&echo err>&2"]);
+            (command, b"out\r\n", b"err\r\n")
+        }
+    }
+
     #[test]
     fn a_successful_command_captures_stdout_and_stderr() {
-        let mut cmd = Command::new("sh");
-        cmd.args(["-c", "printf out; printf err >&2"]);
-        let output = run(&mut cmd, Duration::from_secs(10), "printf").expect("command");
-        assert_eq!(output.stdout, b"out");
-        assert_eq!(output.stderr, b"err");
+        let (mut command, expected_stdout, expected_stderr) = capture_command();
+        let output = run(&mut command, Duration::from_secs(10), "capture").expect("command");
+        assert_eq!(output.stdout, expected_stdout);
+        assert_eq!(output.stderr, expected_stderr);
+    }
+
+    /// A command that writes one specific line to stderr and exits 7.
+    fn failing_command() -> Command {
+        #[cfg(unix)]
+        {
+            let mut command = Command::new("sh");
+            command.args(["-c", "printf 'specific failure' >&2; exit 7"]);
+            command
+        }
+        #[cfg(windows)]
+        {
+            let mut command = Command::new("cmd");
+            command.args(["/c", "echo specific failure>&2&exit 7"]);
+            command
+        }
     }
 
     #[test]
     fn a_failing_command_reports_its_stderr() {
-        let mut cmd = Command::new("sh");
-        cmd.args(["-c", "printf 'specific failure' >&2; exit 7"]);
-        let error = run(&mut cmd, Duration::from_secs(10), "failing").expect_err("must fail");
+        let mut command = failing_command();
+        let error = run(&mut command, Duration::from_secs(10), "failing").expect_err("must fail");
         let message = format!("{error:#}");
         assert!(message.contains("exited with"), "{message}");
         assert!(message.contains("specific failure"), "{message}");
     }
 
+    /// A command that hangs forever without spawning anything else, so
+    /// killing the child itself releases both output pipes.
+    fn hanging_command() -> Command {
+        #[cfg(unix)]
+        {
+            let mut command = Command::new("sleep");
+            command.arg("30");
+            command
+        }
+        #[cfg(windows)]
+        {
+            let mut command = Command::new("powershell");
+            command.args(["-NoProfile", "-Command", "Start-Sleep 30"]);
+            command
+        }
+    }
+
+    /// The platform-neutral core of the deadline: a hung direct child must be
+    /// killed and reaped promptly, and the error must name the timeout.
+    #[test]
+    fn a_hung_direct_child_is_killed_at_the_deadline() {
+        let mut command = hanging_command();
+        let started = Instant::now();
+        let error =
+            run(&mut command, Duration::from_millis(200), "sleep").expect_err("must time out");
+        assert!(started.elapsed() < Duration::from_secs(5));
+        assert!(format!("{error:#}").contains("timed out"), "{error:#}");
+    }
+
+    /// Unix only: the shell's grandchild holds the output pipes open, so this
+    /// proves `stop` signals the whole process group (`nix::killpg`). Windows
+    /// has no process groups; group-wide termination there needs a job object,
+    /// and `a_hung_direct_child_is_killed_at_the_deadline` covers what the
+    /// platform can actually guarantee.
+    #[cfg_attr(
+        windows,
+        ignore = "process-group termination (nix::killpg) is Unix-only; a Windows kill reaches the direct child only"
+    )]
     #[test]
     fn a_hung_command_is_killed_at_the_deadline() {
         let mut cmd = Command::new("sh");

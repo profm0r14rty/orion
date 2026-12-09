@@ -34,6 +34,23 @@ impl Drop for TempDir {
     }
 }
 
+/// A `file://` clone URL for a local repository that Git accepts on every
+/// platform. On unix the absolute path already starts with the `/` that
+/// follows the (empty) authority. A Windows `Path::display` starts with a
+/// drive letter and uses backslashes, which Git would parse as the host `C:`;
+/// the URL therefore needs the empty-authority slash plus forward slashes
+/// (`file:///C:/...`).
+fn file_url(path: &Path) -> String {
+    #[cfg(windows)]
+    {
+        format!("file:///{}", path.display().to_string().replace('\\', "/"))
+    }
+    #[cfg(not(windows))]
+    {
+        format!("file://{}", path.display())
+    }
+}
+
 pub(crate) struct TempRepo {
     dir: TempDir,
 }
@@ -470,7 +487,7 @@ fn a_shallow_clone_is_rejected_with_an_actionable_message() {
     );
     let destination = TempDir::new("shallow-clone");
     let clone = destination.root.join("clone");
-    let url = format!("file://{}", origin.path().display());
+    let url = file_url(origin.path());
     let status = Command::new("git")
         .args([
             "clone",
@@ -510,7 +527,7 @@ fn a_shallow_clone_skips_history_checks_and_reports_why() {
     );
     let destination = TempDir::new("shallow-check-clone");
     let clone = destination.root.join("clone");
-    let url = format!("file://{}", origin.path().display());
+    let url = file_url(origin.path());
     let status = Command::new("git")
         .args([
             "clone",
@@ -1123,7 +1140,7 @@ fn a_hand_edited_json_is_a_violation() {
 
 /// Clone `repo` into a bare repository at `destination`.
 fn bare_clone(repo: &TempRepo, destination: &Path) {
-    let url = format!("file://{}", repo.path().display());
+    let url = file_url(repo.path());
     let status = Command::new("git")
         .args(["clone", "--bare", "--quiet", &url])
         .arg(destination)
@@ -1176,7 +1193,7 @@ fn private_checkout(label: &str) -> TempRepo {
 
 fn config_for_public(bare: &Path) -> CommitGraphConfig {
     let mut config = config();
-    config.source_url = format!("file://{}", bare.display());
+    config.source_url = file_url(bare);
     config.source_cache = "target/public-cache.git".to_string();
     config
 }
@@ -1402,7 +1419,7 @@ fn public_with_refresh(
     bare_clone(&work, &bare);
 
     let mut config = config();
-    config.source_url = format!("file://{}", bare.display());
+    config.source_url = file_url(&bare);
     config.source_cache = "target/public-cache.git".to_string();
     config.refresh_commits_whose_files_all_match = vec!["docs/media/commit-graph*".to_string()];
     config.refresh_commits_allow_readme = true;
@@ -1428,7 +1445,7 @@ fn public_with_refresh(
             "README.md",
         ],
     );
-    let url = format!("file://{}", bare.display());
+    let url = file_url(&bare);
     work.git(&["push", "--quiet", &url, "main:main"]);
     (work, sandbox, bare, config, as_of, refresh)
 }
