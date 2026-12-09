@@ -1,0 +1,188 @@
+---
+source: crates/orion-scan/src/tui/splash.rs
+expression: snapshot(&buffer)
+---
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                    ▄▄                                                              
+                                   ▀▀▀▀▄                                                            
+                                     ▀▀▀                                                            
+                             ▀▀▀▄    ▀▀    ▀▀▄                                                      
+                               ▀▀▀▄  ▀▀▄   ▀▀▀                                                      
+                                 ▀▀   ▀▀▀  ▀▀                                                       
+                                ▀▀▀  ▀▀    ▀▀                                                       
+                             ▀▀▀▀▀   ▀▀    ▀▀                                                       
+                                     ▀▀▀                                                            
+                                   ▄▀▀▀                                                             
+                                    ▀                                                               
+                                                                                                    
+                        Find the cryptography quantum computers will break.                         
+                                          orion 0.1.0-dev                                           
+
+styles:
+  548 fg=#252422 bg=#252422
+    1 fg=#252422 bg=#523123
+    1 fg=#252422 bg=#575651
+    1 fg=#252422 bg=#5B3424
+    1 fg=#252422 bg=#613524
+    2 fg=#252422 bg=#66635D
+    1 fg=#252422 bg=#763B24
+    1 fg=#252422 bg=#763C24
+    1 fg=#252422 bg=#7D3D25
+    1 fg=#252422 bg=#823F25
+    1 fg=#252422 bg=#89857D
+    1 fg=#252422 bg=#904324
+    1 fg=#252422 bg=#98938A
+    1 fg=#252422 bg=#9C9A93
+    1 fg=#252422 bg=#9D4725
+    1 fg=#252422 bg=#A09E97
+    1 fg=#252422 bg=#A4A29B
+    1 fg=#252422 bg=#A4A39C
+    1 fg=#252422 bg=#A64A26
+    1 fg=#252422 bg=#AFADA6
+    1 fg=#252422 bg=#BCB6AA
+    1 fg=#252422 bg=#BFB9AE
+    1 fg=#252422 bg=#C0BAAF
+    1 fg=#252422 bg=#CEC7BB
+    1 fg=#252422 bg=#D05729
+    1 fg=#252422 bg=#D35929
+    2 fg=#252422 bg=#D6CFC2
+    1 fg=#252422 bg=#D9D2C5
+    1 fg=#252422 bg=#DC5927
+    1 fg=#252422 bg=#E1DACC
+    1 fg=#252422 bg=#E35C28
+    1 fg=#252422 bg=#E7DFD1
+    1 fg=#252422 bg=#F0F0E7
+    1 fg=#252422 bg=#F6622A
+    1 fg=#252422 bg=#FA642A
+    1 fg=#252422 bg=#FB642B
+    1 fg=#252422 bg=#FE662B
+    1 fg=#252422 bg=#FEFEF5
+    1 fg=#252422 bg=#FF672C
+    1 fg=#252422 bg=#FF682C
+    1 fg=#252422 bg=#FF692D
+    1 fg=#252422 bg=#FFFFF6
+    2 fg=#252422 bg=#FFFFFF
+    1 fg=#4A4744 bg=#252422
+    1 fg=#4C3023 bg=#252422
+    1 fg=#4D3023 bg=#252422
+    1 fg=#4F4C48 bg=#252422
+    1 fg=#504E4A bg=#252422
+    1 fg=#504F4B bg=#252422
+    1 fg=#514F4B bg=#252422
+    1 fg=#52514D bg=#D5D3CC
+    1 fg=#53514D bg=#252422
+    1 fg=#54524C bg=#252422
+    1 fg=#55534F bg=#C1BFB9
+    1 fg=#583525 bg=#252422
+    1 fg=#5D5B56 bg=#252422
+    1 fg=#5F3524 bg=#252422
+    1 fg=#61605C bg=#252422
+    1 fg=#666460 bg=#FFFFFE
+    1 fg=#673724 bg=#252422
+    1 fg=#683724 bg=#252422
+    1 fg=#683824 bg=#252422
+    1 fg=#696864 bg=#FFFFFF
+    1 fg=#6A6964 bg=#252422
+    1 fg=#6C6A66 bg=#E4E1D9
+    1 fg=#6C6A66 bg=#FFFFFF
+    1 fg=#6E3925 bg=#252422
+    1 fg=#6E6C68 bg=#E9E7DC
+    1 fg=#706E69 bg=#FFFFFD
+    1 fg=#706F6A bg=#252422
+    1 fg=#723A24 bg=#252422
+    1 fg=#75716A bg=#252422
+    2 fg=#75746F bg=#252422
+    1 fg=#777673 bg=#FFFFFF
+    1 fg=#7D7B75 bg=#252422
+    1 fg=#80807B bg=#FFFFFA
+    1 fg=#84817B bg=#252422
+    1 fg=#86857F bg=#252422
+    1 fg=#8A8883 bg=#252422
+    1 fg=#8D4225 bg=#252422
+    1 fg=#8F8E8B bg=#F1F0EB
+    1 fg=#918F89 bg=#9C9993
+    1 fg=#928F89 bg=#252422
+    1 fg=#964526 bg=#252422
+    1 fg=#98968F bg=#252422
+    1 fg=#99948B bg=#252422
+    1 fg=#9A9892 bg=#F8F5EB
+    1 fg=#9B4625 bg=#252422
+    1 fg=#9C4626 bg=#252422
+    1 fg=#A1A09B bg=#EFEDE4
+    1 fg=#A7A6A0 bg=#E9E6DC
+    1 fg=#A8A59F bg=#A7A59E
+    1 fg=#AAA7A0 bg=#A8A59F
+    1 fg=#AAA8A1 bg=#9E9C96
+    1 fg=#ADABA5 bg=#F4F3EE
+    1 fg=#AEABA5 bg=#605E5A
+    1 fg=#B2B0A8 bg=#252422
+    1 fg=#C0BDB6 bg=#CAC8C0
+    1 fg=#C3BCB0 bg=#252422
+    1 fg=#C7C0B4 bg=#252422
+    1 fg=#C85528 bg=#252422
+    1 fg=#CBCAC3 bg=#E4E3DE
+   85 fg=#CCC5B9 bg=#252422
+    1 fg=#CDCBC4 bg=#FFFFFF
+    1 fg=#D0CFC9 bg=#252422
+    1 fg=#D4D2CA bg=#D7D5CC
+    1 fg=#D7D5CC bg=#D6D4CB
+    1 fg=#D7D5CC bg=#D7D5CC
+    1 fg=#D8D5CD bg=#DAD8D0
+    1 fg=#D95B2A bg=#252422
+    1 fg=#DAD7CF bg=#252422
+    1 fg=#DAD8CF bg=#DAD8CF
+    1 fg=#DAD8D0 bg=#CAC8C0
+    1 fg=#DAD8D0 bg=#D9D7CE
+    1 fg=#DDD6C9 bg=#252422
+    1 fg=#DEDCD2 bg=#CDCBC3
+    1 fg=#DFDBD3 bg=#252422
+    1 fg=#E3DCCE bg=#252422
+    1 fg=#E5E2DA bg=#252422
+    1 fg=#E6DED1 bg=#252422
+    1 fg=#E6E4DB bg=#252422
+    1 fg=#E75D28 bg=#252422
+    1 fg=#E8E6DE bg=#252422
+    1 fg=#E8E6E2 bg=#252422
+    1 fg=#E8E7E2 bg=#585751
+    1 fg=#EAE7DD bg=#252422
+    1 fg=#EAE7DD bg=#FAF7ED
+    7 fg=#EB5E28 bg=#252422
+    1 fg=#EBE9E4 bg=#FFFFFF
+    1 fg=#EC622B bg=#252422
+    1 fg=#ED5F28 bg=#252422
+    1 fg=#F0F0EF bg=#252422
+    1 fg=#F4F1E8 bg=#EAE7DD
+    1 fg=#FBFAF5 bg=#FFFFFF
+    2 fg=#FC652B bg=#252422
+    1 fg=#FD652B bg=#252422
+    1 fg=#FD662C bg=#252422
+    1 fg=#FDFDFD bg=#FEFEFD
+    1 fg=#FEFEFE bg=#252422
+    1 fg=#FF662B bg=#252422
+    1 fg=#FF692D bg=#252422
+    1 fg=#FF6A2D bg=#252422
+    1 fg=#FFFCF2 bg=#FEFBF1
+    1 fg=#FFFCF2 bg=#FFFCF2
+    1 fg=#FFFFF6 bg=#F0EDE3
+    1 fg=#FFFFFC bg=#888680
+    3 fg=#FFFFFF bg=#252422
+    1 fg=#FFFFFF bg=#74726D
+    1 fg=#FFFFFF bg=#95948F
+    1 fg=#FFFFFF bg=#D0CEC5
+    1 fg=#FFFFFF bg=#FCFBF6
+ 2205 fg=- bg=#252422

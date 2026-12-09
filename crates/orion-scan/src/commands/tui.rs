@@ -44,6 +44,7 @@ pub fn run(args: &TuiArgs) -> ExitStatus {
 /// The feature-gated session: take the terminal, run the loop, restore it.
 #[cfg(feature = "tui")]
 fn run_tui(args: &TuiArgs) -> ExitStatus {
+    use crate::tui::splash::Splash;
     use crate::tui::terminal::{TerminalGuard, install_panic_hook, install_signal_handlers};
 
     if let Err(error) = install_signal_handlers() {
@@ -76,8 +77,24 @@ fn run_tui(args: &TuiArgs) -> ExitStatus {
         height,
     );
 
+    // Only Auto needs the terminal query; an explicit theme never pays for it.
+    let detected_scheme = if args.theme == crate::cli::Theme::Auto {
+        crate::ui::theme::detect_scheme()
+    } else {
+        None
+    };
+    let mut splash = Splash::new(!args.no_motion);
+    let ascii = crate::ui::env::UiEnv::from_process().ascii;
+
     let events = EventHandler::start(crate::tui::event::TICK_INTERVAL);
-    let status = event_loop(&events, &mut state, args);
+    let status = event_loop(
+        &events,
+        &mut state,
+        args,
+        &mut splash,
+        detected_scheme,
+        ascii,
+    );
     // Dropping the pump joins its thread before the guard returns the screen.
     drop(events);
     drop(guard);
@@ -92,6 +109,24 @@ fn theme_of(theme: crate::cli::Theme) -> crate::tui::state::Theme {
         crate::cli::Theme::Dark => crate::tui::state::Theme::Dark,
         crate::cli::Theme::Light => crate::tui::state::Theme::Light,
     }
+}
+
+/// Resolve the state's theme against the terminal's colour capabilities.
+#[cfg(feature = "tui")]
+fn resolved_theme(
+    theme: crate::tui::state::Theme,
+    scheme: Option<crate::ui::theme::Scheme>,
+    ascii: bool,
+) -> crate::ui::theme::Theme {
+    use crate::ui::theme::{Theme as UiTheme, ThemeId};
+
+    let id = match theme {
+        crate::tui::state::Theme::Auto => ThemeId::Auto,
+        crate::tui::state::Theme::Dark => ThemeId::Dark,
+        crate::tui::state::Theme::Light => ThemeId::Light,
+    };
+    let depth = crate::ui::console::colour_depth();
+    UiTheme::resolve(id, scheme, depth, ascii, false)
 }
 
 /// Draw one frame: the foundation renders exactly one centred line.
@@ -114,15 +149,23 @@ fn draw(frame: &mut ratatui::Frame) {
 
 /// Pump frames until a command, signal or failure ends the session.
 #[cfg(feature = "tui")]
-fn event_loop(events: &EventHandler, state: &mut AppState, args: &TuiArgs) -> ExitStatus {
+fn event_loop(
+    events: &EventHandler,
+    state: &mut AppState,
+    args: &TuiArgs,
+    splash: &mut crate::tui::splash::Splash,
+    scheme: Option<crate::ui::theme::Scheme>,
+    ascii: bool,
+) -> ExitStatus {
     use std::io::stdout;
     use std::sync::mpsc::RecvTimeoutError;
+    use std::time::Instant;
 
     use ratatui::Terminal;
     use ratatui::backend::CrosstermBackend;
 
     use crate::tui::event::TICK_INTERVAL;
-    use crate::tui::state::Command;
+    use crate::tui::state::{Command, Screen, finish_splash};
     use crate::tui::terminal::shutdown_requested;
 
     let backend = CrosstermBackend::new(stdout());
@@ -134,6 +177,12 @@ fn event_loop(events: &EventHandler, state: &mut AppState, args: &TuiArgs) -> Ex
         }
     };
 
+    // The dashboard loop owns the clock, not the effects: every frame gets the
+    // elapsed wall time as an explicit `dt`. Capped so a suspended terminal
+    // does not jump over the whole splash timeline.
+    let mut last_frame = Instant::now();
+    const MAX_STEP: std::time::Duration = std::time::Duration::from_millis(100);
+
     loop {
         // An external SIGINT/SIGTERM (or the process-wide Ctrl-C flag) stops
         // the loop; the guard restores the screen on the way out.
@@ -141,10 +190,32 @@ fn event_loop(events: &EventHandler, state: &mut AppState, args: &TuiArgs) -> Ex
             state.interrupted = true;
             return ExitStatus::Interrupted;
         }
-        if let Err(error) = terminal.draw(draw) {
-            ui::report_error(&format!("could not draw the dashboard: {error}"));
-            return ExitStatus::Runtime;
+
+        let now = Instant::now();
+        let dt = now.duration_since(last_frame).min(MAX_STEP);
+        last_frame = now;
+        let theme = resolved_theme(state.theme, scheme, ascii);
+
+        if state.screen == Screen::Splash {
+            if let Err(error) = terminal.draw(|frame| {
+                let area = frame.area();
+                splash.frame(frame.buffer_mut(), area, &theme, dt);
+            }) {
+                ui::report_error(&format!("could not draw the splash: {error}"));
+                return ExitStatus::Runtime;
+            }
+            if splash.is_finished() {
+                finish_splash(state);
+                splash.dismiss();
+            }
+        } else {
+            splash.dismiss();
+            if let Err(error) = terminal.draw(draw) {
+                ui::report_error(&format!("could not draw the dashboard: {error}"));
+                return ExitStatus::Runtime;
+            }
         }
+
         #[cfg(debug_assertions)]
         if args.debug_panic {
             // The only deliberate panic outside tests, required by the TUI

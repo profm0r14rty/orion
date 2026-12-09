@@ -4,12 +4,15 @@
 //! sanctioned writer to the terminal while the dashboard owns the screen:
 //! [`terminal`] enters and restores the alternate screen, [`event`] pumps input
 //! and ticks, [`keymap`] holds the binding table, [`logo`] renders the embedded
-//! lockup, and [`state`] is the pure behaviour everything flows through.
+//! lockup, [`fx`] wraps the animation effects, [`splash`] plays the launch
+//! timeline, and [`state`] is the pure behaviour everything flows through.
 //! Everything that is not the rendered screen still goes through
 //! [`crate::ui`].
 
 pub mod event;
+pub mod fx;
 pub mod keymap;
 pub mod logo;
+pub mod splash;
 pub mod state;
 pub mod terminal;

@@ -101,7 +101,12 @@ pub struct AppState {
 }
 
 impl AppState {
-    /// Build the initial state; the splash is always the first screen.
+    /// Build the initial state.
+    ///
+    /// Motion starts on the animated splash. With motion off the splash is
+    /// skipped entirely and the state starts on the scanning screen, which is
+    /// also where the splash lands once its timeline ends or a key/click skips
+    /// it.
     #[must_use]
     pub fn new(
         target: String,
@@ -111,8 +116,13 @@ impl AppState {
         width: u16,
         height: u16,
     ) -> Self {
+        let screen = if motion {
+            Screen::Splash
+        } else {
+            Screen::Scanning
+        };
         Self {
-            screen: Screen::Splash,
+            screen,
             width,
             height,
             target,
@@ -134,9 +144,25 @@ impl AppState {
 /// Keys arrive already filtered to presses (the event pump drops releases and
 /// repeats); every other event is total. An unhandled event changes nothing
 /// and returns no commands.
+///
+/// While the launch splash owns the screen any key or click dismisses it: the
+/// state moves straight to [`Screen::Scanning`]. Quit still wins, so `q` and
+/// Ctrl-C keep their global meaning.
 #[must_use]
 pub fn update(state: &mut AppState, event: AppEvent) -> Vec<Command> {
     match event {
+        AppEvent::Key(key) if state.screen == Screen::Splash => {
+            if matches!(keymap::action_for(Screen::Splash, &key), Some(Action::Quit)) {
+                apply_action(state, Action::Quit, &key)
+            } else {
+                finish_splash(state);
+                Vec::new()
+            }
+        }
+        AppEvent::Mouse(_) if state.screen == Screen::Splash => {
+            finish_splash(state);
+            Vec::new()
+        }
         AppEvent::Key(key) => match keymap::action_for(state.screen, &key) {
             Some(action) => apply_action(state, action, &key),
             None => Vec::new(),
@@ -169,6 +195,17 @@ pub fn update(state: &mut AppState, event: AppEvent) -> Vec<Command> {
             }
             Vec::new()
         }
+    }
+}
+
+/// End the launch splash, whether its timeline finished or input skipped it.
+///
+/// Idempotent: calling it on any other screen changes nothing. The scanning
+/// screen is entered with a clean progress slate; phase E6 attaches the worker.
+pub fn finish_splash(state: &mut AppState) {
+    if state.screen == Screen::Splash {
+        state.screen = Screen::Scanning;
+        reset_scan(state);
     }
 }
 
@@ -351,25 +388,62 @@ mod tests {
     }
 
     #[test]
-    fn enter_on_the_splash_starts_a_scan() {
-        let mut state = state_at(Screen::Splash);
-        assert_eq!(
-            update(&mut state, press(KeyCode::Enter)),
-            vec![Command::StartScan]
-        );
-        assert_eq!(state.screen, Screen::Scanning);
-        assert!(!state.demo, "Enter scans the configured target");
+    fn any_key_on_the_splash_ends_it_and_moves_to_scanning() {
+        for code in [
+            KeyCode::Enter,
+            KeyCode::Char('d'),
+            KeyCode::Char('x'),
+            KeyCode::Esc,
+        ] {
+            let mut state = state_at(Screen::Splash);
+            assert_eq!(
+                update(&mut state, press(code)),
+                Vec::<Command>::new(),
+                "{code:?} must only end the splash"
+            );
+            assert_eq!(state.screen, Screen::Scanning, "{code:?} did not dismiss");
+        }
     }
 
     #[test]
-    fn d_on_the_splash_starts_the_demo_scan() {
+    fn a_click_on_the_splash_ends_it() {
+        let mut state = state_at(Screen::Splash);
+        let event = AppEvent::Mouse(crossterm::event::MouseEvent {
+            kind: crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Left),
+            column: 2,
+            row: 2,
+            modifiers: KeyModifiers::NONE,
+        });
+        assert!(update(&mut state, event).is_empty());
+        assert_eq!(state.screen, Screen::Scanning);
+    }
+
+    #[test]
+    fn quit_still_wins_on_the_splash() {
         let mut state = state_at(Screen::Splash);
         assert_eq!(
-            update(&mut state, press(KeyCode::Char('d'))),
-            vec![Command::StartScan]
+            update(&mut state, press(KeyCode::Char('q'))),
+            vec![Command::Quit]
         );
+        assert_eq!(state.screen, Screen::Splash, "quit does not enter scanning");
+    }
+
+    #[test]
+    fn finish_splash_is_idempotent_and_skipped_without_motion() {
+        let mut state = state_at(Screen::Splash);
+        finish_splash(&mut state);
         assert_eq!(state.screen, Screen::Scanning);
-        assert!(state.demo);
+        finish_splash(&mut state);
+        assert_eq!(state.screen, Screen::Scanning);
+
+        let mut still = AppState::new("repo".to_owned(), false, Theme::Dark, false, 100, 30);
+        assert_eq!(
+            still.screen,
+            Screen::Scanning,
+            "motion off skips the splash"
+        );
+        finish_splash(&mut still);
+        assert_eq!(still.screen, Screen::Scanning);
     }
 
     #[test]
@@ -434,7 +508,7 @@ mod tests {
 
     #[test]
     fn theme_cycles_forward() {
-        let mut state = state_at(Screen::Splash);
+        let mut state = state_at(Screen::Dashboard);
         for expected in [Theme::Dark, Theme::Light, Theme::Auto] {
             let _ = update(&mut state, press(KeyCode::Char('t')));
             assert_eq!(state.theme, expected);
@@ -452,10 +526,10 @@ mod tests {
 
     #[test]
     fn tab_keys_do_not_move_off_the_dashboard() {
-        let mut state = state_at(Screen::Splash);
-        // `2` is unbound on the splash; even a forced action must not move it.
+        let mut state = state_at(Screen::Dashboard);
         assert!(update(&mut state, press(KeyCode::Char('2'))).is_empty());
-        assert_eq!(state.tab, 0);
+        assert_eq!(state.tab, 1);
+        assert_eq!(state.screen, Screen::Dashboard);
     }
 
     #[test]

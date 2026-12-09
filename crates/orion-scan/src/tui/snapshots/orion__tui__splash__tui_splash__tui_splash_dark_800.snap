@@ -1,0 +1,209 @@
+---
+source: crates/orion-scan/src/tui/splash.rs
+expression: snapshot(&buffer)
+---
+                                                                                                    
+                                                          ★ Bellatrix                               
+                                 ★  Betelgeuse            ·                                         
+                                  ·                      ·                                          
+                                   ··                    ·                                          
+                                     ··                 ·                                           
+                                       ·               ·                                            
+                                        ★······★······★                                             
+                             Alnitak   ·               ·Mintaka                                     
+                                       ·    Alnilam     ·                                           
+                                      ·                  ······                                     
+                                      ·                        ★ Rigel                              
+                                     ★                                                              
+                               Saiph                                                                
+                                                                                                    
+                                                                                                    
+                     █▉▊▋▌▍▎▏       ▄▄                                  ▏▎▍▌▋▊▉                     
+                    ▄█▉▊▋▌▍▎▏      ▀▀▀▀▄                                ▏▎▍▌▋▊▉                     
+                    ▀█▉▊▋▌▍▎▏        ▀▀▀                                ▏▎▍▌▋▊▉                     
+                     █▉▊▋▌▍▎▏▀▀▀▄    ▀▀    ▀▀▄                          ▏▎▍▌▋▊▉                     
+                    ▄█▉▊▋▌▍▎▏  ▀▀▀▄  ▀▀▄   ▀▀▀                          ▏▎▍▌▋▊▉                     
+                   ▀▀█▉▊▋▌▍▎▏    ▀▀   ▀▀▀  ▀▀                           ▏▎▍▌▋▊▉                     
+                     █▉▊▋▌▍▎▏   ▀▀▀  ▀▀    ▀▀                           ▏▎▍▌▋▊▉                     
+                    ▄█▉▊▋▌▍▎▏▀▀▀▀▀   ▀▀    ▀▀                           ▏▎▍▌▋▊▉                     
+                    ▀█▉▊▋▌▍▎▏        ▀▀▀                                ▏▎▍▌▋▊▉                     
+                    ▀█▉▊▋▌▍▎▏      ▄▀▀▀                                 ▏▎▍▌▋▊▉                     
+                     █▉▊▋▌▍▎▏       ▀                                   ▏▎▍▌▋▊▉                     
+                                                                                                    
+                        Find the cryptography quantum computers will break.                         
+                                          orion 0.1.0-dev                                           
+
+styles:
+  344 fg=#252422 bg=#252422
+    1 fg=#3B3A36 bg=#98938A
+    1 fg=#3E2E24 bg=#523123
+    1 fg=#412F24 bg=#252422
+    1 fg=#423124 bg=#252422
+    1 fg=#433025 bg=#252422
+    1 fg=#442D23 bg=#252422
+    1 fg=#453125 bg=#FF672C
+    1 fg=#463225 bg=#252422
+    1 fg=#493325 bg=#252422
+    1 fg=#494743 bg=#252422
+    1 fg=#4A4743 bg=#252422
+    1 fg=#4A4744 bg=#252422
+    1 fg=#4B4945 bg=#D6CFC2
+    2 fg=#4C3023 bg=#252422
+    1 fg=#4E4C48 bg=#D6CFC2
+    1 fg=#4E4C49 bg=#AFADA6
+    1 fg=#4F4C48 bg=#252422
+    1 fg=#4F4D48 bg=#E1DACC
+    1 fg=#503626 bg=#763C24
+    1 fg=#504E4A bg=#252422
+    1 fg=#504F4B bg=#252422
+    1 fg=#514F4B bg=#252422
+    1 fg=#523726 bg=#252422
+    1 fg=#52514D bg=#D5D3CC
+    1 fg=#533223 bg=#5F3524
+    1 fg=#53514D bg=#252422
+    1 fg=#54524C bg=#252422
+    1 fg=#55534F bg=#C1BFB9
+    1 fg=#583525 bg=#252422
+    1 fg=#593324 bg=#252422
+    1 fg=#593A27 bg=#5B3424
+    1 fg=#5D3424 bg=#4D3023
+    1 fg=#5D5B55 bg=#252422
+    1 fg=#5D5B56 bg=#252422
+    1 fg=#5F5D57 bg=#252422
+    1 fg=#61605C bg=#252422
+    1 fg=#666460 bg=#FFFFFE
+    1 fg=#673724 bg=#252422
+    1 fg=#683724 bg=#252422
+    1 fg=#696762 bg=#FFFFFF
+    1 fg=#696864 bg=#FFFFFF
+    1 fg=#6A6660 bg=#89857D
+    1 fg=#6A6964 bg=#252422
+    1 fg=#6B4229 bg=#9D4725
+    1 fg=#6C4329 bg=#252422
+    1 fg=#6C6A66 bg=#E4E1D9
+    1 fg=#6C6A66 bg=#FFFFFF
+    1 fg=#6D432A bg=#613524
+    1 fg=#6E3925 bg=#252422
+    1 fg=#6E6C68 bg=#E9E7DC
+    1 fg=#6F6B65 bg=#BFB9AE
+    1 fg=#706D66 bg=#BCB6AA
+    1 fg=#706E69 bg=#FFFFFD
+    1 fg=#706F6A bg=#252422
+    2 fg=#723A24 bg=#252422
+    1 fg=#73462B bg=#823F25
+    1 fg=#75472B bg=#A64A26
+    1 fg=#75716A bg=#252422
+    2 fg=#75746F bg=#252422
+    1 fg=#777673 bg=#FFFFFF
+    1 fg=#78482C bg=#D05729
+    1 fg=#7D7B75 bg=#252422
+    1 fg=#804C2C bg=#7D3D25
+    1 fg=#80807B bg=#FFFFFA
+    1 fg=#814C2D bg=#FA642A
+    1 fg=#814D2E bg=#252422
+    1 fg=#817F77 bg=#A09E97
+    1 fg=#84817B bg=#252422
+    1 fg=#858074 bg=#C0BAAF
+    1 fg=#86837B bg=#A4A39C
+    1 fg=#86847C bg=#A4A29B
+    1 fg=#86857F bg=#252422
+    1 fg=#89857E bg=#9C9A93
+    1 fg=#8A8883 bg=#252422
+    1 fg=#8D4225 bg=#252422
+    1 fg=#8F887B bg=#E7DFD1
+    1 fg=#8F8E8B bg=#F1F0EB
+    1 fg=#918F89 bg=#9C9993
+    1 fg=#928F89 bg=#252422
+    1 fg=#938C7F bg=#252422
+    1 fg=#964526 bg=#252422
+    1 fg=#965630 bg=#FF682C
+    1 fg=#98958C bg=#252422
+    1 fg=#98968F bg=#252422
+    1 fg=#994625 bg=#683824
+    1 fg=#99948B bg=#252422
+    1 fg=#9A9892 bg=#F8F5EB
+  127 fg=#9A9898 bg=#252422
+    1 fg=#9B4625 bg=#252422
+    1 fg=#9C4626 bg=#252422
+    1 fg=#A05B31 bg=#252422
+    1 fg=#A1A09B bg=#EFEDE4
+    1 fg=#A75C2F bg=#FF692D
+    1 fg=#A7A6A0 bg=#E9E6DC
+    1 fg=#A8A59F bg=#A7A59E
+    1 fg=#AAA7A0 bg=#A8A59F
+    1 fg=#AAA8A1 bg=#9E9C96
+    1 fg=#ADABA5 bg=#F4F3EE
+    1 fg=#AEABA5 bg=#605E5A
+    1 fg=#B0A693 bg=#66635D
+    1 fg=#B1A693 bg=#CEC7BB
+    1 fg=#B2B0A8 bg=#252422
+    1 fg=#B45E2A bg=#F6622A
+    1 fg=#B9B5A5 bg=#575651
+    1 fg=#BAAE98 bg=#D9D2C5
+    1 fg=#C0BDB6 bg=#CAC8C0
+    1 fg=#C16025 bg=#E35C28
+    1 fg=#C3B49A bg=#66635D
+    1 fg=#C3BCB0 bg=#252422
+    1 fg=#C6C5C5 bg=#FFFFFF
+    1 fg=#C7C0B4 bg=#252422
+    1 fg=#C85528 bg=#252422
+    1 fg=#CA6122 bg=#DC5927
+    1 fg=#CBCAC3 bg=#E4E3DE
+    1 fg=#CDCBC4 bg=#FFFFFF
+    1 fg=#D0611F bg=#904324
+    1 fg=#D0CFC9 bg=#252422
+    1 fg=#D1611E bg=#763B24
+    1 fg=#D1611E bg=#FE662B
+    1 fg=#D3621E bg=#FB642B
+    1 fg=#D4D2CA bg=#D7D5CC
+    1 fg=#D6651D bg=#D35929
+    1 fg=#D7D5CC bg=#D6D4CB
+    1 fg=#D7D5CC bg=#D7D5CC
+    1 fg=#D8D5CD bg=#DAD8D0
+    1 fg=#DAD7CF bg=#252422
+    1 fg=#DAD8CF bg=#DAD8CF
+    1 fg=#DAD8D0 bg=#CAC8C0
+    1 fg=#DAD8D0 bg=#D9D7CE
+    1 fg=#DDD6C9 bg=#252422
+    1 fg=#DEDCD2 bg=#CDCBC3
+    1 fg=#DFDBD3 bg=#252422
+    1 fg=#E3DCCE bg=#252422
+    1 fg=#E5E2DA bg=#252422
+    1 fg=#E6DED1 bg=#252422
+    1 fg=#E6E4DB bg=#252422
+    1 fg=#E75D28 bg=#252422
+    1 fg=#E8E6DE bg=#252422
+    1 fg=#E8E6E2 bg=#252422
+    1 fg=#E8E7E2 bg=#585751
+    1 fg=#EAE7DD bg=#252422
+    1 fg=#EAE7DD bg=#FAF7ED
+  750 fg=#EB5E28 bg=#252422
+    1 fg=#EBE9E4 bg=#FFFFFF
+    1 fg=#EC622B bg=#252422
+    1 fg=#ED5F28 bg=#252422
+    1 fg=#F0F0EF bg=#252422
+    1 fg=#F1EA98 bg=#FEFEF5
+    1 fg=#F1EA9A bg=#FFFFF6
+    1 fg=#F1EA9B bg=#F0F0E7
+    1 fg=#F4F1E8 bg=#EAE7DD
+    1 fg=#FBFAF5 bg=#FFFFFF
+    2 fg=#FC652B bg=#252422
+    1 fg=#FD652B bg=#252422
+    1 fg=#FD662C bg=#252422
+    1 fg=#FDFDFD bg=#FEFEFD
+    1 fg=#FEFEFE bg=#252422
+    1 fg=#FF662B bg=#252422
+    1 fg=#FF692D bg=#252422
+    1 fg=#FF6A2D bg=#252422
+    1 fg=#FF6C2E bg=#D95B2A
+    1 fg=#FFFCF2 bg=#FEFBF1
+    1 fg=#FFFCF2 bg=#FFFCF2
+    1 fg=#FFFFF6 bg=#F0EDE3
+    1 fg=#FFFFFC bg=#888680
+    3 fg=#FFFFFF bg=#252422
+    1 fg=#FFFFFF bg=#74726D
+    1 fg=#FFFFFF bg=#95948F
+    1 fg=#FFFFFF bg=#D0CEC5
+    1 fg=#FFFFFF bg=#FCFBF6
+ 1572 fg=- bg=#252422
+   33 fg=White bg=#252422
