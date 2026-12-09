@@ -24,7 +24,7 @@ Rust edition 2024. rust-toolchain.toml pins stable; rust-version equals the pin.
 quantum_vulnerable (broken by Shor or Grover) vs classically_broken (broken today). assess_risk order: classically_broken gives critical; else not quantum_vulnerable gives quantum-safe (skip Mosca); else Mosca urgency = (X+Y)/Z with critical at 1.0 or more, high at 0.8, medium at 0.5, else low. Parity with legacy/ecdat_core/risk_engine.py is tested.
 
 ## Errors and logging
-thiserror enums in core; anyhow only in the binary's main. Expected failures map to exit 2 or 3 with a one-line message. Diagnostics use tracing to stderr, off by default (ORION_LOG=debug).
+Diagnostics: -v prints extra detail to stderr; there is no logging framework.
 
 ## Performance
 Hot path is the per-file scan. Read bytes, validate UTF-8 once, no per-line allocation, compile every regex once into a shared RuleSet, prefilter with aho-corasick before any regex, parallelise per file with rayon, cap file size at 2 MiB, skip binaries. Every performance claim in docs comes from `cargo xtask bench`.
