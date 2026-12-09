@@ -10,7 +10,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crossterm::event::{KeyEvent, KeyModifiers};
+use crossterm::event::{KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 
 use orion_scan_core::cbom::{CbomOptions, to_cbom};
 use orion_scan_core::export::{to_html, to_json, to_markdown, to_sarif, to_summary};
@@ -22,8 +22,10 @@ use crate::tui::keymap::{self, Action};
 use crate::tui::runner::Outcome;
 use crate::tui::screens::dashboard::aggregate::{self, WhatIf};
 use crate::tui::screens::dashboard::view::{
-    ColumnFilter, LayoutMode, Tab, View, findings_rows, layout_mode,
+    ColumnFilter, LayoutMode, Tab, View, findings_rows, layout_mode, visible_window,
 };
+use crate::tui::screens::dashboard::widgets::tabs::tab_slots;
+use crate::tui::screens::dashboard::{list_area, split};
 use crate::ui::sanitize::safe_display;
 
 /// The screens of the foundation state machine.
@@ -516,7 +518,7 @@ pub fn update(state: &mut AppState, event: AppEvent) -> Vec<Command> {
             Vec::new()
         }
         AppEvent::Key(key) => handle_key(state, &key),
-        AppEvent::Mouse(_) => Vec::new(),
+        AppEvent::Mouse(mouse) => handle_mouse(state, &mouse),
         AppEvent::Resize(columns, rows) => {
             state.width = columns;
             state.height = rows;
@@ -617,6 +619,126 @@ fn handle_key(state: &mut AppState, key: &KeyEvent) -> Vec<Command> {
             Some(action) => apply_action(state, action, key),
             None => Vec::new(),
         },
+    }
+}
+
+/// Route one mouse event on the dashboard.
+///
+/// The wheel moves the focused list (the active tab's rows). A left click on a
+/// tab label selects that tab; a left click on a data row selects it. The
+/// header, the risk panel, the detail pane and every other area are inert, so
+/// a stray click can never move the selection.
+fn handle_mouse(state: &mut AppState, mouse: &MouseEvent) -> Vec<Command> {
+    if state.screen != Screen::Dashboard || state.overlay.is_some() || state.filter_edit.is_some() {
+        return Vec::new();
+    }
+
+    let mode = layout_mode(state.width, state.height);
+    if mode == LayoutMode::TooSmall || (mode == LayoutMode::Narrow && state.detail_open) {
+        return Vec::new();
+    }
+    let area = ratatui::layout::Rect::new(0, 0, state.width, state.height);
+
+    match mouse.kind {
+        MouseEventKind::ScrollDown => {
+            scroll_focused_list(state, 1);
+            Vec::new()
+        }
+        MouseEventKind::ScrollUp => {
+            scroll_focused_list(state, -1);
+            Vec::new()
+        }
+        MouseEventKind::Down(MouseButton::Left) => {
+            let areas = split(mode, area);
+            if mouse.row == areas.tabs.y && click_tab(state, mouse.column, areas.tabs) {
+                return Vec::new();
+            }
+            click_row(state, mouse, mode, area);
+            Vec::new()
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Select a tab when `column` falls inside one of its label slots.
+fn click_tab(state: &mut AppState, column: u16, tabs: ratatui::layout::Rect) -> bool {
+    let Some(relative) = column.checked_sub(tabs.x) else {
+        return false;
+    };
+    for slot in tab_slots() {
+        let end = slot.x.saturating_add(slot.width);
+        if relative >= slot.x && relative < end {
+            if slot.tab.enabled() {
+                state.tab = slot.tab.index();
+            }
+            return true;
+        }
+    }
+    false
+}
+
+/// Select the data row under a click when it lands on the active tab's table.
+fn click_row(
+    state: &mut AppState,
+    mouse: &MouseEvent,
+    mode: LayoutMode,
+    area: ratatui::layout::Rect,
+) {
+    let Some(tab) = current_tab(state) else {
+        return;
+    };
+    let Some(list) = list_area(tab, mode, area) else {
+        return;
+    };
+    if mouse.column < list.x
+        || mouse.column >= list.right()
+        || mouse.row < list.y
+        || mouse.row >= list.bottom()
+    {
+        return;
+    }
+    // The first row is the table header, not a selectable finding.
+    if mouse.row == list.y {
+        return;
+    }
+    let row = usize::from(mouse.row - list.y - 1);
+    match tab {
+        Tab::Findings => {
+            let rows = usize::from(list.height.saturating_sub(1));
+            let total = state.view.indices.len();
+            if rows == 0 || total == 0 {
+                return;
+            }
+            let (start, end) = visible_window(total, selected_row(state), rows);
+            if start + row < end {
+                set_selected_row(state, start + row);
+            }
+        }
+        Tab::Algorithms | Tab::Files | Tab::Rules => {
+            let rows = usize::from(list.height.saturating_sub(1)).max(1);
+            let total = summary_row_count(state, tab);
+            if total == 0 {
+                return;
+            }
+            let selected = summary_row(state, tab).min(total - 1);
+            let (start, end) = visible_window(total, Some(selected), rows);
+            if start + row < end {
+                set_summary_row(state, tab, start + row);
+            }
+        }
+        Tab::Mosca => {}
+    }
+}
+
+/// Move the focused list one row in `direction`. The Mosca tab has sliders,
+/// not rows, so the wheel does nothing there.
+fn scroll_focused_list(state: &mut AppState, direction: isize) {
+    match current_tab(state) {
+        Some(Tab::Findings) | None => move_selection(state, direction),
+        Some(tab @ (Tab::Algorithms | Tab::Files | Tab::Rules)) => {
+            move_summary(state, tab, direction);
+        }
+        Some(Tab::Mosca) => {}
     }
 }
 
@@ -1312,7 +1434,7 @@ fn refresh_view(state: &mut AppState) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crossterm::event::KeyCode;
+    use crossterm::event::{KeyCode, MouseButton, MouseEvent, MouseEventKind};
     use orion_scan_core::model::{
         AssetType, Context, Finding, FindingSpec, Method, Recommendation, Risk, RiskLevel,
         ScanReport,
@@ -2052,6 +2174,97 @@ mod tests {
         );
         assert_eq!(state.screen, Screen::Dashboard);
         state
+    }
+
+    fn mouse(kind: MouseEventKind, column: u16, row: u16) -> AppEvent {
+        AppEvent::Mouse(MouseEvent {
+            kind,
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        })
+    }
+
+    #[test]
+    fn tui_mouse_wheel_moves_the_focused_findings_list() {
+        let mut state = dashboard_state();
+        let first = state.selected.clone();
+        let _ = update(&mut state, mouse(MouseEventKind::ScrollDown, 40, 10));
+        assert_ne!(state.selected, first, "wheel down must move the selection");
+        let second = state.selected.clone();
+        let _ = update(&mut state, mouse(MouseEventKind::ScrollUp, 40, 10));
+        assert_eq!(state.selected, first, "wheel up must move back");
+        assert_ne!(state.selected, second);
+    }
+
+    #[test]
+    fn tui_mouse_wheel_moves_the_focused_summary_list() {
+        let mut state = dashboard_state();
+        go_to_tab(&mut state, Tab::Algorithms.index());
+        let _ = update(&mut state, mouse(MouseEventKind::ScrollDown, 40, 10));
+        assert_eq!(state.tab_rows[Tab::Algorithms.index()], 1);
+        let _ = update(&mut state, mouse(MouseEventKind::ScrollUp, 40, 10));
+        assert_eq!(state.tab_rows[Tab::Algorithms.index()], 0);
+    }
+
+    #[test]
+    fn tui_mouse_left_click_selects_a_tab_label() {
+        let mut state = dashboard_state();
+        let area = ratatui::layout::Rect::new(0, 0, state.width, state.height);
+        let areas = split(layout_mode(state.width, state.height), area);
+        let files = tab_slots()[Tab::Files.index()];
+        let click = mouse(
+            MouseEventKind::Down(MouseButton::Left),
+            areas.tabs.x.saturating_add(files.x),
+            areas.tabs.y,
+        );
+        let _ = update(&mut state, click);
+        assert_eq!(state.tab, Tab::Files.index());
+    }
+
+    #[test]
+    fn tui_mouse_left_click_selects_a_findings_row() {
+        let mut state = dashboard_state();
+        let area = ratatui::layout::Rect::new(0, 0, state.width, state.height);
+        let table = split(layout_mode(state.width, state.height), area).table;
+        // Row 1 is the second data row under the table header.
+        let _ = update(
+            &mut state,
+            mouse(
+                MouseEventKind::Down(MouseButton::Left),
+                table.x.saturating_add(2),
+                table.y.saturating_add(2),
+            ),
+        );
+        let expected = state
+            .view
+            .indices
+            .get(1)
+            .and_then(|&index| state.findings().get(index))
+            .map(|scored| scored.finding.id.clone());
+        assert_eq!(state.selected, expected);
+    }
+
+    #[test]
+    fn tui_mouse_left_click_on_chrome_or_outside_does_nothing() {
+        let mut state = dashboard_state();
+        let before = state.selected.clone();
+        let area = ratatui::layout::Rect::new(0, 0, state.width, state.height);
+        let areas = split(layout_mode(state.width, state.height), area);
+        let tab_count = state.tab;
+        for (column, row) in [
+            (2, 0),                                   // header
+            (2, areas.table.y),                       // table header
+            (areas.panel.x + 2, areas.panel.y + 2),   // risk panel
+            (areas.table.right(), areas.table.y + 2), // just past the table
+        ] {
+            let _ = update(
+                &mut state,
+                mouse(MouseEventKind::Down(MouseButton::Left), column, row),
+            );
+            assert_eq!(state.selected, before, "click at ({column}, {row})");
+            assert_eq!(state.tab, tab_count);
+        }
     }
 
     fn selected_id(state: &AppState) -> Option<&str> {

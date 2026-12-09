@@ -100,6 +100,19 @@ pub fn render(
     render_pane(frame, pane, selected_rule, theme);
 }
 
+/// The rule-table rectangle above the recommendation pane, shared with pointer
+/// hit-testing so clicks land on the rows the renderer actually paints.
+#[must_use]
+pub fn table_area(area: Rect) -> Rect {
+    if area.height <= 3 {
+        return area;
+    }
+    let pane_height = PANE_ROWS.min(area.height.saturating_sub(3));
+    let [table, _pane] =
+        Layout::vertical([Constraint::Fill(1), Constraint::Length(pane_height)]).areas(area);
+    table
+}
+
 fn columns() -> Vec<Column> {
     vec![
         Column {

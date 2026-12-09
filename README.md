@@ -26,7 +26,7 @@
 <p align="center">
   <a href="docs/RULES.md"><img src="https://img.shields.io/static/v1?label=rules&message=22&color=CCC5B9&labelColor=403D39&style=flat-square" alt="rules: 22"></a>
   <a href="#what-orion-finds"><img src="https://img.shields.io/static/v1?label=languages&message=9&color=CCC5B9&labelColor=403D39&style=flat-square" alt="languages: 9"></a>
-  <a href="docs/PERFORMANCE.md"><img src="https://img.shields.io/static/v1?label=speed&message=162x%20vs%20ECDAT&color=CCC5B9&labelColor=403D39&style=flat-square" alt="speed: 162x vs ECDAT"></a>
+  <a href="docs/PERFORMANCE.md"><img src="https://img.shields.io/static/v1?label=speed&message=161x%20vs%20ECDAT&color=CCC5B9&labelColor=403D39&style=flat-square" alt="speed: 161x vs ECDAT"></a>
   <a href="#privacy-and-trust"><img src="https://img.shields.io/static/v1?label=offline&message=no%20telemetry&color=CCC5B9&labelColor=403D39&style=flat-square" alt="offline: no telemetry"></a>
   <a href="#credits-and-license"><img src="https://img.shields.io/static/v1?label=SIH%202026%20internal%20round&message=1st%20place&color=EB5E28&labelColor=403D39&style=flat-square" alt="SIH 2026 internal round: 1st place"></a>
 </p>
@@ -72,6 +72,59 @@ orion scan . -f cbom -o cbom.json  # write a CycloneDX 1.6 CBOM
 orion explain RSA                  # explain an algorithm in plain English
 ```
 
+## Dashboard
+
+`orion tui` opens a full-screen dashboard with dark and light themes taken from the Orion logo; `ORION_REDUCED_MOTION=1` or `--no-motion` turns animation off.
+
+![Terminal recording: the Orion dashboard with findings, tabs, theme switching and the help overlay](docs/media/orion-tui.gif)
+
+### Keymap
+
+| Scope | Key | Action |
+| --- | --- | --- |
+| Everywhere | `q` | Quit |
+| Everywhere | `Ctrl-C` | Quit (interrupt) |
+| Everywhere | `?` | Toggle help |
+| Everywhere | `t` | Cycle theme |
+| Everywhere | `m` | Toggle motion |
+| Everywhere | `Ctrl-P` | Command palette |
+| Splash | `Enter` | Scan the target |
+| Splash | `d` | Scan the demo project |
+| Splash | `h` | Recent scans |
+| Splash | `Ctrl-O` | Browse folders |
+| Scanning | `Esc` | Cancel the scan |
+| Scanning | `r` | Retry the scan |
+| Scanning | `b` | Back to the start |
+| Dashboard | `Esc` | Close the overlay |
+| Dashboard | `Enter` | Open row / detail pane |
+| Dashboard | `Left` | Slider: minus one year (Mosca) |
+| Dashboard | `Right` | Slider: plus one year (Mosca) |
+| Dashboard | `0` | Reset the what-if sliders (Mosca) |
+| Dashboard | `1` | Tab: Findings |
+| Dashboard | `2` | Tab: Algorithms |
+| Dashboard | `3` | Tab: Files |
+| Dashboard | `4` | Tab: Mosca |
+| Dashboard | `5` | Tab: Rules |
+| Dashboard | `j` | Move down |
+| Dashboard | `Down` | Move down |
+| Dashboard | `k` | Move up |
+| Dashboard | `Up` | Move up |
+| Dashboard | `g` | First finding |
+| Dashboard | `Home` | First finding |
+| Dashboard | `G` | Last finding |
+| Dashboard | `End` | Last finding |
+| Dashboard | `PgUp` | Page up |
+| Dashboard | `PgDn` | Page down |
+| Dashboard | `Tab` | Next enabled tab |
+| Dashboard | `Shift-Tab` | Previous enabled tab |
+| Dashboard | `f` | Cycle the risk filter |
+| Dashboard | `s` | Cycle the sort order |
+| Dashboard | `n` | New scan |
+| Dashboard | `r` | Rescan (keep filters and tab) |
+| Dashboard | `e` | Export the results |
+| Dashboard | `/` | Filter rows (case-insensitive) |
+| Dashboard | `y` | Copy file:line |
+
 ## What Orion finds
 
 <!-- stats:begin -->
@@ -79,7 +132,7 @@ orion explain RSA                  # explain an algorithm in plain English
 - languages: 9 — python, javascript, typescript, java, go, c, cpp, rust, config
 - manifest ecosystems: 5 — cargo, go, maven, npm, pypi
 - output formats: 7 — pretty, json, cbom, sarif, markdown, html, summary
-- speed: 162.1× faster than the Python ECDAT on the large corpus (5725 files)
+- speed: 161.5× faster than the Python ECDAT on the large corpus (5725 files)
 <!-- stats:end -->
 
 | Layer | What Orion looks at |

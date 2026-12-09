@@ -404,6 +404,7 @@ pub(crate) fn check(root: &Path) -> Result<CheckReport> {
 
     let help = HelpIndex::from_cli();
     check_commands(readme, &help, &mut report.violations);
+    check_keymap(root, readme, &mut report.violations);
 
     let package = match read_package_section(root) {
         Ok(package) => Some(package),
@@ -1134,6 +1135,159 @@ fn flags_from_help(text: &str) -> BTreeSet<String> {
     flags
 }
 
+/// Check that every key named in the README dashboard keymap table is bound
+/// in `tui/keymap.rs`. The table is hand-written documentation; this keeps it
+/// from drifting away from the single source of truth.
+fn check_keymap(root: &Path, readme: &str, violations: &mut Vec<String>) {
+    let Some(section) = dashboard_section(readme) else {
+        violations.push("README.md: missing the `## Dashboard` section".to_owned());
+        return;
+    };
+    let rows = keymap_table_keys(section);
+    if rows.is_empty() {
+        violations.push(
+            "README.md: the Dashboard keymap table lists no keys (expected `| Scope | Key | Action |`)"
+                .to_owned(),
+        );
+        return;
+    }
+
+    let path = root.join("crates/orion-scan/src/tui/keymap.rs");
+    let source = match fs::read_to_string(&path) {
+        Ok(source) => source,
+        Err(error) => {
+            violations.push(format!(
+                "{}: cannot read the keymap source: {error}",
+                relative_label(root, &path)
+            ));
+            return;
+        }
+    };
+    let bound = keymap_labels(&source);
+    for key in rows {
+        if !bound.contains(&key) {
+            violations.push(format!(
+                "README.md: keymap key `{key}` is not bound in tui/keymap.rs"
+            ));
+        }
+    }
+}
+
+/// The text of the `## Dashboard` section, up to the next level-two heading.
+fn dashboard_section(readme: &str) -> Option<&str> {
+    let start = readme
+        .lines()
+        .scan(0usize, |offset, line| {
+            let current = *offset;
+            *offset += line.len() + 1;
+            Some((current, line))
+        })
+        .find(|(_, line)| line.trim() == "## Dashboard")
+        .map(|(offset, _)| offset)?;
+    let after_heading = &readme[start..];
+    let body_start = after_heading
+        .find('\n')
+        .map_or(after_heading.len(), |end| end + 1);
+    let body = &after_heading[body_start..];
+    let end = body
+        .lines()
+        .scan(0usize, |offset, line| {
+            let current = *offset;
+            *offset += line.len() + 1;
+            Some((current, line))
+        })
+        .find(|(_, line)| line.starts_with("## "))
+        .map(|(offset, _)| offset)
+        .unwrap_or(body.len());
+    Some(&body[..end])
+}
+
+/// Keys in the three-column keymap table: the middle cell must be a single
+/// backticked token, which distinguishes data rows from the header/divider.
+fn keymap_table_keys(section: &str) -> Vec<String> {
+    let mut keys = Vec::new();
+    for line in section.lines() {
+        let trimmed = line.trim();
+        if !(trimmed.starts_with('|') && trimmed.ends_with('|')) {
+            continue;
+        }
+        let cells: Vec<&str> = trimmed.split('|').map(str::trim).collect();
+        if cells.len() != 5 {
+            continue;
+        }
+        let key = cells[2];
+        if let Some(key) = key.strip_prefix('`').and_then(|key| key.strip_suffix('`'))
+            && !key.is_empty()
+            && key != "Key"
+        {
+            keys.push(key.to_owned());
+        }
+    }
+    keys
+}
+
+/// Labels the keymap source binds, parsed from `KeySpec::char`, `ctrl` and
+/// `named` constructors so no TUI code has to live in the xtask crate.
+fn keymap_labels(source: &str) -> BTreeSet<String> {
+    let mut labels = BTreeSet::new();
+    let mut rest = source;
+    const MARKER: &str = "KeySpec::";
+    while let Some(index) = rest.find(MARKER) {
+        let after = &rest[index + MARKER.len()..];
+        let end = after.find('\n').unwrap_or(after.len());
+        if let Some(label) = key_spec_label(&after[..end]) {
+            labels.insert(label);
+        }
+        rest = &after[end..];
+    }
+    labels
+}
+
+/// One label from a `KeySpec::...` constructor, mirroring `KeySpec::label`.
+fn key_spec_label(snippet: &str) -> Option<String> {
+    let quoted = |rest: &str| -> Option<char> {
+        let start = rest.find('\'')? + 1;
+        rest[start..].chars().next()
+    };
+    if let Some(rest) = snippet.strip_prefix("char(") {
+        return quoted(rest).map(|value| {
+            if value == ' ' {
+                "Space".to_owned()
+            } else {
+                value.to_string()
+            }
+        });
+    }
+    if let Some(rest) = snippet.strip_prefix("ctrl(") {
+        return quoted(rest).map(|value| format!("Ctrl-{}", value.to_ascii_uppercase()));
+    }
+    if let Some(rest) = snippet.strip_prefix("named(") {
+        let rest = rest.strip_prefix("KeyCode::")?;
+        let name: String = rest
+            .chars()
+            .take_while(|character| character.is_ascii_alphanumeric())
+            .collect();
+        return match name.as_str() {
+            "Enter" => Some("Enter".to_owned()),
+            "Esc" => Some("Esc".to_owned()),
+            "Tab" => Some("Tab".to_owned()),
+            "BackTab" => Some("Shift-Tab".to_owned()),
+            "Left" => Some("Left".to_owned()),
+            "Right" => Some("Right".to_owned()),
+            "Up" => Some("Up".to_owned()),
+            "Down" => Some("Down".to_owned()),
+            "Home" => Some("Home".to_owned()),
+            "End" => Some("End".to_owned()),
+            "PageUp" => Some("PgUp".to_owned()),
+            "PageDown" => Some("PgDn".to_owned()),
+            "Backspace" => Some("Backspace".to_owned()),
+            "Delete" => Some("Delete".to_owned()),
+            _ => None,
+        };
+    }
+    None
+}
+
 fn check_commands(readme: &str, help: &HelpIndex, violations: &mut Vec<String>) {
     for block in bash_blocks(readme) {
         for line in shell_logical_lines(&block) {
@@ -1364,12 +1518,22 @@ mod tests {
             .expect("write guide");
             fs::write(root.join("docs/RULES.md"), "# Rules\n").expect("write rules");
             fs::write(root.join("docs/logo.png"), b"png").expect("write image");
+            fs::create_dir_all(root.join("crates/orion-scan/src/tui"))
+                .expect("create fixture keymap directory");
+            fs::write(
+                root.join("crates/orion-scan/src/tui/keymap.rs"),
+                "pub const KEYMAP: &[KeyBinding] = &[\n\
+                 KeyBinding { scope: Scope::Global, key: KeySpec::char('q'), label: \"Quit\", action: Action::Quit },\n\
+                 KeyBinding { scope: Scope::Global, key: KeySpec::char('?'), label: \"Toggle help\", action: Action::ToggleHelp },\n\
+                 ];\n",
+            )
+            .expect("write fixture keymap");
 
             let fixture = Self { root };
             let stats = render_stats(&fixture.root).expect("render stats");
             let badges = render_badges(&fixture.root).expect("render badges");
             fixture.write_readme(&format!(
-                "# Fixture\n\n<!-- badges:begin -->\n{badges}<!-- badges:end -->\n\n## Install\n\n<!-- install:begin -->\n```bash\ncargo install --git https://github.com/example/orion orion-scan\n```\n<!-- install:end -->\n\n## What it finds\n\n<!-- stats:begin -->\n{stats}<!-- stats:end -->\n\n[Guide](docs/guide.md)\n\n![Logo](docs/logo.png)\n\n```bash\norion scan . --fail-on high\norion rules list\n```\n"
+                "# Fixture\n\n<!-- badges:begin -->\n{badges}<!-- badges:end -->\n\n## Install\n\n<!-- install:begin -->\n```bash\ncargo install --git https://github.com/example/orion orion-scan\n```\n<!-- install:end -->\n\n## Quick start\n\n```bash\norion demo\n```\n\n## Dashboard\n\nThe fixture dashboard.\n\n### Keymap\n\n| Scope | Key | Action |\n| --- | --- | --- |\n| Everywhere | `q` | Quit |\n| Everywhere | `?` | Toggle help |\n\n## What it finds\n\n<!-- stats:begin -->\n{stats}<!-- stats:end -->\n\n[Guide](docs/guide.md)\n\n![Logo](docs/logo.png)\n\n```bash\norion scan . --fail-on high\norion rules list\n```\n"
             ));
             fixture
         }
@@ -1568,6 +1732,19 @@ mod tests {
         assert_violation(&violations, "`orion frobnicate` is not a real subcommand");
         assert_violation(&violations, "--definitely-not-a-flag");
         assert_violation(&violations, "has no flag `--version`");
+    }
+
+    #[test]
+    fn readme_keymap_keys_must_exist_in_the_keymap_source() {
+        let fixture = Fixture::new("keymap-missing");
+        let readme = fixture.readme().replace(
+            "| Everywhere | `?` | Toggle help |",
+            "| Everywhere | `z` | Not bound |",
+        );
+        fixture.write_readme(&readme);
+
+        let violations = fixture.violations();
+        assert_violation(&violations, "keymap key `z` is not bound in tui/keymap.rs");
     }
 
     #[test]

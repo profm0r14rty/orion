@@ -71,11 +71,15 @@ fn run_tui(args: &TuiArgs) -> ExitStatus {
     // `crossterm::terminal::size` reports (columns, rows); any failure falls
     // back to a legacy 80x24, which resize events correct immediately.
     let (width, height) = crossterm::terminal::size().unwrap_or((80, 24));
+    let env = crate::ui::env::UiEnv::from_process();
+    // `--no-motion`, ORION_ANIM=0 and ORION_REDUCED_MOTION=1 all turn the
+    // animation (and the splash) off.
+    let motion = !args.no_motion && env.anim && !env.reduced_motion;
     let mut state = AppState::new(
         args.path.clone(),
         args.demo,
         theme_of(args.theme),
-        !args.no_motion,
+        motion,
         width,
         height,
     );
@@ -86,8 +90,7 @@ fn run_tui(args: &TuiArgs) -> ExitStatus {
     } else {
         None
     };
-    let mut splash = Splash::new(!args.no_motion);
-    let env = crate::ui::env::UiEnv::from_process();
+    let mut splash = Splash::new(motion);
     let ascii = env.ascii;
     let hints = !env.no_hints;
 
@@ -256,7 +259,7 @@ fn event_loop(
     use ratatui::Terminal;
     use ratatui::backend::CrosstermBackend;
 
-    use crate::tui::event::{AppEvent, TICK_INTERVAL};
+    use crate::tui::event::AppEvent;
     use crate::tui::runner::{RunnerHandle, ScanOptions, start_scan};
     use crate::tui::state::{Command, Screen, finish_splash};
     use crate::tui::terminal::shutdown_requested;
@@ -283,6 +286,13 @@ fn event_loop(
     let mut dashboard: Option<crate::tui::screens::dashboard::Dashboard> = None;
     let mut last_theme = resolved_theme(state.theme, scheme, ascii);
     let mut theme_fade: Option<(crate::ui::theme::Theme, std::time::Duration)> = None;
+    // The first frame is always painted; afterwards only input, worker events
+    // and animation ticks make the screen dirty.
+    let mut dirty = true;
+
+    // `args` is only read by the debug-build panic hook below.
+    #[cfg(not(debug_assertions))]
+    let _ = args;
 
     loop {
         // An external SIGINT/SIGTERM (or the process-wide Ctrl-C flag) stops
@@ -313,74 +323,82 @@ fn event_loop(
             ));
         }
 
-        let now = Instant::now();
-        let dt = now.duration_since(last_frame).min(MAX_STEP);
-        last_frame = now;
+        if dirty {
+            let now = Instant::now();
+            let dt = now.duration_since(last_frame).min(MAX_STEP);
+            last_frame = now;
 
-        // A theme change starts a short cross-fade when motion is on; with
-        // motion off the new palette is used immediately.
-        let target = resolved_theme(state.theme, scheme, ascii);
-        if target.id != last_theme.id {
-            theme_fade = if state.motion {
-                Some((last_theme, std::time::Duration::ZERO))
-            } else {
-                None
-            };
-            last_theme = target;
-        }
-        if !state.motion {
-            theme_fade = None;
-        }
-        let theme = match &mut theme_fade {
-            Some((from, elapsed)) => {
-                *elapsed = elapsed.saturating_add(dt);
-                let progress = if THEME_FADE.is_zero() {
-                    1.0
+            // A theme change starts a short cross-fade when motion is on; with
+            // motion off the new palette is used immediately.
+            let target = resolved_theme(state.theme, scheme, ascii);
+            if target.id != last_theme.id {
+                theme_fade = if state.motion {
+                    Some((last_theme, std::time::Duration::ZERO))
                 } else {
-                    f64::from(u32::try_from(elapsed.as_millis()).unwrap_or(u32::MAX))
-                        / f64::from(u32::try_from(THEME_FADE.as_millis()).unwrap_or(1))
+                    None
                 };
-                if progress >= 1.0 {
-                    theme_fade = None;
-                    target
-                } else {
-                    from.cross_fade(target, progress)
+                last_theme = target;
+            }
+            if !state.motion {
+                theme_fade = None;
+            }
+            let theme = match &mut theme_fade {
+                Some((from, elapsed)) => {
+                    *elapsed = elapsed.saturating_add(dt);
+                    let progress = if THEME_FADE.is_zero() {
+                        1.0
+                    } else {
+                        f64::from(u32::try_from(elapsed.as_millis()).unwrap_or(u32::MAX))
+                            / f64::from(u32::try_from(THEME_FADE.as_millis()).unwrap_or(1))
+                    };
+                    if progress >= 1.0 {
+                        theme_fade = None;
+                        target
+                    } else {
+                        from.cross_fade(target, progress)
+                    }
+                }
+                None => target,
+            };
+
+            if state.screen == Screen::Splash {
+                if let Err(error) = terminal.draw(|frame| {
+                    let area = frame.area();
+                    splash.frame(frame.buffer_mut(), area, &theme, dt);
+                }) {
+                    ui::report_error(&format!("could not draw the splash: {error}"));
+                    return ExitStatus::Runtime;
+                }
+                if splash.is_finished() {
+                    finish_splash(state);
+                    splash.dismiss();
+                }
+            } else {
+                splash.dismiss();
+                if let Err(error) = terminal.draw(|frame| {
+                    draw_screen(frame, state, &theme, dt, &mut dashboard, hints);
+                }) {
+                    ui::report_error(&format!("could not draw the screen: {error}"));
+                    return ExitStatus::Runtime;
                 }
             }
-            None => target,
-        };
 
-        if state.screen == Screen::Splash {
-            if let Err(error) = terminal.draw(|frame| {
-                let area = frame.area();
-                splash.frame(frame.buffer_mut(), area, &theme, dt);
-            }) {
-                ui::report_error(&format!("could not draw the splash: {error}"));
-                return ExitStatus::Runtime;
-            }
-            if splash.is_finished() {
-                finish_splash(state);
-                splash.dismiss();
-            }
-        } else {
-            splash.dismiss();
-            if let Err(error) =
-                terminal.draw(|frame| draw_screen(frame, state, &theme, dt, &mut dashboard, hints))
-            {
-                ui::report_error(&format!("could not draw the screen: {error}"));
-                return ExitStatus::Runtime;
+            #[cfg(debug_assertions)]
+            if args.debug_panic {
+                // The only deliberate panic outside tests, required by the TUI
+                // lifecycle design: it must prove the composed hook restores the
+                // terminal before `crate::panic` reports the crash and exits 3.
+                panic!("orion tui --debug-panic: deliberately panicking after the first frame");
             }
         }
 
-        #[cfg(debug_assertions)]
-        if args.debug_panic {
-            // The only deliberate panic outside tests, required by the TUI
-            // lifecycle design: it must prove the composed hook restores the
-            // terminal before `crate::panic` reports the crash and exits 3.
-            panic!("orion tui --debug-panic: deliberately panicking after the first frame");
-        }
-        match events.recv_timeout(TICK_INTERVAL) {
+        // Only an effect needs frames; an idle dashboard waits for input and
+        // redraws nothing when the timeout expires.
+        let active = effects_active(state, splash, dashboard.as_ref(), theme_fade.is_some());
+        events.set_active(active);
+        match events.recv_timeout(crate::tui::event::poll_timeout(active)) {
             Ok(event) => {
+                let tick = matches!(event, AppEvent::Tick);
                 for command in crate::tui::state::update(state, event) {
                     match command {
                         Command::Quit => {
@@ -448,13 +466,40 @@ fn event_loop(
                 {
                     drop(handle);
                 }
+
+                // Ticks only advance effects; input always repaints.
+                dirty = !tick || active;
             }
-            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Timeout) => dirty = false,
             Err(RecvTimeoutError::Disconnected) => {
                 ui::report_error("the dashboard event pump stopped unexpectedly");
                 return ExitStatus::Runtime;
             }
         }
+    }
+}
+
+/// Whether the current screen has an animation, fade or aged toast that needs
+/// the 33 ms frame clock. A settled dashboard is idle.
+#[cfg(feature = "tui")]
+fn effects_active(
+    state: &AppState,
+    splash: &crate::tui::splash::Splash,
+    dashboard: Option<&crate::tui::screens::dashboard::Dashboard>,
+    theme_fading: bool,
+) -> bool {
+    match state.screen {
+        Screen::Splash => splash.is_animating(),
+        // Progress counters move on every tick until the worker reports.
+        Screen::Scanning => true,
+        Screen::Dashboard => {
+            state.toast.is_some()
+                || theme_fading
+                || (state.motion
+                    && dashboard
+                        .is_some_and(crate::tui::screens::dashboard::Dashboard::is_animating))
+        }
+        Screen::Error => false,
     }
 }
 

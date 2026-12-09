@@ -315,6 +315,12 @@ impl Splash {
         self.finished || self.elapsed >= SPLASH_LENGTH
     }
 
+    /// Whether the splash timeline is still producing new frames.
+    #[must_use]
+    pub fn is_animating(&self) -> bool {
+        self.enabled && !self.is_finished()
+    }
+
     /// End the splash at once and leave the static lockup on screen.
     pub fn dismiss(&mut self) {
         self.finished = true;

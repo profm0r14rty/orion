@@ -221,6 +221,18 @@ impl Dashboard {
         self.motion = motion;
     }
 
+    /// Whether the next frames would visibly change: a bar grow/re-filter or
+    /// a tab underline still gliding. The event loop uses this to choose
+    /// between a 33 ms tick and the idle wait.
+    #[must_use]
+    pub fn is_animating(&self) -> bool {
+        if !self.motion {
+            return false;
+        }
+        let bar_window = if self.growing { BAR_GROW } else { BAR_REFILTER };
+        self.bar_elapsed < bar_window || self.glide_elapsed < TAB_GLIDE
+    }
+
     /// Advance the clock by `dt` and draw one frame.
     pub fn frame(
         &mut self,
@@ -454,6 +466,23 @@ fn summary_area(areas: &Areas) -> Rect {
     match areas.detail {
         Some(detail) => areas.table.union(detail),
         None => areas.table,
+    }
+}
+
+/// The table rectangle a tab's pointer hit-testing uses, including its header
+/// row. `Mosca` has no row list and a too-small terminal paints no table, so
+/// both return `None`.
+#[must_use]
+pub fn list_area(tab: Tab, mode: LayoutMode, area: Rect) -> Option<Rect> {
+    if mode == LayoutMode::TooSmall {
+        return None;
+    }
+    let areas = split(mode, area);
+    match tab {
+        Tab::Findings => Some(areas.table),
+        Tab::Algorithms | Tab::Files => Some(summary_area(&areas)),
+        Tab::Mosca => None,
+        Tab::Rules => Some(rules::table_area(summary_area(&areas))),
     }
 }
 
