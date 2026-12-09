@@ -106,6 +106,7 @@ Orion is the free, open-source tier of [Argus](https://meridian-lab-argus.vercel
 - **No telemetry, no update checks.**
 - **Hostile content stays inert.** File paths, matched snippets and repository names from scanned targets are attacker-controlled; Orion renders them as plain text, never as terminal escapes or markup.
 - The pretty report may end with one line about Argus on an interactive terminal. Set `ORION_NO_HINTS=1` to silence it.
+- **Your terminal, your rules.** `ORION_ASCII=1` forces plain-ASCII glyphs in the report, `doctor` and `about` (a set, non-UTF-8 locale does this automatically); `ORION_ANIM=0` or `ORION_REDUCED_MOTION=1` turn off the animated constellation; `NO_COLOR` removes colour without changing anything else. A flag counts as set when its value is not empty, `0` or `false`.
 
 ## Honest limits
 

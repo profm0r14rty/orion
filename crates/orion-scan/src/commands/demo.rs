@@ -24,6 +24,7 @@ use crate::exit::ExitStatus;
 use crate::ui;
 use crate::ui::RenderOptions;
 use crate::ui::console::{self, Out};
+use crate::ui::env::UiEnv;
 use crate::ui::sanitize::safe_display;
 
 /// The bundled sample project, embedded from the binary crate's assets.
@@ -83,10 +84,11 @@ fn execute(args: &DemoArgs, quiet: bool) -> Result<ExitStatus, Failure> {
     report.findings = score(&scanned.findings, &rules, &RiskOptions::default());
     report.sort_findings();
 
+    let env = UiEnv::from_process();
     let options = RenderOptions {
         width: console::width(),
         colour: console::colour_depth(),
-        ascii: !cfg!(unix),
+        ascii: env.ascii || !cfg!(unix),
         detail: false,
         limit: args.limit,
         fail_on: None,

@@ -1,10 +1,15 @@
 //! Risk bars, the exit-code hint, the empty-report message and the stderr
 //! upsell line.
+//!
+//! The gate for the upsell line, [`should_print_hint`], is defined once in
+//! [`super::env`] and re-exported here because the hint is a footer concern.
 
 use orion_scan_core::model::{RiskLevel, ScanReport};
 
 use super::{RISK_ORDER, RenderOptions, pad_right, paint, risk_colour, risk_rank};
 use crate::cli::FailOn;
+
+pub use super::env::should_print_hint;
 
 /// Width of the footer's level-name column.
 const LABEL_WIDTH: usize = 12;
@@ -155,7 +160,9 @@ mod tests {
 
     use super::super::RenderOptions;
     use super::super::console::ColourDepth;
-    use super::{render_empty, upsell_line};
+    use super::super::env::{ENV_NO_HINTS, UiEnv};
+    use super::{render_empty, should_print_hint, upsell_line};
+    use crate::cli::Format;
     use orion_scan_core::model::ScanReport;
 
     fn opts(hints: bool) -> RenderOptions {
@@ -169,6 +176,41 @@ mod tests {
             hints,
             duration: Duration::from_millis(1230),
             rule_count: 22,
+        }
+    }
+
+    /// A `UiEnv` whose only decided input is `ORION_NO_HINTS`, read from a
+    /// table so the test never touches the real environment.
+    fn env_with_no_hints(no_hints: bool) -> UiEnv {
+        UiEnv::from_lookup(|name| {
+            (name == ENV_NO_HINTS).then(|| {
+                if no_hints {
+                    "1".to_owned()
+                } else {
+                    "0".to_owned()
+                }
+            })
+        })
+    }
+
+    #[test]
+    fn hint_gate_covers_every_combination() {
+        for format in [Format::Pretty, Format::Json, Format::Cbom] {
+            for stderr_is_tty in [true, false] {
+                for quiet in [true, false] {
+                    for no_hints in [true, false] {
+                        let env = env_with_no_hints(no_hints);
+                        let expected =
+                            format == Format::Pretty && stderr_is_tty && !quiet && !no_hints;
+                        assert_eq!(
+                            should_print_hint(format, stderr_is_tty, quiet, &env),
+                            expected,
+                            "format={format:?} stderr_is_tty={stderr_is_tty} \
+                             quiet={quiet} no_hints={no_hints}"
+                        );
+                    }
+                }
+            }
         }
     }
 

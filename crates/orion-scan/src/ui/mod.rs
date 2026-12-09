@@ -2,7 +2,9 @@
 
 pub mod banner;
 pub mod console;
+pub mod env;
 pub mod footer;
+pub mod motion;
 pub mod sanitize;
 pub mod table;
 pub mod theme;

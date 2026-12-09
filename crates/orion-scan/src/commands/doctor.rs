@@ -13,11 +13,15 @@ use orion_scan_core::rules::RuleSet;
 
 use crate::exit::ExitStatus;
 use crate::ui::console::{self, Out};
+use crate::ui::env::UiEnv;
 use crate::ui::sanitize::safe_display;
 
 /// Run `orion doctor` and return its exit status.
 pub fn run() -> ExitStatus {
-    let utf8 = console::utf8_locale();
+    // `ORION_ASCII` downgrades the doctor report itself; the locale check
+    // stays the single Unicode probe, consistent with the other commands.
+    let env = UiEnv::from_process();
+    let utf8 = console::utf8_locale() && !env.ascii;
     let mut report = String::new();
     report.push_str("orion doctor\n\n");
 

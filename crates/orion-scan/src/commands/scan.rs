@@ -32,6 +32,7 @@ use crate::exit::ExitStatus;
 use crate::ui;
 use crate::ui::RenderOptions;
 use crate::ui::console::{self, Out};
+use crate::ui::env::UiEnv;
 use crate::ui::sanitize::safe_display;
 
 /// Default file-size ceiling in MiB, derived from the walker's byte default.
@@ -90,6 +91,7 @@ impl Failure {
 }
 
 fn execute(args: &ScanArgs, quiet: bool) -> Result<ExitStatus, Failure> {
+    let env = UiEnv::from_process();
     let is_url = args.git_url || args.target.starts_with("https://");
 
     // The clone must outlive the scan because its temporary directory is
@@ -206,11 +208,16 @@ fn execute(args: &ScanArgs, quiet: bool) -> Result<ExitStatus, Failure> {
     let options = RenderOptions {
         width: console::width(),
         colour: console::colour_depth(),
-        ascii: !cfg!(unix),
+        ascii: env.ascii || !cfg!(unix),
         detail: args.detail,
         limit: args.limit,
         fail_on,
-        hints: args.format == Format::Pretty && !quiet && console::is_tty(),
+        hints: ui::footer::should_print_hint(
+            args.format,
+            std::io::stderr().is_terminal(),
+            quiet,
+            &env,
+        ),
         duration,
         rule_count,
     };

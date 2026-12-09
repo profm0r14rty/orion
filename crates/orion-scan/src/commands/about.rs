@@ -1,7 +1,8 @@
 //! `orion about`: credits and a small Orion constellation.
 //!
 //! The constellation twinkles for about three seconds only when standard
-//! output is a terminal, colour is enabled and `ORION_ANIM` is not `0`.
+//! output is a terminal, colour is enabled and [`crate::ui::motion`] permits
+//! it (`ORION_ANIM`, `ORION_REDUCED_MOTION`; read once in [`crate::ui::env`]).
 //! Every other path prints the same credits and a single static frame with no
 //! escape sequences, so `orion about | cat` is safe to pipe.
 
@@ -12,6 +13,8 @@ use std::time::{Duration, Instant};
 use crate::cli::AboutArgs;
 use crate::exit::{self, ExitStatus};
 use crate::ui::console::{self, ColourDepth, Out};
+use crate::ui::env::UiEnv;
+use crate::ui::motion::motion_enabled;
 
 /// Sentinel telling the art renderer to use the steady, fully bright frame.
 const STATIC_FRAME: usize = usize::MAX;
@@ -138,9 +141,12 @@ const CONNECTORS: &[(usize, usize)] = &[
 
 /// Run `orion about` and return its exit status.
 pub fn run(args: &AboutArgs) -> ExitStatus {
-    let utf8 = console::utf8_locale();
+    let env = UiEnv::from_process();
+    // `ORION_ASCII` forces the plain-glyph constellation even on a UTF-8
+    // terminal; the locale probe stays the Unicode default.
+    let utf8 = console::utf8_locale() && !env.ascii;
 
-    if wants_animation(args) {
+    if wants_animation(args, &env) {
         match console::hide_cursor() {
             Ok(_guard) => animate(args, utf8),
             Err(_) => Out::payload(&static_about(utf8)),
@@ -153,14 +159,15 @@ pub fn run(args: &AboutArgs) -> ExitStatus {
 }
 
 /// Whether the constellation may animate right now.
-fn wants_animation(args: &AboutArgs) -> bool {
+fn wants_animation(args: &AboutArgs, env: &UiEnv) -> bool {
     if args.no_anim || args.spin.is_nan() || args.spin <= 0.0 {
         return false;
     }
-    if std::env::var("ORION_ANIM").is_ok_and(|value| value.trim() == "0") {
-        return false;
-    }
-    console::is_tty() && console::colour_depth() != ColourDepth::None
+    motion_enabled(
+        env,
+        console::is_tty(),
+        console::colour_depth() != ColourDepth::None,
+    )
 }
 
 /// Print the credits once, then redraw only the constellation in place.
@@ -295,9 +302,16 @@ fn star_symbol(level: u8, utf8: bool) -> char {
 mod tests {
     use super::{STATIC_FRAME, render_art, static_about, wants_animation};
     use crate::cli::AboutArgs;
+    use crate::ui::env::UiEnv;
 
     fn args(no_anim: bool, spin: f64) -> AboutArgs {
         AboutArgs { spin, no_anim }
+    }
+
+    /// An environment with no `ORION_*` flags set, read from a table so the
+    /// test never touches the real process environment.
+    fn default_env() -> UiEnv {
+        UiEnv::from_lookup(|_| None)
     }
 
     #[test]
@@ -344,8 +358,19 @@ mod tests {
 
     #[test]
     fn no_anim_and_zero_duration_disable_animation() {
-        assert!(!wants_animation(&args(true, 3.0)));
-        assert!(!wants_animation(&args(false, 0.0)));
-        assert!(!wants_animation(&args(false, -1.0)));
+        assert!(!wants_animation(&args(true, 3.0), &default_env()));
+        assert!(!wants_animation(&args(false, 0.0), &default_env()));
+        assert!(!wants_animation(&args(false, -1.0), &default_env()));
+    }
+
+    #[test]
+    fn environment_motion_flags_disable_animation() {
+        for (name, value) in [("ORION_ANIM", "0"), ("ORION_REDUCED_MOTION", "1")] {
+            let env = UiEnv::from_lookup(|key| (key == name).then(|| value.to_owned()));
+            assert!(
+                !wants_animation(&args(false, 3.0), &env),
+                "{name}={value} must stop animation"
+            );
+        }
     }
 }
