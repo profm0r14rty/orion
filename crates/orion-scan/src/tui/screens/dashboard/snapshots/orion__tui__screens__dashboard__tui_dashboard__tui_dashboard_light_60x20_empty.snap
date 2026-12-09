@@ -1,0 +1,36 @@
+---
+source: crates/orion-scan/src/tui/screens/dashboard/mod.rs
+expression: snapshot(&buffer)
+---
+{o}rion.  clean_repo  12 files  1.2s  light           ? help
+ Findings   Algorithms soon   Files soon   Mosca soon   Rule
+ ━━━━━━━━                                                   
+✖ 0  ▲ 0  ● 0  ◆ 0  ✔ 0                                     
+┌──────────────────────────────────────────────────────────┐
+│         No quantum-vulnerable cryptography found.        │
+│         0 quantum-safe items recorded by the scan        │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+└──────────────────────────────────────────────────────────┘
+
+styles:
+    1 fg=#15803D bg=#FDFAF0
+  889 fg=#403D39 bg=#FDFAF0
+    1 fg=#4D7C0F bg=#FDFAF0
+   59 fg=#65615A bg=#FDFAF0
+   88 fg=#726D65 bg=#FDFAF0
+  148 fg=#8A847A bg=#FDFAF0
+    1 fg=#A16207 bg=#FDFAF0
+    1 fg=#B91C1C bg=#FDFAF0
+    1 fg=#C2410C bg=#FDFAF0
+   11 fg=#EB5E28 bg=#FDFAF0

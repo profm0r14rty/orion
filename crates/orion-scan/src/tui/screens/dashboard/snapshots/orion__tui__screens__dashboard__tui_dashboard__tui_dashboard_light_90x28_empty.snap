@@ -1,0 +1,44 @@
+---
+source: crates/orion-scan/src/tui/screens/dashboard/mod.rs
+expression: snapshot(&buffer)
+---
+{o}rion.  clean_repo  12 files  1.2s  light                                         ? help
+ Findings   Algorithms soon   Files soon   Mosca soon   Rules soon                        
+ ━━━━━━━━                                                                                 
+✖ CRITICAL 0 ░░░░░░░░░░░░   ┌────────────────────────────────────────────────────────────┐
+▲ HIGH 0 ░░░░░░░░░░░░░░░░   │          No quantum-vulnerable cryptography found.         │
+● MEDIUM 0 ░░░░░░░░░░░░░░   │          0 quantum-safe items recorded by the scan         │
+◆ LOW 0 ░░░░░░░░░░░░░░░░░   │                                                            │
+✔ SAFE 0 ░░░░░░░░░░░░░░░░   │                                                            │
+                            │                                                            │
+                            │                                                            │
+                            │                                                            │
+                            │                                                            │
+                            │                                                            │
+                            │                                                            │
+                            │                                                            │
+                            │                                                            │
+                            │                                                            │
+                            │                                                            │
+                            │                                                            │
+                            │                                                            │
+                            │                                                            │
+                            │                                                            │
+                            │                                                            │
+                            │                                                            │
+                            │                                                            │
+                            │                                                            │
+                            │                                                            │
+                            └────────────────────────────────────────────────────────────┘
+
+styles:
+    6 fg=#15803D bg=#FDFAF0
+ 2076 fg=#403D39 bg=#FDFAF0
+    5 fg=#4D7C0F bg=#FDFAF0
+   59 fg=#65615A bg=#FDFAF0
+   94 fg=#726D65 bg=#FDFAF0
+  245 fg=#8A847A bg=#FDFAF0
+    8 fg=#A16207 bg=#FDFAF0
+   10 fg=#B91C1C bg=#FDFAF0
+    6 fg=#C2410C bg=#FDFAF0
+   11 fg=#EB5E28 bg=#FDFAF0

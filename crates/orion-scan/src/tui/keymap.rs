@@ -9,11 +9,9 @@
 //! Matching is exact on the key code and on Control/Alt; Shift is ignored
 //! because terminals disagree about reporting it. A row scoped to a screen
 //! wins over a [`Scope::Global`] row, which is how `h` can be history on the
-//! splash and the high-risk filter on the dashboard.
+//! splash while `Tab`, `f` and `s` belong to the dashboard only.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-
-use orion_scan_core::model::RiskLevel;
 
 use crate::tui::state::Screen;
 
@@ -39,20 +37,37 @@ pub enum Action {
     CloseOverlay,
     /// Cycle the theme auto → dark → light (`t`).
     CycleTheme,
-    /// Jump to a dashboard tab, zero-based (`1`..`4`).
+    /// Jump to a dashboard tab, zero-based (`1`..`5`; disabled tabs are inert
+    /// until E9 gives them content).
     SelectTab(u8),
-    /// Toggle one risk-filter chip (`c h m l s` on the findings tab).
-    ToggleFilter(RiskLevel),
+    /// Move to the next enabled tab (`Tab`); disabled tabs are skipped.
+    NextTab,
+    /// Move to the previous enabled tab (`Shift-Tab`).
+    PrevTab,
+    /// One finding down (`j`, Down).
+    MoveDown,
+    /// One finding up (`k`, Up).
+    MoveUp,
+    /// First finding (`g`, Home).
+    MoveTop,
+    /// Last finding (`G`, End).
+    MoveBottom,
+    /// One page up in the findings table (`PgUp`).
+    PageUp,
+    /// One page down in the findings table (`PgDn`).
+    PageDown,
+    /// Cycle the risk filter all → high+ → critical → safe (`f`).
+    CycleRiskFilter,
+    /// Cycle the findings sort risk → path → algorithm (`s`).
+    CycleSort,
     /// Open the scan history screen (`h` on the splash).
     ShowHistory,
     /// Open the folder picker (`Ctrl-O` on the splash).
     OpenFolderPicker,
     /// Open the export dialog (`e` on the dashboard).
     ExportReport,
-    /// Focus the findings search (`/` on the dashboard).
+    /// Focus the findings search (`/` on the dashboard; the filter itself is E10).
     FocusSearch,
-    /// Cycle the findings sort order (`o` on the dashboard).
-    CycleSort,
     /// Copy the selected finding's `file:line` (`y` on the dashboard).
     CopyLocation,
     /// Open the command palette (`Ctrl-P`).
@@ -200,7 +215,7 @@ pub const KEYMAP: &[KeyBinding] = &[
         label: "Back to the start",
         action: Action::NewScan,
     },
-    // Dashboard (E-design Results and Findings).
+    // Dashboard (E-design Results and Findings): movement, filters, tabs.
     KeyBinding {
         scope: Scope::Dashboard,
         key: KeySpec::named(KeyCode::Esc),
@@ -210,26 +225,117 @@ pub const KEYMAP: &[KeyBinding] = &[
     KeyBinding {
         scope: Scope::Dashboard,
         key: KeySpec::char('1'),
-        label: "Tab: Overview",
+        label: "Tab: Findings",
         action: Action::SelectTab(0),
     },
     KeyBinding {
         scope: Scope::Dashboard,
         key: KeySpec::char('2'),
-        label: "Tab: Findings",
+        label: "Tab: Algorithms",
         action: Action::SelectTab(1),
     },
     KeyBinding {
         scope: Scope::Dashboard,
         key: KeySpec::char('3'),
-        label: "Tab: Recommendations",
+        label: "Tab: Files",
         action: Action::SelectTab(2),
     },
     KeyBinding {
         scope: Scope::Dashboard,
         key: KeySpec::char('4'),
-        label: "Tab: Files",
+        label: "Tab: Mosca",
         action: Action::SelectTab(3),
+    },
+    KeyBinding {
+        scope: Scope::Dashboard,
+        key: KeySpec::char('5'),
+        label: "Tab: Rules",
+        action: Action::SelectTab(4),
+    },
+    KeyBinding {
+        scope: Scope::Dashboard,
+        key: KeySpec::char('j'),
+        label: "Move down",
+        action: Action::MoveDown,
+    },
+    KeyBinding {
+        scope: Scope::Dashboard,
+        key: KeySpec::named(KeyCode::Down),
+        label: "Move down",
+        action: Action::MoveDown,
+    },
+    KeyBinding {
+        scope: Scope::Dashboard,
+        key: KeySpec::char('k'),
+        label: "Move up",
+        action: Action::MoveUp,
+    },
+    KeyBinding {
+        scope: Scope::Dashboard,
+        key: KeySpec::named(KeyCode::Up),
+        label: "Move up",
+        action: Action::MoveUp,
+    },
+    KeyBinding {
+        scope: Scope::Dashboard,
+        key: KeySpec::char('g'),
+        label: "First finding",
+        action: Action::MoveTop,
+    },
+    KeyBinding {
+        scope: Scope::Dashboard,
+        key: KeySpec::named(KeyCode::Home),
+        label: "First finding",
+        action: Action::MoveTop,
+    },
+    KeyBinding {
+        scope: Scope::Dashboard,
+        // `G` arrives as Shift+g; matching ignores Shift (spec is `g` alone).
+        key: KeySpec::char('G'),
+        label: "Last finding",
+        action: Action::MoveBottom,
+    },
+    KeyBinding {
+        scope: Scope::Dashboard,
+        key: KeySpec::named(KeyCode::End),
+        label: "Last finding",
+        action: Action::MoveBottom,
+    },
+    KeyBinding {
+        scope: Scope::Dashboard,
+        key: KeySpec::named(KeyCode::PageUp),
+        label: "Page up",
+        action: Action::PageUp,
+    },
+    KeyBinding {
+        scope: Scope::Dashboard,
+        key: KeySpec::named(KeyCode::PageDown),
+        label: "Page down",
+        action: Action::PageDown,
+    },
+    KeyBinding {
+        scope: Scope::Dashboard,
+        key: KeySpec::named(KeyCode::Tab),
+        label: "Next enabled tab",
+        action: Action::NextTab,
+    },
+    KeyBinding {
+        scope: Scope::Dashboard,
+        key: KeySpec::named(KeyCode::BackTab),
+        label: "Previous enabled tab",
+        action: Action::PrevTab,
+    },
+    KeyBinding {
+        scope: Scope::Dashboard,
+        key: KeySpec::char('f'),
+        label: "Cycle the risk filter",
+        action: Action::CycleRiskFilter,
+    },
+    KeyBinding {
+        scope: Scope::Dashboard,
+        key: KeySpec::char('s'),
+        label: "Cycle the sort order",
+        action: Action::CycleSort,
     },
     KeyBinding {
         scope: Scope::Dashboard,
@@ -245,45 +351,9 @@ pub const KEYMAP: &[KeyBinding] = &[
     },
     KeyBinding {
         scope: Scope::Dashboard,
-        key: KeySpec::char('c'),
-        label: "Filter: critical",
-        action: Action::ToggleFilter(RiskLevel::Critical),
-    },
-    KeyBinding {
-        scope: Scope::Dashboard,
-        key: KeySpec::char('h'),
-        label: "Filter: high",
-        action: Action::ToggleFilter(RiskLevel::High),
-    },
-    KeyBinding {
-        scope: Scope::Dashboard,
-        key: KeySpec::char('m'),
-        label: "Filter: medium",
-        action: Action::ToggleFilter(RiskLevel::Medium),
-    },
-    KeyBinding {
-        scope: Scope::Dashboard,
-        key: KeySpec::char('l'),
-        label: "Filter: low",
-        action: Action::ToggleFilter(RiskLevel::Low),
-    },
-    KeyBinding {
-        scope: Scope::Dashboard,
-        key: KeySpec::char('s'),
-        label: "Filter: quantum-safe",
-        action: Action::ToggleFilter(RiskLevel::QuantumSafe),
-    },
-    KeyBinding {
-        scope: Scope::Dashboard,
         key: KeySpec::char('/'),
-        label: "Search findings",
+        label: "Search findings (E10)",
         action: Action::FocusSearch,
-    },
-    KeyBinding {
-        scope: Scope::Dashboard,
-        key: KeySpec::char('o'),
-        label: "Cycle sort order",
-        action: Action::CycleSort,
     },
     KeyBinding {
         scope: Scope::Dashboard,
@@ -356,8 +426,9 @@ mod tests {
     }
 
     #[test]
-    fn screen_scoped_rows_beat_global_ones() {
-        // `h` is history on the splash but the high-risk filter on the dashboard.
+    fn screen_scoped_rows_are_screen_dependent() {
+        // `h` is history on the splash and unbound on the dashboard (the old
+        // risk chips are gone); `j` moves findings only on the dashboard.
         assert_eq!(
             action_for(
                 Screen::Splash,
@@ -370,12 +441,19 @@ mod tests {
                 Screen::Dashboard,
                 &press(KeyCode::Char('h'), KeyModifiers::NONE)
             ),
-            Some(Action::ToggleFilter(RiskLevel::High))
+            None
+        );
+        assert_eq!(
+            action_for(
+                Screen::Dashboard,
+                &press(KeyCode::Char('j'), KeyModifiers::NONE)
+            ),
+            Some(Action::MoveDown)
         );
         assert_eq!(
             action_for(
                 Screen::Scanning,
-                &press(KeyCode::Char('h'), KeyModifiers::NONE)
+                &press(KeyCode::Char('j'), KeyModifiers::NONE)
             ),
             None
         );
@@ -419,8 +497,8 @@ mod tests {
     }
 
     #[test]
-    fn dashboard_tabs_are_four_keys() {
-        for (digit, index) in [('1', 0u8), ('2', 1), ('3', 2), ('4', 3)] {
+    fn dashboard_tabs_are_five_keys() {
+        for (digit, index) in [('1', 0u8), ('2', 1), ('3', 2), ('4', 3), ('5', 4)] {
             assert_eq!(
                 action_for(
                     Screen::Dashboard,
@@ -430,6 +508,42 @@ mod tests {
                 "'{digit}' must select tab {index}"
             );
         }
+    }
+
+    #[test]
+    fn dashboard_movement_and_filter_keys_are_bound() {
+        let cases = [
+            (KeyCode::Char('j'), Action::MoveDown),
+            (KeyCode::Down, Action::MoveDown),
+            (KeyCode::Char('k'), Action::MoveUp),
+            (KeyCode::Up, Action::MoveUp),
+            (KeyCode::Char('g'), Action::MoveTop),
+            (KeyCode::Home, Action::MoveTop),
+            (KeyCode::Char('G'), Action::MoveBottom),
+            (KeyCode::End, Action::MoveBottom),
+            (KeyCode::PageUp, Action::PageUp),
+            (KeyCode::PageDown, Action::PageDown),
+            (KeyCode::Tab, Action::NextTab),
+            (KeyCode::BackTab, Action::PrevTab),
+            (KeyCode::Char('f'), Action::CycleRiskFilter),
+            (KeyCode::Char('s'), Action::CycleSort),
+        ];
+        for (code, action) in cases {
+            assert_eq!(
+                action_for(Screen::Dashboard, &press(code, KeyModifiers::NONE)),
+                Some(action),
+                "{code:?} must perform {action:?}"
+            );
+        }
+        // Shift on `G` (and on Tab for Shift-Tab) is tolerated by matching.
+        assert_eq!(
+            action_for(
+                Screen::Dashboard,
+                &press(KeyCode::Char('g'), KeyModifiers::SHIFT)
+            ),
+            Some(Action::MoveTop),
+            "Shift is ignored, so plain g still moves to the top"
+        );
     }
 
     #[test]
@@ -443,14 +557,33 @@ mod tests {
             for code in [
                 KeyCode::Char('z'),
                 KeyCode::Char('x'),
+                KeyCode::Char('o'),
                 KeyCode::F(1),
-                KeyCode::PageUp,
                 KeyCode::Null,
             ] {
                 assert_eq!(
                     action_for(screen, &press(code, KeyModifiers::NONE)),
                     None,
                     "{code:?} must be unbound on {screen:?}"
+                );
+            }
+        }
+        // The retired chip keys are unbound everywhere after the E-design
+        // dashboard replaced them with the `f` cycle.
+        for screen in [
+            Screen::Splash,
+            Screen::Scanning,
+            Screen::Dashboard,
+            Screen::Error,
+        ] {
+            for code in ['c', 'h', 'm', 'l', 'o'] {
+                if screen == Screen::Splash && code == 'h' {
+                    continue; // history keeps `h` on the splash
+                }
+                assert_eq!(
+                    action_for(screen, &press(KeyCode::Char(code), KeyModifiers::NONE)),
+                    None,
+                    "'{code}' must be unbound on {screen:?}"
                 );
             }
         }

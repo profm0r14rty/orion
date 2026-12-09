@@ -1,0 +1,45 @@
+---
+source: crates/orion-scan/src/tui/screens/dashboard/mod.rs
+expression: snapshot(&buffer)
+---
+{o}rion.  showcase_repo  8 files  1.2s  light                                       ? help
+ Findings   Algorithms soon   Files soon   Mosca soon   Rules soon                        
+ ━━━━━━━━                                                                                 
+✖ CRITICAL 16 ████████████  RISK       ALGORITHM        WHERE     KEY  NIST TARGET        
+▲ HIGH 0 ░░░░░░░░░░░░░░░░   ✖ CRITICAL RSA              aut…py:24 1024 ML-KEM (FIPS 203)  
+● MEDIUM 0 ░░░░░░░░░░░░░░   ✖ CRITICAL MD5              aut…py:70 -    SHA-256 / SHA-3    
+◆ LOW 0 ░░░░░░░░░░░░░░░░░   ✖ CRITICAL MD5              aut…py:72 -    SHA-256 / SHA-3    
+✔ SAFE 0 ░░░░░░░░░░░░░░░░   ✖ CRITICAL MD5              aut…py:75 -    SHA-256 / SHA-3    
+                            ✖ CRITICAL SHA-1            cer….go:9 -    SHA-256 / SHA-3    
+• hash 14                   ✖ CRITICAL SHA-1            cer…go:23 -    SHA-256 / SHA-3    
+• asymmetric-encryption 1   ✖ CRITICAL SHA-1            cer…go:57 -    SHA-256 / SHA-3    
+• symmetric-encryption 1    ✖ CRITICAL SHA-1            cer…go:79 -    SHA-256 / SHA-3    
+                            ✖ CRITICAL MD5              leg…va:13 -    SHA-256 / SHA-3    
+                            ✖ CRITICAL MD5              leg…va:17 -    SHA-256 / SHA-3    
+                            ✖ CRITICAL 3DES             leg…va:35 -    AES-256-GCM        
+                            ✖ CRITICAL MD5              leg…va:54 -    SHA-256 / SHA-3    
+                            ✖ CRITICAL MD5              leg…va:56 -    SHA-256 / SHA-3    
+                            ✖ CRITICAL MD5              leg…va:60 -    SHA-256 / SHA-3    
+                            ✖ CRITICAL MD5              leg…va:70 -    SHA-256 / SHA-3    
+                            ✖ CRITICAL MD5              leg…va:74 -    SHA-256 / SHA-3    
+                                                                                          
+                                                                                          
+                                                                                          
+                                                                                          
+                                                                                          
+                                                                                          
+                                                                                          
+                                                                                          
+
+styles:
+    6 fg=#15803D bg=#FDFAF0
+   61 fg=#252422 bg=#EB5E28
+ 1737 fg=#403D39 bg=#FDFAF0
+    5 fg=#4D7C0F bg=#FDFAF0
+  377 fg=#65615A bg=#FDFAF0
+   85 fg=#726D65 bg=#FDFAF0
+   63 fg=#8A847A bg=#FDFAF0
+    8 fg=#A16207 bg=#FDFAF0
+  158 fg=#B91C1C bg=#FDFAF0
+    6 fg=#C2410C bg=#FDFAF0
+   14 fg=#EB5E28 bg=#FDFAF0

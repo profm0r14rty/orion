@@ -1,0 +1,53 @@
+---
+source: crates/orion-scan/src/tui/screens/dashboard/mod.rs
+expression: snapshot(&buffer)
+---
+{o}rion.  showcase_repo  8 files  1.2s  light                                                                     ? help
+ Findings   Algorithms soon   Files soon   Mosca soon   Rules soon                                                      
+ ━━━━━━━━                                                                                                               
+✖ CRITICAL 16 █████░░░░░░░  RISK       ALGORITHM        WHERE       KEY  NIST TARGET       ┃╭──────────────────────────╮
+▲ HIGH 0 ░░░░░░░░░░░░░░░░   ✖ CRITICAL RSA              auth….py:24 1024 ML-KEM (FIPS 203) ┃│                          │
+● MEDIUM 8 ██▉░░░░░░░░░░░   ✖ CRITICAL MD5              auth….py:70 -    SHA-256 / SHA-3   ┃│                          │
+◆ LOW 8 ███▌░░░░░░░░░░░░░   ✖ CRITICAL MD5              auth….py:72 -    SHA-256 / SHA-3   ┃│                          │
+✔ SAFE 38 ████████████████  ✖ CRITICAL MD5              auth….py:75 -    SHA-256 / SHA-3   ┃│                          │
+                            ✖ CRITICAL SHA-1            cert…y.go:9 -    SHA-256 / SHA-3   ┃│                          │
+• pqc-signature 22          ✖ CRITICAL SHA-1            cert….go:23 -    SHA-256 / SHA-3   ┃│                          │
+• hash 14                   ✖ CRITICAL SHA-1            cert….go:57 -    SHA-256 / SHA-3   ┃│                          │
+• pqc-kem 11                ✖ CRITICAL SHA-1            cert….go:79 -    SHA-256 / SHA-3   ┃│                          │
+• asymmetric-encryption 9   ✖ CRITICAL MD5              lega…ava:13 -    SHA-256 / SHA-3   ┃│                          │
+• symmetric-encryption 8    ✖ CRITICAL MD5              lega…ava:17 -    SHA-256 / SHA-3   ││                          │
+• signature 6               ✖ CRITICAL 3DES             lega…ava:35 -    AES-256-GCM       ││                          │
+                            ✖ CRITICAL MD5              lega…ava:54 -    SHA-256 / SHA-3   ││                          │
+                            ✖ CRITICAL MD5              lega…ava:56 -    SHA-256 / SHA-3   ││                          │
+                            ✖ CRITICAL MD5              lega…ava:60 -    SHA-256 / SHA-3   ││                          │
+                            ✖ CRITICAL MD5              lega…ava:70 -    SHA-256 / SHA-3   ││                          │
+                            ✖ CRITICAL MD5              lega…ava:74 -    SHA-256 / SHA-3   ││                          │
+                            ● MEDIUM   RSA              auth….py:15 -    ML-KEM (FIPS 203) ││                          │
+                            ● MEDIUM   DH               keye…l.go:4 -    ML-KEM (FIPS 203) ││                          │
+                            ● MEDIUM   DH               keye….go:23 -    ML-KEM (FIPS 203) ││                          │
+                            ● MEDIUM   DH               keye….go:26 -    ML-KEM (FIPS 203) ││                          │
+                            ● MEDIUM   DH               keye….go:28 -    ML-KEM (FIPS 203) ││                          │
+                            ● MEDIUM   DH               keye….go:43 -    ML-KEM (FIPS 203) ││                          │
+                            ● MEDIUM   AES              paym….py:20 -    AES-256.          ││                          │
+                            ● MEDIUM   AES              paym….py:59 -    AES-256.          ││                          │
+                            ◆ LOW      ECDSA            toke…g.js:2 -    ML-DSA (FIPS 204) ││                          │
+                            ◆ LOW      ECDSA            toke…g.js:6 -    ML-DSA (FIPS 204) ││                          │
+                            ◆ LOW      ECDSA            toke….js:15 -    ML-DSA (FIPS 204) ││                          │
+                            ◆ LOW      ECDH             toke….js:19 -    ML-KEM (FIPS 203) ││                          │
+                            ◆ LOW      ECC generic key… toke….js:19 -    ML-KEM (FIPS 203)…││                          │
+                            ◆ LOW      ECDSA            toke….js:19 -    ML-DSA (FIPS 204) ││                          │
+                            ◆ LOW      ECDSA            toke….js:28 -    ML-DSA (FIPS 204) ││                          │
+                            ◆ LOW      ECDSA            toke….js:41 -    ML-DSA (FIPS 204) │╰──────────────────────────╯
+
+styles:
+   23 fg=#15803D bg=#FDFAF0
+   63 fg=#252422 bg=#EB5E28
+ 2826 fg=#403D39 bg=#FDFAF0
+   41 fg=#4D7C0F bg=#FDFAF0
+  843 fg=#65615A bg=#FDFAF0
+   85 fg=#726D65 bg=#FDFAF0
+  188 fg=#8A847A bg=#FDFAF0
+   67 fg=#A16207 bg=#FDFAF0
+  151 fg=#B91C1C bg=#FDFAF0
+    6 fg=#C2410C bg=#FDFAF0
+   27 fg=#EB5E28 bg=#FDFAF0

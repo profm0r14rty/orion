@@ -1,0 +1,53 @@
+---
+source: crates/orion-scan/src/tui/screens/dashboard/mod.rs
+expression: snapshot(&buffer)
+---
+{o}rion.  showcase_repo  8 files  1.2s  dark                                                                      ? help
+ Findings   Algorithms soon   Files soon   Mosca soon   Rules soon                                                      
+ ━━━━━━━━                                                                                                               
+✖ CRITICAL 16 ████████████  RISK       ALGORITHM        WHERE       KEY  NIST TARGET        ╭──────────────────────────╮
+▲ HIGH 0 ░░░░░░░░░░░░░░░░   ✖ CRITICAL RSA              auth….py:24 1024 ML-KEM (FIPS 203)  │                          │
+● MEDIUM 0 ░░░░░░░░░░░░░░   ✖ CRITICAL MD5              auth….py:70 -    SHA-256 / SHA-3    │                          │
+◆ LOW 0 ░░░░░░░░░░░░░░░░░   ✖ CRITICAL MD5              auth….py:72 -    SHA-256 / SHA-3    │                          │
+✔ SAFE 0 ░░░░░░░░░░░░░░░░   ✖ CRITICAL MD5              auth….py:75 -    SHA-256 / SHA-3    │                          │
+                            ✖ CRITICAL SHA-1            cert…y.go:9 -    SHA-256 / SHA-3    │                          │
+• hash 14                   ✖ CRITICAL SHA-1            cert….go:23 -    SHA-256 / SHA-3    │                          │
+• asymmetric-encryption 1   ✖ CRITICAL SHA-1            cert….go:57 -    SHA-256 / SHA-3    │                          │
+• symmetric-encryption 1    ✖ CRITICAL SHA-1            cert….go:79 -    SHA-256 / SHA-3    │                          │
+                            ✖ CRITICAL MD5              lega…ava:13 -    SHA-256 / SHA-3    │                          │
+                            ✖ CRITICAL MD5              lega…ava:17 -    SHA-256 / SHA-3    │                          │
+                            ✖ CRITICAL 3DES             lega…ava:35 -    AES-256-GCM        │                          │
+                            ✖ CRITICAL MD5              lega…ava:54 -    SHA-256 / SHA-3    │                          │
+                            ✖ CRITICAL MD5              lega…ava:56 -    SHA-256 / SHA-3    │                          │
+                            ✖ CRITICAL MD5              lega…ava:60 -    SHA-256 / SHA-3    │                          │
+                            ✖ CRITICAL MD5              lega…ava:70 -    SHA-256 / SHA-3    │                          │
+                            ✖ CRITICAL MD5              lega…ava:74 -    SHA-256 / SHA-3    │                          │
+                                                                                            │                          │
+                                                                                            │                          │
+                                                                                            │                          │
+                                                                                            │                          │
+                                                                                            │                          │
+                                                                                            │                          │
+                                                                                            │                          │
+                                                                                            │                          │
+                                                                                            │                          │
+                                                                                            │                          │
+                                                                                            │                          │
+                                                                                            │                          │
+                                                                                            │                          │
+                                                                                            │                          │
+                                                                                            │                          │
+                                                                                            ╰──────────────────────────╯
+
+styles:
+   63 fg=#252422 bg=#EB5E28
+    6 fg=#4ADE80 bg=#2C2A28
+    5 fg=#4CC3FF bg=#2C2A28
+  181 fg=#979187 bg=#2C2A28
+   85 fg=#B2ABA0 bg=#2C2A28
+  406 fg=#CCC5B9 bg=#2C2A28
+   14 fg=#EB5E28 bg=#2C2A28
+  158 fg=#FF5D5D bg=#2C2A28
+    6 fg=#FF9A3C bg=#2C2A28
+    8 fg=#FFD23F bg=#2C2A28
+ 3388 fg=#FFFCF2 bg=#2C2A28

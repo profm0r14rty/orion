@@ -132,12 +132,23 @@ fn resolved_theme(
     UiTheme::resolve(id, scheme, depth, ascii, false)
 }
 
-/// Draw the current screen. The splash is drawn separately by its own widget.
+/// Draw the current screen. The splash is drawn separately by its own widget;
+/// the dashboard keeps its animation clock in `dashboard`, reset on splash.
 #[cfg(feature = "tui")]
-fn draw_screen(frame: &mut ratatui::Frame, state: &AppState, theme: &crate::ui::theme::Theme) {
-    use crate::tui::screens::{error as error_screen, scanning};
+fn draw_screen(
+    frame: &mut ratatui::Frame,
+    state: &AppState,
+    theme: &crate::ui::theme::Theme,
+    dt: std::time::Duration,
+    dashboard: &mut Option<crate::tui::screens::dashboard::Dashboard>,
+) {
+    use crate::tui::screens::{dashboard, error as error_screen, scanning};
 
     match state.screen {
+        Screen::Splash => {
+            // The next scan gets a fresh animation clock.
+            *dashboard = None;
+        }
         Screen::Scanning if state.scanning_visible() => {
             let view = scanning::ScanningView {
                 done: state.scan_done,
@@ -154,34 +165,29 @@ fn draw_screen(frame: &mut ratatui::Frame, state: &AppState, theme: &crate::ui::
             let area = frame.area();
             frame.render_widget(ratatui::widgets::Clear, area);
         }
-        Screen::Dashboard => draw_dashboard(frame, state, theme),
+        Screen::Dashboard => {
+            let handle = dashboard.get_or_insert_with(|| dashboard::Dashboard::new(state.motion));
+            let outcome = state.outcome.as_deref();
+            let data = dashboard::DashboardData {
+                header: dashboard::widgets::header::HeaderInfo {
+                    target: outcome.map_or(state.target.as_str(), |outcome| outcome.label.as_str()),
+                    files: outcome.map_or(0, |outcome| outcome.report.files_scanned),
+                    duration: outcome.map_or(std::time::Duration::ZERO, |outcome| outcome.duration),
+                    theme_tag: theme.id.label(),
+                },
+                findings: outcome.map_or(&[], |outcome| outcome.report.findings.as_slice()),
+                view: &state.view,
+                selected: state.selected.as_deref(),
+                tab: state.tab,
+            };
+            handle.frame(frame, &data, theme, dt);
+        }
         Screen::Error => error_screen::draw(
             frame,
             state.error.as_deref().unwrap_or("scan failed"),
             theme,
         ),
-        Screen::Splash => {}
     }
-}
-
-/// The E7 dashboard placeholder: exactly one line with the finding count.
-#[cfg(feature = "tui")]
-fn draw_dashboard(frame: &mut ratatui::Frame, state: &AppState, theme: &crate::ui::theme::Theme) {
-    use ratatui::layout::{Alignment, Constraint, Layout};
-    use ratatui::widgets::{Block, Paragraph};
-
-    let area = frame.area();
-    frame.render_widget(Block::new().style(theme.panel()), area);
-    let [_, centre, _] = Layout::vertical([
-        Constraint::Fill(1),
-        Constraint::Length(1),
-        Constraint::Fill(1),
-    ])
-    .areas(area);
-    let text = Paragraph::new(format!("{} findings", state.finding_count()))
-        .style(theme.text())
-        .alignment(Alignment::Center);
-    frame.render_widget(text, centre);
 }
 
 /// Pump frames until a command, signal or failure ends the session.
@@ -222,6 +228,7 @@ fn event_loop(
     const MAX_STEP: std::time::Duration = std::time::Duration::from_millis(100);
 
     let mut runner: Option<RunnerHandle> = None;
+    let mut dashboard: Option<crate::tui::screens::dashboard::Dashboard> = None;
 
     loop {
         // An external SIGINT/SIGTERM (or the process-wide Ctrl-C flag) stops
@@ -271,7 +278,9 @@ fn event_loop(
             }
         } else {
             splash.dismiss();
-            if let Err(error) = terminal.draw(|frame| draw_screen(frame, state, &theme)) {
+            if let Err(error) =
+                terminal.draw(|frame| draw_screen(frame, state, &theme, dt, &mut dashboard))
+            {
                 ui::report_error(&format!("could not draw the screen: {error}"));
                 return ExitStatus::Runtime;
             }
@@ -360,41 +369,112 @@ mod tests {
 
 #[cfg(all(test, feature = "tui"))]
 mod draw_tests {
+    use crossterm::event::{KeyEvent, KeyModifiers};
+    use orion_scan_core::model::{ScanReport, ScoredFinding};
     use ratatui::Terminal;
     use ratatui::backend::TestBackend;
 
-    use crate::tui::state::{AppState, Theme};
+    use crate::tui::event::AppEvent;
+    use crate::tui::runner::outcome_for_test;
+    use crate::tui::state::{AppState, Screen, Theme, update};
     use crate::ui::console::ColourDepth;
     use crate::ui::theme::{Theme as UiTheme, ThemeId};
 
-    use super::draw_dashboard;
+    use super::draw_screen;
 
-    /// The E7 placeholder: one centred line with the finding count.
-    #[test]
-    fn draw_dashboard_paints_one_centred_line() {
-        let state = AppState::new("repo".to_owned(), false, Theme::Dark, false, 21, 3);
-        let theme = UiTheme::resolve(ThemeId::Dark, None, ColourDepth::TrueColor, false, false);
-        let mut terminal = Terminal::new(TestBackend::new(21, 3)).expect("test terminal");
-        terminal
-            .draw(|frame| draw_dashboard(frame, &state, &theme))
-            .expect("draw to the test backend");
-        let rows: Vec<String> = terminal
-            .backend()
-            .buffer()
-            .content()
-            .chunks(21)
-            .map(|row| {
-                row.iter()
-                    .map(|cell| cell.symbol())
-                    .collect::<String>()
-                    .trim()
-                    .to_owned()
-            })
-            .collect();
-        assert_eq!(rows[1], "0 findings", "the line must sit centred: {rows:?}");
-        assert!(
-            rows[0].is_empty() && rows[2].is_empty(),
-            "the placeholder must draw nothing else: {rows:?}"
+    fn theme(id: ThemeId) -> UiTheme {
+        UiTheme::resolve(id, None, ColourDepth::TrueColor, false, false)
+    }
+
+    fn line(buffer: &ratatui::buffer::Buffer, y: u16, width: u16) -> String {
+        (0..width)
+            .map(|x| buffer[(x, y)].symbol())
+            .collect::<String>()
+    }
+
+    fn dashboard_with(findings: Vec<ScoredFinding>) -> AppState {
+        let mut state = AppState::new("repo".to_owned(), false, Theme::Dark, false, 120, 36);
+        let mut report = ScanReport::new("test", "repo");
+        report.files_scanned = 7;
+        report.findings = findings;
+        let _ = update(
+            &mut state,
+            AppEvent::ScanDone(Box::new(outcome_for_test(report))),
         );
+        assert_eq!(state.screen, Screen::Dashboard);
+        state
+    }
+
+    #[test]
+    fn draw_dashboard_paints_the_real_main_screen() {
+        let state = dashboard_with(crate::tui::screens::dashboard::test_support::sample_findings());
+        let mut terminal = Terminal::new(TestBackend::new(120, 36)).expect("test terminal");
+        let mut dashboard = None;
+        terminal
+            .draw(|frame| {
+                draw_screen(
+                    frame,
+                    &state,
+                    &theme(ThemeId::Dark),
+                    std::time::Duration::ZERO,
+                    &mut dashboard,
+                );
+            })
+            .expect("draw the dashboard");
+        let buffer = terminal.backend().buffer();
+        let header = line(buffer, 0, 120);
+        assert!(header.contains("{o}rion."), "wordmark missing: {header:?}");
+        assert!(header.contains("? help"), "help hint missing: {header:?}");
+        let tabs = line(buffer, 1, 120);
+        assert!(tabs.contains("Findings"), "tabs missing: {tabs:?}");
+        assert!(
+            tabs.contains("Rules soon"),
+            "disabled tabs missing: {tabs:?}"
+        );
+        let table_header = line(buffer, 3, 120);
+        assert!(
+            table_header.contains("RISK") && table_header.contains("ALGORITHM"),
+            "table header missing: {table_header:?}"
+        );
+    }
+
+    #[test]
+    fn draw_dashboard_too_small_paints_only_the_resize_message() {
+        let state = dashboard_with(Vec::new());
+        let mut terminal = Terminal::new(TestBackend::new(59, 17)).expect("test terminal");
+        let mut dashboard = None;
+        terminal
+            .draw(|frame| {
+                draw_screen(
+                    frame,
+                    &state,
+                    &theme(ThemeId::Dark),
+                    std::time::Duration::ZERO,
+                    &mut dashboard,
+                );
+            })
+            .expect("draw");
+        let buffer = terminal.backend().buffer();
+        let text: String = (0..17)
+            .map(|y| line(buffer, y, 59))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(text.contains("too small"), "no resize message: {text}");
+        assert!(!text.contains("Findings"), "chrome leaked: {text}");
+    }
+
+    #[test]
+    fn draw_dashboard_esc_and_quit_still_work_after_scan_done() {
+        // The screen wiring must not swallow the global bindings: a `q` press
+        // on the dashboard returns Quit through update().
+        let mut state = dashboard_with(Vec::new());
+        let commands = update(
+            &mut state,
+            AppEvent::Key(KeyEvent::new(
+                crossterm::event::KeyCode::Char('q'),
+                KeyModifiers::NONE,
+            )),
+        );
+        assert_eq!(commands, vec![crate::tui::state::Command::Quit]);
     }
 }

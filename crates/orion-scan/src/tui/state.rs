@@ -11,9 +11,12 @@ use std::time::Duration;
 
 use crossterm::event::{KeyEvent, KeyModifiers};
 
+use orion_scan_core::model::ScoredFinding;
+
 use crate::tui::event::{AppEvent, TICK_INTERVAL};
 use crate::tui::keymap::{self, Action};
 use crate::tui::runner::Outcome;
+use crate::tui::screens::dashboard::view::{Tab, View, findings_rows};
 use crate::ui::sanitize::safe_display;
 
 /// The screens of the foundation state machine.
@@ -97,6 +100,10 @@ pub struct AppState {
     pub motion: bool,
     /// The selected dashboard tab, zero-based.
     pub tab: usize,
+    /// The derived findings view: risk filter, sort order and row order.
+    pub view: View,
+    /// The selected finding, stored by id so filtering can't corrupt it.
+    pub selected: Option<String>,
     /// The modal covering the screen, if any.
     pub overlay: Option<Overlay>,
     /// Files counted by the running scan.
@@ -144,6 +151,8 @@ impl AppState {
             theme,
             motion,
             tab: 0,
+            view: View::default(),
+            selected: None,
             overlay: None,
             scan_done: 0,
             scan_total: 0,
@@ -232,6 +241,13 @@ pub fn update(state: &mut AppState, event: AppEvent) -> Vec<Command> {
                 state.screen = Screen::Dashboard;
                 state.error = None;
                 state.tab = 0;
+                state.view = View::default();
+                if let Some(outcome) = state.outcome.as_ref() {
+                    state.view.rebuild(&outcome.report.findings);
+                }
+                // Anchor a visible selection on the first finding so the
+                // table opens highlighted; the id survives later filtering.
+                set_selected_row(state, 0);
             }
             Vec::new()
         }
@@ -315,23 +331,86 @@ fn apply_action(state: &mut AppState, action: Action, key: &KeyEvent) -> Vec<Com
             Vec::new()
         }
         Action::SelectTab(index) => {
-            if state.screen == Screen::Dashboard {
+            if state.screen == Screen::Dashboard
+                && Tab::from_index(usize::from(index)).is_some_and(Tab::enabled)
+            {
                 state.tab = usize::from(index);
+            }
+            Vec::new()
+        }
+        Action::NextTab => {
+            if state.screen == Screen::Dashboard {
+                state.tab = Tab::next_enabled(state.tab);
+            }
+            Vec::new()
+        }
+        Action::PrevTab => {
+            if state.screen == Screen::Dashboard {
+                state.tab = Tab::previous_enabled(state.tab);
+            }
+            Vec::new()
+        }
+        Action::MoveDown => {
+            if state.screen == Screen::Dashboard {
+                move_selection(state, 1);
+            }
+            Vec::new()
+        }
+        Action::MoveUp => {
+            if state.screen == Screen::Dashboard {
+                move_selection(state, -1);
+            }
+            Vec::new()
+        }
+        Action::MoveTop => {
+            if state.screen == Screen::Dashboard && !state.view.indices.is_empty() {
+                set_selected_row(state, 0);
+            }
+            Vec::new()
+        }
+        Action::MoveBottom => {
+            if state.screen == Screen::Dashboard && !state.view.indices.is_empty() {
+                let last = state.view.indices.len() - 1;
+                set_selected_row(state, last);
+            }
+            Vec::new()
+        }
+        Action::PageUp => {
+            if state.screen == Screen::Dashboard {
+                move_page(state, -1);
+            }
+            Vec::new()
+        }
+        Action::PageDown => {
+            if state.screen == Screen::Dashboard {
+                move_page(state, 1);
+            }
+            Vec::new()
+        }
+        Action::CycleRiskFilter => {
+            if state.screen == Screen::Dashboard {
+                state.view.risk_filter = state.view.risk_filter.next();
+                refresh_view(state);
+            }
+            Vec::new()
+        }
+        Action::CycleSort => {
+            if state.screen == Screen::Dashboard {
+                state.view.sort = state.view.sort.next();
+                refresh_view(state);
             }
             Vec::new()
         }
         // Bound in the playbook for phases that have not landed yet. Each one
         // needs state the foundation does not have (history store, folder
-        // picker, export dialog, filter set, search box, sort mode, clipboard),
-        // so they intentionally change nothing until their phase extends this
-        // match. They must stay bound so the help table is complete and no key
-        // leaks through as an unhandled press.
+        // picker, export dialog, search box, clipboard), so they intentionally
+        // change nothing until their phase extends this match. They must stay
+        // bound so the help table is complete and no key leaks through as an
+        // unhandled press.
         Action::ShowHistory
         | Action::OpenFolderPicker
         | Action::ExportReport
-        | Action::ToggleFilter(_)
         | Action::FocusSearch
-        | Action::CycleSort
         | Action::CopyLocation
         | Action::CommandPalette => Vec::new(),
     }
@@ -351,15 +430,96 @@ fn reset_scan(state: &mut AppState) {
     state.outcome = None;
     state.error = None;
     state.overlay = None;
+    state.view = View::default();
+    state.selected = None;
+}
+
+/// The findings of the completed scan, or an empty slice before one arrives.
+fn findings_of(outcome: Option<&Outcome>) -> &[ScoredFinding] {
+    outcome.map_or(&[], |outcome| outcome.report.findings.as_slice())
+}
+
+/// The display row of the selected finding, if it is currently visible.
+fn selected_row(state: &AppState) -> Option<usize> {
+    let id = state.selected.as_deref()?;
+    let findings = findings_of(state.outcome.as_deref());
+    state.view.indices.iter().position(|&index| {
+        findings
+            .get(index)
+            .is_some_and(|scored| scored.finding.id == id)
+    })
+}
+
+/// Point the selection at a display row of the current view.
+fn set_selected_row(state: &mut AppState, row: usize) {
+    let next = state
+        .view
+        .indices
+        .get(row)
+        .and_then(|&index| findings_of(state.outcome.as_deref()).get(index))
+        .map(|scored| scored.finding.id.clone());
+    state.selected = next;
+}
+
+/// Move the selection by `delta` rows, clamped to the visible range. With no
+/// selection yet, any move lands on row zero.
+fn move_selection(state: &mut AppState, delta: isize) {
+    if state.view.indices.is_empty() {
+        return;
+    }
+    let last = isize::try_from(state.view.indices.len() - 1).unwrap_or(isize::MAX);
+    let current = isize::try_from(selected_row(state).unwrap_or(0)).unwrap_or(0);
+    let target = usize::try_from(current.saturating_add(delta).clamp(0, last)).unwrap_or(0);
+    set_selected_row(state, target);
+}
+
+/// Move the selection by one table page (`direction` ±1). The page size is
+/// the row count the dashboard renderer actually paints at this size.
+fn move_page(state: &mut AppState, direction: isize) {
+    let page =
+        isize::try_from(findings_rows(state.width, state.height).max(1)).unwrap_or(isize::MAX / 2);
+    move_selection(state, direction.saturating_mul(page));
+}
+
+/// Rebuild the view rows after a filter or sort change. A selected finding
+/// that stays visible keeps its highlight; a hidden one yields its place to
+/// the nearest row so the selection never silently vanishes.
+fn refresh_view(state: &mut AppState) {
+    let previous_row = selected_row(state);
+    let selected_id = state.selected.clone();
+    if let Some(outcome) = state.outcome.as_ref() {
+        state.view.rebuild(&outcome.report.findings);
+    }
+    let still_visible = selected_id.as_deref().is_some_and(|id| {
+        state.view.indices.iter().any(|&index| {
+            findings_of(state.outcome.as_deref())
+                .get(index)
+                .is_some_and(|scored| scored.finding.id == id)
+        })
+    });
+    if still_visible {
+        return;
+    }
+    if let Some(row) = previous_row {
+        if state.view.indices.is_empty() {
+            state.selected = None;
+        } else {
+            set_selected_row(state, row.min(state.view.indices.len() - 1));
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crossterm::event::KeyCode;
-    use orion_scan_core::model::{RiskLevel, ScanReport};
+    use orion_scan_core::model::{
+        AssetType, Context, Finding, FindingSpec, Method, Recommendation, Risk, RiskLevel,
+        ScanReport,
+    };
 
     use crate::tui::runner::outcome_for_test;
+    use crate::tui::screens::dashboard::view::{RiskFilter, SortMode};
 
     fn state_at(screen: Screen) -> AppState {
         AppState::new("repo".to_string(), false, Theme::Auto, true, 100, 30).with_screen(screen)
@@ -370,6 +530,10 @@ mod tests {
         fn with_screen(mut self, screen: Screen) -> Self {
             self.screen = screen;
             self
+        }
+
+        fn findings(&self) -> &[ScoredFinding] {
+            findings_of(self.outcome.as_deref())
         }
     }
 
@@ -606,17 +770,33 @@ mod tests {
     #[test]
     fn dashboard_keys_select_tabs_and_n_returns_to_the_splash() {
         let mut state = state_at(Screen::Dashboard);
-        let _ = update(&mut state, press(KeyCode::Char('3')));
-        assert_eq!(state.tab, 2);
+        let _ = update(&mut state, press(KeyCode::Char('1')));
+        assert_eq!(state.tab, 0);
         assert!(update(&mut state, press(KeyCode::Char('n'))).is_empty());
         assert_eq!(state.screen, Screen::Splash);
     }
 
     #[test]
-    fn tab_keys_do_not_move_off_the_dashboard() {
-        let mut state = state_at(Screen::Dashboard);
-        assert!(update(&mut state, press(KeyCode::Char('2'))).is_empty());
-        assert_eq!(state.tab, 1);
+    fn disabled_tabs_are_unreachable_until_e9() {
+        // The five tabs exist and bind, but only Findings has content, so
+        // every other way in must keep the dashboard on tab 0.
+        for code in ['2', '3', '4', '5'] {
+            let mut state = state_at(Screen::Dashboard);
+            let _ = update(&mut state, press(KeyCode::Char(code)));
+            assert_eq!(state.tab, 0, "'{code}' must not reach a disabled tab");
+        }
+        for code in [KeyCode::Tab, KeyCode::BackTab] {
+            let mut state = state_at(Screen::Dashboard);
+            assert!(
+                update(
+                    &mut state,
+                    AppEvent::Key(KeyEvent::new(code, KeyModifiers::NONE))
+                )
+                .is_empty()
+            );
+            assert_eq!(state.tab, 0, "{code:?} must stay on the enabled tab");
+        }
+        let state = state_at(Screen::Dashboard);
         assert_eq!(state.screen, Screen::Dashboard);
     }
 
@@ -638,9 +818,7 @@ mod tests {
             Action::ShowHistory,
             Action::OpenFolderPicker,
             Action::ExportReport,
-            Action::ToggleFilter(RiskLevel::Critical),
             Action::FocusSearch,
-            Action::CycleSort,
             Action::CopyLocation,
             Action::CommandPalette,
         ] {
@@ -655,5 +833,278 @@ mod tests {
             );
         }
         assert_eq!(state.screen, Screen::Dashboard);
+    }
+
+    /// Findings with one level each, for the dashboard view tests.
+    fn dashboard_finding(
+        path: &str,
+        line: u32,
+        algorithm: &str,
+        level: RiskLevel,
+    ) -> ScoredFinding {
+        let urgency = match level {
+            RiskLevel::Critical => 2.0,
+            RiskLevel::High => 0.9,
+            RiskLevel::Medium => 0.6,
+            RiskLevel::Low => 0.2,
+            RiskLevel::QuantumSafe => 0.0,
+        };
+        ScoredFinding {
+            finding: Finding::new(FindingSpec {
+                rule_id: "ORION-ASYM-001".to_owned(),
+                path: path.to_owned(),
+                line,
+                column: 1,
+                matched_text: algorithm.to_owned(),
+                asset_type: AssetType::Algorithm,
+                algorithm: algorithm.to_owned(),
+                family: "asymmetric".to_owned(),
+                key_size_bits: Some(1024),
+                quantum_vulnerable: level != RiskLevel::QuantumSafe,
+                classically_broken: false,
+                confidence: 1.0,
+                language: "python".to_owned(),
+                method: Method::Regex,
+                context: Context::Code,
+            })
+            .expect("test finding must be valid"),
+            risk: Risk::new(1.0, 5.0, 10.0, urgency, level, urgency >= 1.0)
+                .expect("test risk must be valid"),
+            recommendation: Recommendation {
+                algorithm: "ML-KEM (FIPS 203)".to_owned(),
+                fips_reference: "FIPS 203".to_owned(),
+                rationale: "Quantum-resistant.".to_owned(),
+                latency_note: "Comparable.".to_owned(),
+                migration_note: "Replace.".to_owned(),
+            },
+        }
+    }
+
+    fn populated_outcome() -> Outcome {
+        let mut report = ScanReport::new("test", "repo");
+        report.files_scanned = 7;
+        report.findings = vec![
+            dashboard_finding("src/low.py", 9, "RSA-4096", RiskLevel::Low),
+            dashboard_finding("src/safe.py", 2, "ML-KEM-768", RiskLevel::QuantumSafe),
+            dashboard_finding("src/crit.py", 3, "RSA-1024", RiskLevel::Critical),
+            dashboard_finding("src/high.py", 4, "ECDSA-256", RiskLevel::High),
+            dashboard_finding("src/med.py", 5, "DH-2048", RiskLevel::Medium),
+        ];
+        outcome_for_test(report)
+    }
+
+    fn dashboard_state() -> AppState {
+        let mut state = state_at(Screen::Scanning);
+        let _ = update(
+            &mut state,
+            AppEvent::ScanDone(Box::new(populated_outcome())),
+        );
+        assert_eq!(state.screen, Screen::Dashboard);
+        state
+    }
+
+    fn selected_id(state: &AppState) -> Option<&str> {
+        state.selected.as_deref()
+    }
+
+    #[test]
+    fn tui_dashboard_scan_done_builds_the_view_and_selects_the_first_row() {
+        let state = dashboard_state();
+        assert_eq!(state.view.indices.len(), 5);
+        // Risk sort: critical first.
+        let first = state.view.indices[0];
+        assert_eq!(
+            state.findings().get(first).map(|s| s.risk.level),
+            Some(RiskLevel::Critical)
+        );
+        assert_eq!(
+            selected_id(&state),
+            state.findings().get(first).map(|s| s.finding.id.as_str())
+        );
+    }
+
+    #[test]
+    fn tui_dashboard_risk_filter_cycle_preserves_a_visible_selection() {
+        let mut state = dashboard_state();
+        // Move to the high-risk row (critical, high under risk sort).
+        let _ = update(&mut state, press(KeyCode::Char('j')));
+        let high_id = state.selected.clone();
+        assert_eq!(
+            high_id,
+            state
+                .findings()
+                .iter()
+                .find(|s| s.risk.level == RiskLevel::High)
+                .map(|s| s.finding.id.clone())
+        );
+
+        // f → HighPlus keeps critical+high: the selection survives.
+        let _ = update(&mut state, press(KeyCode::Char('f')));
+        assert_eq!(state.view.risk_filter, RiskFilter::HighPlus);
+        assert_eq!(state.view.indices.len(), 2);
+        assert_eq!(
+            state.selected, high_id,
+            "still-visible finding keeps its highlight"
+        );
+    }
+
+    #[test]
+    fn tui_dashboard_risk_filter_cycle_reanchors_a_hidden_selection() {
+        let mut state = dashboard_state();
+        // Select the quantum-safe row by walking to the last row.
+        let _ = update(&mut state, press(KeyCode::Char('G')));
+        let safe_id = state.selected.clone();
+        assert_eq!(
+            safe_id,
+            state
+                .findings()
+                .iter()
+                .find(|s| s.risk.level == RiskLevel::QuantumSafe)
+                .map(|s| s.finding.id.clone())
+        );
+
+        // f → HighPlus hides it: the selection moves to the nearest row.
+        let _ = update(&mut state, press(KeyCode::Char('f')));
+        assert_ne!(
+            state.selected, safe_id,
+            "hidden finding cannot stay selected"
+        );
+        assert!(
+            state
+                .view
+                .indices
+                .iter()
+                .any(|&i| state.findings()[i].finding.id
+                    == *state.selected.as_deref().expect("selected")),
+            "selection must remain a visible row"
+        );
+    }
+
+    #[test]
+    fn tui_dashboard_sort_cycle_changes_rows_and_round_trips() {
+        let mut state = dashboard_state();
+        let risk_order = state.view.indices.clone();
+
+        let _ = update(&mut state, press(KeyCode::Char('s')));
+        assert_eq!(state.view.sort, SortMode::Path);
+        let path_order = state.view.indices.clone();
+        assert_ne!(risk_order, path_order);
+
+        let _ = update(&mut state, press(KeyCode::Char('s')));
+        assert_eq!(state.view.sort, SortMode::Algorithm);
+        let _ = update(&mut state, press(KeyCode::Char('s')));
+        assert_eq!(state.view.sort, SortMode::Risk);
+        assert_eq!(
+            state.view.indices, risk_order,
+            "cycling back is byte-identical"
+        );
+    }
+
+    #[test]
+    fn tui_dashboard_movement_clamps_at_both_ends() {
+        let mut state = dashboard_state();
+        let _ = update(&mut state, press(KeyCode::Char('g')));
+        let first = state.selected.clone();
+
+        let _ = update(&mut state, press(KeyCode::Char('k')));
+        assert_eq!(state.selected, first, "k at the top stays at the top");
+
+        for _ in 0..10 {
+            let _ = update(&mut state, press(KeyCode::Char('j')));
+        }
+        let last = state.view.indices.len() - 1;
+        assert_eq!(
+            state.selected,
+            Some(
+                state.findings()[state.view.indices[last]]
+                    .finding
+                    .id
+                    .clone()
+            ),
+            "j clamps at the last row"
+        );
+
+        let _ = update(&mut state, press(KeyCode::Home));
+        assert_eq!(state.selected, first);
+        let _ = update(&mut state, press(KeyCode::End));
+        assert_ne!(state.selected, first);
+    }
+
+    #[test]
+    fn tui_dashboard_page_keys_use_the_rendered_table_height() {
+        // 120x36 wide: 32 rows fit; 40 findings => PageDown from the top lands
+        // on row 32 (0-based), not on row 1.
+        let mut state = AppState::new("repo".to_owned(), false, Theme::Dark, true, 120, 36)
+            .with_screen(Screen::Scanning);
+        let mut report = ScanReport::new("test", "repo");
+        report.findings = (0..40)
+            .map(|n| {
+                dashboard_finding(
+                    &format!("src/f{n:02}.py"),
+                    n + 1,
+                    "RSA-1024",
+                    RiskLevel::High,
+                )
+            })
+            .collect();
+        let _ = update(
+            &mut state,
+            AppEvent::ScanDone(Box::new(outcome_for_test(report))),
+        );
+        assert_eq!(state.view.indices.len(), 40);
+
+        let _ = update(&mut state, press(KeyCode::PageDown));
+        let page = findings_rows(120, 36);
+        assert_eq!(selected_row(&state), Some(page));
+        let _ = update(&mut state, press(KeyCode::PageUp));
+        assert_eq!(selected_row(&state), Some(0));
+    }
+
+    #[test]
+    fn tui_dashboard_resize_keeps_the_selected_id() {
+        let mut state = dashboard_state();
+        let _ = update(&mut state, press(KeyCode::Char('G')));
+        let before = state.selected.clone();
+        let _ = update(&mut state, AppEvent::Resize(64, 20));
+        assert_eq!(state.selected, before, "resize never moves the selection");
+        let _ = update(&mut state, AppEvent::Resize(200, 60));
+        assert_eq!(state.selected, before);
+    }
+
+    #[test]
+    fn tui_dashboard_keys_are_inert_off_the_dashboard() {
+        // (The splash is deliberately dismissed by any key, tested above, so
+        // only the non-splash screens must ignore dashboard keys.)
+        for screen in [Screen::Scanning, Screen::Error] {
+            let mut state = state_at(screen);
+            let before = (
+                state.tab,
+                state.view.clone().indices,
+                state.selected.clone(),
+            );
+            for code in ['j', 'k', 'f', 's', 'g'] {
+                let _ = update(&mut state, press(KeyCode::Char(code)));
+            }
+            let _ = update(
+                &mut state,
+                AppEvent::Key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE)),
+            );
+            assert_eq!(
+                (state.tab, state.view.indices, state.selected),
+                before,
+                "{screen:?}"
+            );
+            assert_eq!(state.screen, screen);
+        }
+    }
+
+    #[test]
+    fn tui_dashboard_new_scan_clears_the_view() {
+        let mut state = dashboard_state();
+        assert!(state.outcome.is_some() && state.selected.is_some());
+        let _ = update(&mut state, press(KeyCode::Char('n')));
+        assert_eq!(state.screen, Screen::Splash);
+        assert!(state.view.indices.is_empty());
+        assert_eq!(state.selected, None);
     }
 }

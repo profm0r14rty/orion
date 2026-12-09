@@ -1,0 +1,1187 @@
+//! The results dashboard: the E-design main screen.
+//!
+//! Three layout modes share one chrome — header, tab bar, body:
+//!
+//! * **wide** (≥120 columns): risk panel, findings table and the detail pane,
+//!   reserved and empty until E8 draws a finding in it;
+//! * **medium** (≥90): risk panel and findings table;
+//! * **narrow** (≥60): a one-line risk strip above a three-column table;
+//! * under 60x18: a centred resize message and nothing else.
+//!
+//! [`Dashboard`] is the screen's animation clock, advanced by the event loop
+//! exactly like [`crate::tui::splash::Splash`]: bars grow from zero over 400 ms
+//! on first show and re-animate over 150 ms when the risk filter or sort
+//! changes, counts tick up with the same eased progress, and the tab
+//! underline glides over 120 ms. With motion off every progress is 1.0 and
+//! the drawn frame is the settled design. All row slicing happens through
+//! [`view::visible_window`], so a frame builds only the rows it can show.
+
+pub mod view;
+pub mod widgets;
+
+use std::time::Duration;
+
+use ratatui::Frame;
+use ratatui::layout::{Alignment, Constraint, Direction, Layout, Rect};
+use ratatui::widgets::{Block, BorderType, Borders, Paragraph};
+
+use orion_scan_core::model::{RiskLevel, ScoredFinding};
+
+use crate::ui::theme::Theme;
+
+use view::{LayoutMode, RiskFilter, SortMode, Tab, layout_mode, visible_window};
+use widgets::findings_table::{self, RowLayout};
+use widgets::header::{self, HeaderInfo};
+use widgets::risk_panel;
+use widgets::tabs;
+
+/// Bars grow from zero over this window on first show.
+pub const BAR_GROW: Duration = Duration::from_millis(400);
+/// Bars and counts re-animate over this window after a filter or sort change.
+pub const BAR_REFILTER: Duration = Duration::from_millis(150);
+/// The tab underline glides for this long (motion only).
+pub const TAB_GLIDE: Duration = Duration::from_millis(120);
+
+/// Everything the dashboard paints for one frame, decided by the state
+/// machine. The strings are untrusted and sanitised by the widgets.
+#[derive(Debug)]
+pub struct DashboardData<'a> {
+    /// Header inputs (target label, file count, duration, theme tag).
+    pub header: HeaderInfo<'a>,
+    /// Every finding of the completed scan.
+    pub findings: &'a [ScoredFinding],
+    /// The derived view: filter, sort and row order.
+    pub view: &'a view::View,
+    /// The selected finding id, as stored by the state machine.
+    pub selected: Option<&'a str>,
+    /// The active tab index.
+    pub tab: usize,
+}
+
+/// The rectangles one size produces, computed once per frame and reused by
+/// the tests that pin them against [`view::findings_rows`].
+#[derive(Debug, Clone, Copy)]
+pub struct Areas {
+    /// Header row.
+    pub header: Rect,
+    /// Tab labels plus their underline row.
+    pub tabs: Rect,
+    /// Risk panel column (or the narrow strip row).
+    pub panel: Rect,
+    /// Findings table column.
+    pub table: Rect,
+    /// Reserved detail pane, wide layout only.
+    pub detail: Option<Rect>,
+}
+
+/// Split `area` into the chrome and body rectangles for one layout mode.
+#[must_use]
+pub fn split(mode: LayoutMode, area: Rect) -> Areas {
+    let [header, tabs, body] = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Length(2),
+        Constraint::Fill(1),
+    ])
+    .areas(area);
+    match mode {
+        LayoutMode::TooSmall => Areas {
+            header,
+            tabs,
+            panel: Rect::ZERO,
+            table: Rect::ZERO,
+            detail: None,
+        },
+        LayoutMode::Wide => {
+            let areas = Layout::new(
+                Direction::Horizontal,
+                [
+                    Constraint::Length(view::RISK_PANEL_COLUMNS),
+                    Constraint::Fill(1),
+                    Constraint::Length(view::DETAIL_COLUMNS),
+                ],
+            )
+            .split(body);
+            Areas {
+                header,
+                tabs,
+                panel: areas[0],
+                table: areas[1],
+                detail: Some(areas[2]),
+            }
+        }
+        LayoutMode::Medium => {
+            let [panel, table] = Layout::new(
+                Direction::Horizontal,
+                [
+                    Constraint::Length(view::RISK_PANEL_COLUMNS),
+                    Constraint::Fill(1),
+                ],
+            )
+            .areas(body);
+            Areas {
+                header,
+                tabs,
+                panel,
+                table,
+                detail: None,
+            }
+        }
+        LayoutMode::Narrow => {
+            let [strip, table] =
+                Layout::vertical([Constraint::Length(1), Constraint::Fill(1)]).areas(body);
+            Areas {
+                header,
+                tabs,
+                panel: strip,
+                table,
+                detail: None,
+            }
+        }
+    }
+}
+
+/// The screen's animation clock. It owns no data: every frame is drawn from
+/// the [`DashboardData`] the caller supplies.
+#[derive(Debug)]
+pub struct Dashboard {
+    motion: bool,
+    bar_elapsed: Duration,
+    growing: bool,
+    last_controls: Option<(SortMode, RiskFilter)>,
+    glide_elapsed: Duration,
+    tab_from: usize,
+    tab_to: Option<usize>,
+}
+
+impl Dashboard {
+    /// Build a dashboard clock. With `motion` false every progress is 1.0.
+    #[must_use]
+    pub const fn new(motion: bool) -> Self {
+        Self {
+            motion,
+            bar_elapsed: Duration::ZERO,
+            growing: true,
+            last_controls: None,
+            glide_elapsed: TAB_GLIDE,
+            tab_from: Tab::Findings.index(),
+            tab_to: None,
+        }
+    }
+
+    /// Advance the clock by `dt` and draw one frame.
+    pub fn frame(
+        &mut self,
+        frame: &mut Frame,
+        data: &DashboardData<'_>,
+        theme: &Theme,
+        dt: Duration,
+    ) {
+        let area = frame.area();
+        frame.render_widget(Block::new().style(theme.panel()), area);
+
+        let mode = layout_mode(area.width, area.height);
+        if mode == LayoutMode::TooSmall {
+            frame.render_widget(
+                Paragraph::new("terminal too small — resize to at least 60x18")
+                    .style(theme.subtle())
+                    .alignment(Alignment::Center),
+                area,
+            );
+            return;
+        }
+
+        // Detect a filter/sort change: the bars replay over the short window.
+        if self.motion
+            && self
+                .last_controls
+                .is_some_and(|controls| controls != (data.view.sort, data.view.risk_filter))
+        {
+            self.bar_elapsed = Duration::ZERO;
+            self.growing = false;
+        }
+        self.last_controls = Some((data.view.sort, data.view.risk_filter));
+
+        // Detect a tab change so the underline glides from the old slot.
+        if self.tab_to != Some(data.tab) {
+            self.tab_from = self.tab_to.unwrap_or(data.tab);
+            self.tab_to = Some(data.tab);
+            self.glide_elapsed = if self.motion {
+                Duration::ZERO
+            } else {
+                TAB_GLIDE
+            };
+        }
+        if self.motion {
+            self.bar_elapsed = self.bar_elapsed.saturating_add(dt);
+            self.glide_elapsed = self.glide_elapsed.saturating_add(dt);
+        }
+        let bar = if self.motion {
+            let window = if self.growing { BAR_GROW } else { BAR_REFILTER };
+            ease_out(ratio(self.bar_elapsed, window))
+        } else {
+            1.0
+        };
+        let glide = if self.motion {
+            ratio(self.glide_elapsed, TAB_GLIDE)
+        } else {
+            1.0
+        };
+
+        let areas = split(mode, area);
+        header::render(frame, areas.header, &data.header, theme);
+        tabs::render(frame, areas.tabs, data.tab, self.tab_from, glide, theme);
+        draw_body(frame, areas, data, mode, bar, theme);
+    }
+}
+
+/// Paint panel, table and the reserved detail pane.
+fn draw_body(
+    frame: &mut Frame,
+    areas: Areas,
+    data: &DashboardData<'_>,
+    mode: LayoutMode,
+    bar: f64,
+    theme: &Theme,
+) {
+    let findings: Vec<&ScoredFinding> = data
+        .view
+        .indices
+        .iter()
+        .filter_map(|&index| data.findings.get(index))
+        .collect();
+    let selected = data
+        .selected
+        .and_then(|id| findings.iter().position(|scored| scored.finding.id == id));
+
+    match mode {
+        LayoutMode::TooSmall => {}
+        LayoutMode::Wide | LayoutMode::Medium => {
+            risk_panel::render(frame, areas.panel, &findings, bar, theme);
+            draw_table(
+                frame,
+                areas.table,
+                data,
+                findings.len(),
+                selected,
+                true,
+                theme,
+            );
+        }
+        LayoutMode::Narrow => {
+            risk_panel::render_strip(frame, areas.panel, &findings, bar, theme);
+            draw_table(
+                frame,
+                areas.table,
+                data,
+                findings.len(),
+                selected,
+                false,
+                theme,
+            );
+        }
+    }
+
+    if let Some(detail) = areas.detail {
+        draw_detail_placeholder(frame, detail, theme);
+    }
+}
+
+/// Slice the visible rows and hand them to the table widget.
+fn draw_table(
+    frame: &mut Frame,
+    area: Rect,
+    data: &DashboardData<'_>,
+    visible_total: usize,
+    selected: Option<usize>,
+    key_and_nist: bool,
+    theme: &Theme,
+) {
+    if visible_total == 0 {
+        let safe = data
+            .findings
+            .iter()
+            .filter(|scored| scored.risk.level == RiskLevel::QuantumSafe)
+            .count();
+        findings_table::render_empty(frame, area, data.findings.len(), safe, theme);
+        return;
+    }
+    let rows = usize::from(area.height.saturating_sub(1));
+    let (start, end) = visible_window(visible_total, selected, rows);
+    let slice: Vec<&ScoredFinding> = (start..end)
+        .filter_map(|row| {
+            data.view
+                .indices
+                .get(row)
+                .and_then(|&index| data.findings.get(index))
+        })
+        .collect();
+    findings_table::render(
+        frame,
+        area,
+        &slice,
+        findings_table::Slice {
+            first: start,
+            total: visible_total,
+            selected,
+        },
+        RowLayout { key_and_nist },
+        theme,
+    );
+}
+
+/// The reserved detail pane (E8 fills it).
+fn draw_detail_placeholder(frame: &mut Frame, area: Rect, theme: &Theme) {
+    if area.width < 3 || area.height < 3 {
+        return;
+    }
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_type(if theme.ascii {
+            BorderType::Plain
+        } else {
+            BorderType::Rounded
+        })
+        .border_style(theme.border())
+        .style(theme.panel());
+    frame.render_widget(block, area);
+}
+
+/// A quadratic ease-out: fast start, calm landing.
+#[must_use]
+pub fn ease_out(progress: f64) -> f64 {
+    let t = progress.clamp(0.0, 1.0);
+    1.0 - (1.0 - t) * (1.0 - t)
+}
+
+/// `elapsed / window`, clamped to 1.0.
+fn ratio(elapsed: Duration, window: Duration) -> f64 {
+    if window.is_zero() {
+        return 1.0;
+    }
+    (f64::from(u32::try_from(elapsed.as_millis()).unwrap_or(u32::MAX))
+        / f64::from(window.as_millis() as u32))
+    .clamp(0.0, 1.0)
+}
+
+#[cfg(test)]
+pub(crate) mod test_support {
+    //! Finding builders shared by the dashboard tests and the
+    //! `commands::tui` draw tests.
+
+    use std::path::Path;
+
+    use orion_scan_core::model::{
+        AssetType, Context, Finding, FindingSpec, Method, Recommendation, Risk, RiskLevel,
+        ScanReport, ScoredFinding,
+    };
+    use orion_scan_core::risk::{RiskOptions, score};
+    use orion_scan_core::rules::RuleSet;
+    use orion_scan_core::scan::ScanRequest;
+
+    /// One scored finding with a hand-picked level.
+    #[must_use]
+    pub(crate) fn scored(
+        path: &str,
+        line: u32,
+        algorithm: &str,
+        family: &str,
+        level: RiskLevel,
+    ) -> ScoredFinding {
+        let urgency = match level {
+            RiskLevel::Critical => 2.0,
+            RiskLevel::High => 0.9,
+            RiskLevel::Medium => 0.6,
+            RiskLevel::Low => 0.2,
+            RiskLevel::QuantumSafe => 0.0,
+        };
+        ScoredFinding {
+            finding: Finding::new(FindingSpec {
+                rule_id: format!("ORION-{family}-001").to_uppercase(),
+                path: path.to_owned(),
+                line,
+                column: 1,
+                matched_text: algorithm.to_owned(),
+                asset_type: AssetType::Algorithm,
+                algorithm: algorithm.to_owned(),
+                family: family.to_owned(),
+                key_size_bits: Some(1024),
+                quantum_vulnerable: level != RiskLevel::QuantumSafe,
+                classically_broken: false,
+                confidence: 1.0,
+                language: "python".to_owned(),
+                method: Method::Regex,
+                context: Context::Code,
+            })
+            .expect("test finding must be valid"),
+            risk: Risk::new(1.0, 5.0, 10.0, urgency, level, urgency >= 1.0)
+                .expect("test risk must be valid"),
+            recommendation: Recommendation {
+                algorithm: match level {
+                    RiskLevel::QuantumSafe => algorithm.to_owned(),
+                    _ => "ML-KEM (FIPS 203)".to_owned(),
+                },
+                fips_reference: "FIPS 203".to_owned(),
+                rationale: "Quantum-resistant key encapsulation.".to_owned(),
+                latency_note: "Comparable.".to_owned(),
+                migration_note: "Replace.".to_owned(),
+            },
+        }
+    }
+
+    /// Six crafted findings, one per risk level plus a repeat critical.
+    #[must_use]
+    pub(crate) fn sample_findings() -> Vec<ScoredFinding> {
+        vec![
+            scored(
+                "legacy/rsa.py",
+                12,
+                "RSA-1024",
+                "asymmetric",
+                RiskLevel::Critical,
+            ),
+            scored(
+                "payments/card.py",
+                88,
+                "RSA-1024",
+                "asymmetric",
+                RiskLevel::Critical,
+            ),
+            scored(
+                "tokens/signing.js",
+                7,
+                "ECDSA-P256",
+                "signature",
+                RiskLevel::High,
+            ),
+            scored(
+                "auth/session.py",
+                44,
+                "DH-2048",
+                "exchange",
+                RiskLevel::Medium,
+            ),
+            scored("legacy/dh.go", 90, "RSA-4096", "asymmetric", RiskLevel::Low),
+            scored(
+                "quantum/pqc.py",
+                2,
+                "ML-KEM-768",
+                "pqc-kem",
+                RiskLevel::QuantumSafe,
+            ),
+        ]
+    }
+
+    /// Names and snippets that try to smuggle terminal control codes.
+    #[must_use]
+    pub(crate) fn hostile_findings() -> Vec<ScoredFinding> {
+        vec![
+            scored(
+                "[bold red]x[/].py",
+                12,
+                "RSA-1024",
+                "asym",
+                RiskLevel::Critical,
+            ),
+            scored(
+                "esc\u{1b}[31mred.py",
+                5,
+                "RSA\u{1b}[0m-2048",
+                "asym",
+                RiskLevel::High,
+            ),
+            scored(
+                "bidi\u{202e}rtl.py",
+                1,
+                "ECDSA-256\nnewline",
+                "sig",
+                RiskLevel::QuantumSafe,
+            ),
+        ]
+    }
+
+    /// The scanned `tests/fixtures/showcase_repo`, once per process.
+    #[must_use]
+    pub(crate) fn showcase_findings() -> &'static [ScoredFinding] {
+        static REPORT: std::sync::OnceLock<ScanReport> = std::sync::OnceLock::new();
+        REPORT
+            .get_or_init(|| {
+                let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../tests/fixtures/showcase_repo")
+                    .canonicalize()
+                    .expect("showcase_repo fixture must exist");
+                let request = ScanRequest::new(root).expect("showcase scan request");
+                let scanned = orion_scan_core::scan::scan(&request).expect("showcase scan");
+                let rules = RuleSet::embedded().expect("embedded rules");
+                let mut report = ScanReport::new(orion_scan_core::VERSION, "showcase_repo");
+                report.files_scanned = scanned.files_scanned;
+                report.findings = score(&scanned.findings, &rules, &RiskOptions::default());
+                report.sort_findings();
+                report
+            })
+            .findings
+            .as_slice()
+    }
+}
+
+#[cfg(test)]
+mod tui_dashboard_layout {
+    use ratatui::layout::Rect;
+
+    use super::split;
+    use crate::tui::screens::dashboard::view::{LayoutMode, findings_rows, layout_mode};
+
+    /// The state machine's page size must equal the table the renderer
+    /// actually paints, or PgDn skips past the bottom.
+    #[test]
+    fn split_matches_findings_rows() {
+        for (width, height) in [(120u16, 36u16), (90, 28), (60, 20), (200, 50), (80, 18)] {
+            let mode = layout_mode(width, height);
+            let areas = split(mode, Rect::new(0, 0, width, height));
+            assert_eq!(
+                usize::from(areas.table.height.saturating_sub(1)),
+                findings_rows(width, height),
+                "{width}x{height}"
+            );
+        }
+    }
+
+    #[test]
+    fn wide_reserves_the_detail_pane() {
+        let areas = split(LayoutMode::Wide, Rect::new(0, 0, 120, 36));
+        let detail = areas.detail.expect("wide has a detail pane");
+        assert_eq!(detail.width, 28);
+        assert_eq!(areas.table.width + areas.table.x, detail.x);
+    }
+
+    #[test]
+    fn medium_and_narrow_have_no_detail_pane() {
+        assert!(
+            split(LayoutMode::Medium, Rect::new(0, 0, 90, 28))
+                .detail
+                .is_none()
+        );
+        assert!(
+            split(LayoutMode::Narrow, Rect::new(0, 0, 60, 20))
+                .detail
+                .is_none()
+        );
+    }
+}
+
+#[cfg(test)]
+mod tui_dashboard {
+    use std::collections::BTreeMap;
+    use std::time::Duration;
+
+    use ratatui::Terminal;
+    use ratatui::backend::TestBackend;
+    use ratatui::buffer::Buffer;
+    use ratatui::style::Color;
+
+    use orion_scan_core::model::{RiskLevel, ScoredFinding};
+
+    use super::{Dashboard, DashboardData, test_support};
+    use crate::tui::screens::dashboard::view::{RiskFilter, SortMode, Tab, View};
+    use crate::tui::screens::dashboard::widgets::header::HeaderInfo;
+    use crate::ui::console::ColourDepth;
+    use crate::ui::theme::{Theme, ThemeId};
+
+    const SAMPLE_DURATION: Duration = Duration::from_millis(1234);
+
+    fn theme(id: ThemeId) -> Theme {
+        Theme::resolve(id, None, ColourDepth::TrueColor, false, false)
+    }
+
+    /// A view rebuilt from `findings`, optionally filtered/sorted.
+    fn view_for(findings: &[ScoredFinding], risk_filter: RiskFilter, sort: SortMode) -> View {
+        let mut view = View {
+            risk_filter,
+            sort,
+            ..View::new()
+        };
+        view.rebuild(findings);
+        view
+    }
+
+    fn data<'a>(
+        findings: &'a [ScoredFinding],
+        view: &'a View,
+        target: &'a str,
+        files: u64,
+        id: ThemeId,
+    ) -> DashboardData<'a> {
+        let selected = view
+            .indices
+            .first()
+            .and_then(|&index| findings.get(index))
+            .map(|scored| scored.finding.id.as_str());
+        DashboardData {
+            header: HeaderInfo {
+                target,
+                files,
+                duration: SAMPLE_DURATION,
+                theme_tag: id.label(),
+            },
+            findings,
+            view,
+            selected,
+            tab: Tab::Findings.index(),
+        }
+    }
+
+    /// One settled frame (motion off) of the dashboard at the given size.
+    fn render(id: ThemeId, width: u16, height: u16, data: &DashboardData<'_>) -> Buffer {
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).expect("test terminal");
+        let mut dashboard = Dashboard::new(false);
+        let theme = theme(id);
+        terminal
+            .draw(|frame| dashboard.frame(frame, data, &theme, Duration::ZERO))
+            .expect("draw dashboard");
+        terminal.backend().buffer().clone()
+    }
+
+    fn buffer_text(buffer: &Buffer) -> String {
+        let area = *buffer.area();
+        let mut out =
+            String::with_capacity((usize::from(area.width) + 1) * usize::from(area.height));
+        for y in 0..area.height {
+            for x in 0..area.width {
+                out.push_str(buffer[(x, y)].symbol());
+            }
+            out.push('\n');
+        }
+        out
+    }
+
+    fn colour_name(colour: Color) -> String {
+        match colour {
+            Color::Rgb(r, g, b) => format!("#{r:02X}{g:02X}{b:02X}"),
+            Color::Indexed(index) => format!("indexed({index})"),
+            Color::Reset => "-".to_owned(),
+            other => format!("{other:?}"),
+        }
+    }
+
+    fn snapshot(buffer: &Buffer) -> String {
+        let mut out = buffer_text(buffer);
+        let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+        for cell in buffer.content() {
+            let key = format!("fg={} bg={}", colour_name(cell.fg), colour_name(cell.bg));
+            *counts.entry(key).or_default() += 1;
+        }
+        out.push_str("\nstyles:\n");
+        for (key, count) in counts {
+            out.push_str(&format!("{count:>5} {key}\n"));
+        }
+        out
+    }
+
+    #[derive(Clone, Copy)]
+    enum Case {
+        Populated,
+        Empty,
+        Filtered,
+    }
+
+    fn case_buffers(id: ThemeId, width: u16, height: u16, case: Case) -> Buffer {
+        let showcase = test_support::showcase_findings();
+        match case {
+            Case::Populated => {
+                let view = view_for(showcase, RiskFilter::All, SortMode::Risk);
+                let payload = data(showcase, &view, "showcase_repo", 8, id);
+                render(id, width, height, &payload)
+            }
+            Case::Empty => {
+                let view = view_for(&[], RiskFilter::All, SortMode::Risk);
+                let payload = data(&[], &view, "clean_repo", 12, id);
+                render(id, width, height, &payload)
+            }
+            Case::Filtered => {
+                let view = view_for(showcase, RiskFilter::CriticalOnly, SortMode::Risk);
+                let payload = data(showcase, &view, "showcase_repo", 8, id);
+                render(id, width, height, &payload)
+            }
+        }
+    }
+
+    fn matrix(id: ThemeId, label: &str) {
+        for (width, height) in [(120u16, 36u16), (90, 28), (60, 20)] {
+            for (case, case_name) in [
+                (Case::Populated, "populated"),
+                (Case::Empty, "empty"),
+                (Case::Filtered, "filtered"),
+            ] {
+                let buffer = case_buffers(id, width, height, case);
+                insta::assert_snapshot!(
+                    format!("tui_dashboard_{label}_{width}x{height}_{case_name}"),
+                    snapshot(&buffer)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn tui_dashboard_matrix_dark() {
+        matrix(ThemeId::Dark, "dark");
+    }
+
+    #[test]
+    fn tui_dashboard_matrix_light() {
+        matrix(ThemeId::Light, "light");
+    }
+
+    #[test]
+    fn tui_dashboard_populated_shows_every_design_element() {
+        let showcase = test_support::showcase_findings();
+        let view = view_for(showcase, RiskFilter::All, SortMode::Risk);
+        let payload = data(showcase, &view, "showcase_repo", 8, ThemeId::Dark);
+        let buffer = render(ThemeId::Dark, 120, 36, &payload);
+        let text = buffer_text(&buffer);
+
+        // Header: wordmark, target, files, duration, theme tag, help hint.
+        let header = text.lines().next().unwrap_or_default();
+        assert!(header.contains("{o}rion."), "wordmark: {header:?}");
+        assert!(header.contains("showcase_repo"), "target: {header:?}");
+        assert!(header.contains("8 files"), "files: {header:?}");
+        assert!(header.contains("1.2s"), "duration: {header:?}");
+        assert!(header.contains("dark"), "theme tag: {header:?}");
+        assert!(header.ends_with("? help"), "help hint: {header:?}");
+
+        // Tabs: five labels, four dimmed with `soon`, plus the underline.
+        let tabs = text.lines().nth(1).unwrap_or_default();
+        assert!(tabs.contains("Findings"), "tabs: {tabs:?}");
+        assert!(tabs.contains("Algorithms soon"), "tabs: {tabs:?}");
+        assert!(tabs.contains("Files soon"), "tabs: {tabs:?}");
+        assert!(tabs.contains("Mosca soon"), "tabs: {tabs:?}");
+        assert!(tabs.contains("Rules soon"), "tabs: {tabs:?}");
+        let rule = text.lines().nth(2).unwrap_or_default();
+        assert!(rule.contains('\u{2501}'), "underline missing: {rule:?}");
+
+        // Risk panel: five words and at least one eighth/full bar.
+        let panel_zone: String = text.lines().skip(3).take(14).collect::<Vec<_>>().join("\n");
+        for word in ["CRITICAL", "HIGH", "MEDIUM", "LOW", "SAFE"] {
+            assert!(panel_zone.contains(word), "risk word {word} missing");
+        }
+        assert!(panel_zone.contains('\u{2588}'), "full bar cell missing");
+        assert!(panel_zone.contains('\u{2591}'), "empty bar cell missing");
+
+        // Table: headers, one styled row; the first row is selected so the
+        // accent background from `selected_row` must appear.
+        let table_zone: String = text.lines().skip(3).collect::<Vec<_>>().join("\n");
+        assert!(table_zone.contains("ALGORITHM"), "table header missing");
+        assert!(table_zone.contains("NIST TARGET"), "nist header missing");
+        let accent_bg = snapshot(&buffer);
+        assert!(
+            accent_bg.contains(&format!("fg=#{} bg=#{}", "252422", "EB5E28")),
+            "selected row highlight (accent bg) missing"
+        );
+
+        // Reserved detail pane: rounded border along the bottom row.
+        let last_row = text.lines().nth(35).unwrap_or_default();
+        assert!(
+            last_row.contains('\u{256F}') || last_row.contains('\u{2570}'),
+            "detail border: {last_row:?}"
+        );
+    }
+
+    #[test]
+    fn tui_dashboard_empty_scan_reports_safe_items() {
+        let view = view_for(&[], RiskFilter::All, SortMode::Risk);
+        let payload = data(&[], &view, "clean_repo", 12, ThemeId::Dark);
+        let text = buffer_text(&render(ThemeId::Dark, 120, 36, &payload));
+        assert!(
+            text.contains("No quantum-vulnerable cryptography found."),
+            "empty state missing: {text}"
+        );
+        assert!(
+            text.contains("0 quantum-safe items recorded"),
+            "safe count missing: {text}"
+        );
+    }
+
+    #[test]
+    fn tui_dashboard_filtered_out_shows_how_to_clear() {
+        // Findings with no criticals at all, seen through the critical-only
+        // filter: the table is empty *because of the filter*, so the panel
+        // must name `f` as the way out (unlike the clean-scan message).
+        let findings = vec![
+            test_support::scored("a.py", 1, "RSA-4096", "asymmetric", RiskLevel::Low),
+            test_support::scored("b.py", 2, "ML-KEM-768", "pqc-kem", RiskLevel::QuantumSafe),
+        ];
+        let mut view = View {
+            risk_filter: RiskFilter::CriticalOnly,
+            ..View::new()
+        };
+        view.rebuild(&findings);
+        assert!(view.indices.is_empty(), "critical-only must hide both rows");
+
+        let payload = DashboardData {
+            header: HeaderInfo {
+                target: "x",
+                files: 1,
+                duration: SAMPLE_DURATION,
+                theme_tag: "dark",
+            },
+            findings: &findings,
+            view: &view,
+            selected: None,
+            tab: 0,
+        };
+        let text = buffer_text(&render(ThemeId::Dark, 120, 36, &payload));
+        assert!(text.contains("No findings match."), "filter state: {text}");
+        assert!(text.contains("press f"), "clear hint: {text}");
+        // The risk panel still frames the counts it has (all zero for the
+        // hidden levels) rather than crashing on an empty slice.
+        assert!(text.contains("CRITICAL"), "panel rows missing: {text}");
+    }
+
+    #[test]
+    fn tui_dashboard_hostile_names_render_as_visible_text() {
+        // Narrow keeps the whole WHERE column, so the hostile paths must be
+        // readable; the ESC/bidi/newline are still escapes, never controls.
+        let findings = test_support::hostile_findings();
+        let mut view = View::new();
+        view.rebuild(&findings);
+        let payload = data(&findings, &view, "hostile\u{1b}[31mrepo", 3, ThemeId::Dark);
+        let buffer = render(ThemeId::Dark, 60, 20, &payload);
+        let text = buffer_text(&buffer);
+
+        for cell in buffer.content() {
+            for character in cell.symbol().chars() {
+                assert!(
+                    !character.is_control(),
+                    "raw control character {:?} reached the buffer",
+                    character as u32
+                );
+            }
+        }
+        // The escapes must be *visible*, not interpreted. (Assertions use
+        // prefixes that survive column truncation; the point is that the
+        // buffer carries printable text where the raw bytes existed.)
+        assert!(text.contains("esc^[[31m"), "ESC not visible: {text}");
+        assert!(text.contains("RSA^[[0m"), "ESC not visible: {text}");
+        assert!(
+            text.contains("[bold red]x"),
+            "literal markup hidden: {text}"
+        );
+        assert!(text.contains("bidi\\u{202e"), "bidi not visible: {text}");
+        assert!(text.contains("ECDSA-256\\n"), "newline not visible: {text}");
+        assert!(!text.contains('\u{1b}'), "raw escape present");
+        assert!(!text.contains('\u{202e}'), "raw bidi present");
+    }
+
+    #[test]
+    fn tui_dashboard_only_visible_rows_are_built() {
+        // 60 findings at 60x20 (narrow) fit 15 rows; the buffer must show a
+        // scrollbar and no more than 15 body lines.
+        let findings: Vec<ScoredFinding> = (0..60)
+            .map(|n| {
+                test_support::scored(
+                    &format!("src/deep/nested/dir/file{n:03}.py"),
+                    n + 1,
+                    "RSA-1024",
+                    "asymmetric",
+                    RiskLevel::High,
+                )
+            })
+            .collect();
+        let view = view_for(&findings, RiskFilter::All, SortMode::Risk);
+        let payload = data(&findings, &view, "many", 60, ThemeId::Dark);
+        let buffer = render(ThemeId::Dark, 60, 20, &payload);
+        let text = buffer_text(&buffer);
+
+        let rows = super::view::findings_rows(60, 20);
+        assert_eq!(rows, 15);
+        // Body lines start after the header (0), tab labels (1), underline
+        // (2), narrow risk strip (3) and the table header (4).
+        let body: Vec<&str> = text.lines().skip(5).take(rows).collect();
+        assert_eq!(body.len(), 15, "15 body lines");
+        let rendered_paths = body.iter().filter(|line| line.contains(".py")).count();
+        assert!(
+            rendered_paths <= rows,
+            "more rows than the window: {rendered_paths}"
+        );
+        assert!(text.contains('\u{2503}'), "scrollbar thumb missing: {text}");
+        // The selected row 0 is visible at the top of the window.
+        assert!(
+            body[0].contains("file000"),
+            "selection not visible: {body:?}"
+        );
+    }
+
+    #[test]
+    fn tui_dashboard_resize_keeps_the_selected_row_visible() {
+        let findings: Vec<ScoredFinding> = (0..60)
+            .map(|n| {
+                test_support::scored(
+                    &format!("src/file{n:03}.py"),
+                    n + 1,
+                    "RSA-1024",
+                    "asymmetric",
+                    RiskLevel::High,
+                )
+            })
+            .collect();
+        let view = view_for(&findings, RiskFilter::All, SortMode::Risk);
+        let selected = findings[view.indices[55]].finding.id.as_str();
+        let payload = DashboardData {
+            header: HeaderInfo {
+                target: "many",
+                files: 60,
+                duration: SAMPLE_DURATION,
+                theme_tag: "dark",
+            },
+            findings: &findings,
+            view: &view,
+            selected: Some(selected),
+            tab: 0,
+        };
+        // The selected row's accent background must be on screen at every
+        // width (the window is computed from the selection, so resizing
+        // cannot page it out of view).
+        for (width, height) in [(120u16, 36), (90, 28), (60, 20)] {
+            let buffer = render(ThemeId::Dark, width, height, &payload);
+            let styles = snapshot(&buffer);
+            assert!(
+                styles.contains("fg=#252422 bg=#EB5E28"),
+                "selection highlight missing at {width}x{height}"
+            );
+            if width == 60 {
+                // WHERE is wide enough in narrow mode to show the full name.
+                assert!(
+                    buffer_text(&buffer).contains("file055"),
+                    "row 55 hidden at {width}x{height}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn tui_dashboard_bars_grow_from_zero_and_settle_like_the_static_frame() {
+        let showcase = test_support::showcase_findings();
+        let view = view_for(showcase, RiskFilter::All, SortMode::Risk);
+        let payload = data(showcase, &view, "showcase_repo", 8, ThemeId::Dark);
+        let theme = theme(ThemeId::Dark);
+
+        let mut terminal = Terminal::new(TestBackend::new(120, 36)).expect("test terminal");
+        let mut dashboard = Dashboard::new(true);
+        terminal
+            .draw(|frame| dashboard.frame(frame, &payload, &theme, Duration::ZERO))
+            .expect("first frame");
+        let first = buffer_text(terminal.backend().buffer());
+        // At t=0 every risk count is still zero and no bar cell is filled.
+        // Clip to the panel's 28 columns: the table shares these lines.
+        let panel_zone: String = first
+            .lines()
+            .skip(3)
+            .take(6)
+            .map(|line| line.chars().take(28).collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            !panel_zone.contains('\u{2588}'),
+            "bars already full at t=0: {panel_zone}"
+        );
+        for line in panel_zone.lines() {
+            let digits: String = line.chars().filter(char::is_ascii_digit).collect();
+            if !line.contains("CRITICAL")
+                && !line.contains("HIGH")
+                && !line.contains("MEDIUM")
+                && !line.contains("LOW")
+                && !line.contains("SAFE")
+            {
+                continue;
+            }
+            assert!(digits.starts_with('0'), "count ticked early: {line}");
+        }
+
+        // Step the full grow window: the frame equals the settled static one.
+        terminal
+            .draw(|frame| {
+                dashboard.frame(frame, &payload, &theme, Duration::from_millis(400));
+            })
+            .expect("settled frame");
+        let animated = terminal.backend().buffer().clone();
+        let static_buffer = render(ThemeId::Dark, 120, 36, &payload);
+        assert_eq!(
+            animated, static_buffer,
+            "400 ms frame must equal the static design"
+        );
+    }
+
+    #[test]
+    fn tui_dashboard_filter_change_replays_bars_over_150ms() {
+        let showcase = test_support::showcase_findings();
+        let view = view_for(showcase, RiskFilter::All, SortMode::Risk);
+        let payload = data(showcase, &view, "showcase_repo", 8, ThemeId::Dark);
+        let theme = theme(ThemeId::Dark);
+        let mut terminal = Terminal::new(TestBackend::new(120, 36)).expect("test terminal");
+        let mut dashboard = Dashboard::new(true);
+        terminal
+            .draw(|frame| dashboard.frame(frame, &payload, &theme, Duration::from_millis(500)))
+            .expect("settle");
+
+        let filtered = view_for(showcase, RiskFilter::HighPlus, SortMode::Risk);
+        let payload2 = data(showcase, &filtered, "showcase_repo", 8, ThemeId::Dark);
+        terminal
+            .draw(|frame| dashboard.frame(frame, &payload2, &theme, Duration::ZERO))
+            .expect("replay start");
+        let mid = terminal.backend().buffer().clone();
+        let settled = render(ThemeId::Dark, 120, 36, &payload2);
+        assert_ne!(
+            mid, settled,
+            "replay frame must differ from the settled one"
+        );
+
+        terminal
+            .draw(|frame| {
+                dashboard.frame(frame, &payload2, &theme, Duration::from_millis(150));
+            })
+            .expect("replay end");
+        assert_eq!(
+            terminal.backend().buffer(),
+            &settled,
+            "after 150 ms the re-filtered frame settles"
+        );
+    }
+
+    #[test]
+    fn tui_dashboard_tab_underline_glides_over_120ms() {
+        let findings: Vec<ScoredFinding> = Vec::new();
+        let view = view_for(&findings, RiskFilter::All, SortMode::Risk);
+        let theme = theme(ThemeId::Dark);
+        let mut terminal = Terminal::new(TestBackend::new(120, 36)).expect("test terminal");
+        let mut dashboard = Dashboard::new(true);
+
+        let at = |terminal: &mut Terminal<TestBackend>,
+                  dashboard: &mut Dashboard,
+                  tab: usize,
+                  dt: Duration|
+         -> String {
+            let payload = DashboardData {
+                header: HeaderInfo {
+                    target: "repo",
+                    files: 0,
+                    duration: SAMPLE_DURATION,
+                    theme_tag: "dark",
+                },
+                findings: &findings,
+                view: &view,
+                selected: None,
+                tab,
+            };
+            terminal
+                .draw(|frame| dashboard.frame(frame, &payload, &theme, dt))
+                .expect("frame");
+            buffer_text(terminal.backend().buffer())
+        };
+
+        at(
+            &mut terminal,
+            &mut dashboard,
+            Tab::Findings.index(),
+            Duration::ZERO,
+        );
+        let start = at(
+            &mut terminal,
+            &mut dashboard,
+            Tab::Findings.index(),
+            Duration::from_millis(500),
+        );
+        let underline_row = start.lines().nth(2).unwrap_or_default();
+        let start_x = underline_row
+            .chars()
+            .position(|c| c == '\u{2501}')
+            .expect("underline");
+        assert_eq!(start_x, 1, "Findings slot starts at column 1");
+
+        // Jump to Files (index 2): immediately after, the underline is still
+        // near the old slot; after 120 ms it rests on the new one.
+        let mid = at(
+            &mut terminal,
+            &mut dashboard,
+            Tab::Files.index(),
+            Duration::ZERO,
+        );
+        let mid_row = mid.lines().nth(2).unwrap_or_default();
+        let mid_x = mid_row
+            .chars()
+            .position(|c| c == '\u{2501}')
+            .expect("underline");
+        let settled = at(
+            &mut terminal,
+            &mut dashboard,
+            Tab::Files.index(),
+            Duration::from_millis(120),
+        );
+        let settled_row = settled.lines().nth(2).unwrap_or_default();
+        let settled_x = settled_row
+            .chars()
+            .position(|c| c == '\u{2501}')
+            .expect("underline");
+
+        let files_x = crate::tui::screens::dashboard::widgets::tabs::tab_slots()[Tab::Files.index()]
+            .x as usize;
+        assert!(
+            mid_x < files_x,
+            "underline already landed: {mid_x} >= {files_x}"
+        );
+        assert_eq!(settled_x, files_x, "underline must rest on the Files slot");
+    }
+
+    #[test]
+    fn tui_dashboard_ascii_mode_uses_ascii_glyphs() {
+        let ascii = Theme::resolve(ThemeId::Dark, None, ColourDepth::TrueColor, true, false);
+        let showcase = test_support::showcase_findings();
+        let view = view_for(showcase, RiskFilter::All, SortMode::Risk);
+        let payload = data(showcase, &view, "showcase_repo", 8, ThemeId::Dark);
+        let mut terminal = Terminal::new(TestBackend::new(120, 36)).expect("test terminal");
+        let mut dashboard = Dashboard::new(false);
+        terminal
+            .draw(|frame| dashboard.frame(frame, &payload, &ascii, Duration::ZERO))
+            .expect("draw ascii");
+        let text = buffer_text(terminal.backend().buffer());
+        assert!(text.contains("[x]"), "ascii risk glyph missing: {text}");
+        assert!(text.contains('#'), "ascii bar missing: {text}");
+        for forbidden in ['\u{2588}', '\u{2716}', '\u{2501}'] {
+            assert!(!text.contains(forbidden), "unicode leaked into ascii mode");
+        }
+    }
+
+    #[test]
+    fn tui_dashboard_medium_and_narrow_adapt_the_columns() {
+        let showcase = test_support::showcase_findings();
+        let view = view_for(showcase, RiskFilter::All, SortMode::Risk);
+        let payload = data(showcase, &view, "showcase_repo", 8, ThemeId::Dark);
+
+        let medium = buffer_text(&render(ThemeId::Dark, 90, 28, &payload));
+        assert!(medium.contains("NIST TARGET"), "medium keeps all columns");
+
+        let narrow = buffer_text(&render(ThemeId::Dark, 60, 20, &payload));
+        assert!(
+            !narrow.contains("NIST TARGET"),
+            "narrow drops the tail columns: {narrow}"
+        );
+        assert!(narrow.contains("WHERE"), "narrow keeps WHERE");
+        // The narrow risk strip is one line of glyph+count pairs.
+        let strip = narrow.lines().nth(3).unwrap_or_default();
+        assert!(
+            !strip.contains("HIGH"),
+            "strip shows counts only: {strip:?}"
+        );
+    }
+
+    #[test]
+    fn tui_dashboard_too_small_paints_only_the_message() {
+        let findings = test_support::sample_findings();
+        let view = view_for(&findings, RiskFilter::All, SortMode::Risk);
+        let payload = data(&findings, &view, "repo", 3, ThemeId::Dark);
+        let buffer = render(ThemeId::Dark, 59, 20, &payload);
+        let text = buffer_text(&buffer);
+        assert!(text.contains("too small"), "no message: {text}");
+        assert!(
+            !text.contains("Findings"),
+            "chrome leaked below 60x18: {text}"
+        );
+    }
+}

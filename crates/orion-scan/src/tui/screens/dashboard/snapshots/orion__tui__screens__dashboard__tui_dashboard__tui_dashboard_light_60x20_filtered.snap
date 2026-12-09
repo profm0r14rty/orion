@@ -1,0 +1,37 @@
+---
+source: crates/orion-scan/src/tui/screens/dashboard/mod.rs
+expression: snapshot(&buffer)
+---
+{o}rion.  showcase_repo  8 files  1.2s  light         ? help
+ Findings   Algorithms soon   Files soon   Mosca soon   Rule
+ ━━━━━━━━                                                   
+✖ 16  ▲ 0  ● 0  ◆ 0  ✔ 0                                    
+RISK       ALGORITHM        WHERE                          ┃
+✖ CRITICAL RSA              auth/login.py:24               ┃
+✖ CRITICAL MD5              auth/login.py:70               ┃
+✖ CRITICAL MD5              auth/login.py:72               ┃
+✖ CRITICAL MD5              auth/login.py:75               ┃
+✖ CRITICAL SHA-1            certs/cert_verify.go:9         ┃
+✖ CRITICAL SHA-1            certs/cert_verify.go:23        ┃
+✖ CRITICAL SHA-1            certs/cert_verify.go:57        ┃
+✖ CRITICAL SHA-1            certs/cert_verify.go:79        │
+✖ CRITICAL MD5              legacy/LegacyCrypto.java:13    │
+✖ CRITICAL MD5              legacy/LegacyCrypto.java:17    │
+✖ CRITICAL 3DES             legacy/LegacyCrypto.java:35    │
+✖ CRITICAL MD5              legacy/LegacyCrypto.java:54    │
+✖ CRITICAL MD5              legacy/LegacyCrypto.java:56    │
+✖ CRITICAL MD5              legacy/LegacyCrypto.java:60    │
+✖ CRITICAL MD5              legacy/LegacyCrypto.java:70    │
+
+styles:
+    1 fg=#15803D bg=#FDFAF0
+   59 fg=#252422 bg=#EB5E28
+  573 fg=#403D39 bg=#FDFAF0
+    1 fg=#4D7C0F bg=#FDFAF0
+  345 fg=#65615A bg=#FDFAF0
+   65 fg=#726D65 bg=#FDFAF0
+    8 fg=#8A847A bg=#FDFAF0
+    1 fg=#A16207 bg=#FDFAF0
+  127 fg=#B91C1C bg=#FDFAF0
+    1 fg=#C2410C bg=#FDFAF0
+   19 fg=#EB5E28 bg=#FDFAF0
