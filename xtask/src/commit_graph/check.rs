@@ -63,15 +63,10 @@ pub(crate) fn check_with_paths(
         .to_string();
 
     if graph.schema_version != SCHEMA_VERSION {
-        violations.push(format!(
-            "{label}: schema_version {} is not {SCHEMA_VERSION}",
-            graph.schema_version
-        ));
+        violations.push(schema_version_violation(&label, graph.schema_version));
     }
     if graph.config_hash != config_hash(&config)? {
-        violations.push(format!(
-            "{label}: config_hash does not match the current [commit_graph] configuration"
-        ));
+        violations.push(config_hash_violation(&label));
     }
     if graph.per_day.is_empty() {
         violations.push(format!("{label}: per_day is empty"));
@@ -154,6 +149,50 @@ pub(crate) fn check_with_paths(
         warnings,
         note,
     })
+}
+
+/// The remedy for a card generated from an older configuration.
+pub(crate) const CONFIG_REMEDY: &str = "regenerate it from your checkout with `cargo xtask commit-graph --auto --source local`, \
+     then commit the staged files together with the configuration change";
+
+/// The shared wording for a schema mismatch.
+fn schema_version_violation(label: &str, version: u32) -> String {
+    format!("{label}: schema_version {version} is not {SCHEMA_VERSION}")
+}
+
+/// The shared wording for a configuration hash mismatch.
+fn config_hash_violation(label: &str) -> String {
+    format!(
+        "{label}: config_hash does not match the current [commit_graph] configuration; \
+         {CONFIG_REMEDY}"
+    )
+}
+
+/// Check only that the committed document was generated from the current
+/// `[commit_graph]` configuration: `schema_version` and `config_hash`.
+///
+/// This reads the configuration file and the committed JSON. It touches no git
+/// history and no network, so it can run in a pre-push hook.
+pub(crate) fn check_config_only(root: &Path, json_path: &Path) -> Result<Vec<String>> {
+    let config = load_config(&root.join(CONFIG_PATH))?;
+    let json_text = std::fs::read_to_string(json_path)
+        .with_context(|| format!("failed to read {}", json_path.display()))?;
+    let graph: CommitGraph = serde_json::from_str(&json_text)
+        .with_context(|| format!("{} is not a valid commit graph", json_path.display()))?;
+    let label = json_path
+        .strip_prefix(root)
+        .unwrap_or(json_path)
+        .display()
+        .to_string();
+
+    let mut violations = Vec::new();
+    if graph.schema_version != SCHEMA_VERSION {
+        violations.push(schema_version_violation(&label, graph.schema_version));
+    }
+    if graph.config_hash != config_hash(&config)? {
+        violations.push(config_hash_violation(&label));
+    }
+    Ok(violations)
 }
 
 /// Reproduce the document from the history that contains its as-of commit.

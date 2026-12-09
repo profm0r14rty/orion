@@ -1023,6 +1023,7 @@ fn check_args(repo: &TempRepo) -> CommitGraphArgs {
         out_dir: PathBuf::from("docs/media"),
         source: HistorySource::Auto,
         check: true,
+        check_config: false,
         auto: false,
         today: None,
     }
@@ -1442,6 +1443,7 @@ fn auto_args(repo: &TempRepo) -> CommitGraphArgs {
         out_dir: PathBuf::from("docs/media"),
         source: HistorySource::Public,
         check: false,
+        check_config: false,
         auto: true,
         today: Some("2026-10-22".to_string()),
     }
@@ -2090,4 +2092,148 @@ fn the_result_label_places_on_all_four_cards_before_and_after_a_later_milestone(
             assert!(!card.is_empty(), "the {name} card for {date} is empty");
         }
     }
+}
+
+/// A fixture whose card was generated from the configuration on disk passes
+/// the configuration-only check, without any history being read.
+#[test]
+fn check_config_only_accepts_a_card_that_matches_the_configuration() {
+    let repo = TempRepo::new("check-config-consistent");
+    repo.commit(
+        "2026-10-10T09:00:00+05:30",
+        "Pratyay Mukherjee",
+        &[("a.txt", "a\n")],
+    );
+    let config = config_with_milestones(&[("2026-10-11", "Rule pack", "Rules")]);
+    write_artifacts_from(repo.path(), &repo, &config, "HEAD");
+
+    let violations = check::check_config_only(repo.path(), &repo.path().join(JSON_PATH))
+        .expect("the configuration-only check runs");
+    assert!(violations.is_empty(), "{violations:#?}");
+}
+
+/// Editing one milestone label after the card was written changes the config
+/// hash, and the printed failure block carries the exact remedy.
+#[test]
+fn a_milestone_label_edit_makes_the_committed_card_stale() {
+    let repo = TempRepo::new("check-config-label");
+    repo.commit(
+        "2026-10-10T09:00:00+05:30",
+        "Pratyay Mukherjee",
+        &[("a.txt", "a\n")],
+    );
+    let config = config_with_milestones(&[("2026-10-11", "Rule pack", "Rules")]);
+    write_artifacts_from(repo.path(), &repo, &config, "HEAD");
+
+    let mut changed = config.clone();
+    changed.milestones[0].label = "Rule pack, revised".to_string();
+    write_config(repo.path(), &changed);
+
+    let violations = check::check_config_only(repo.path(), &repo.path().join(JSON_PATH))
+        .expect("the configuration-only check runs");
+    assert!(
+        violations
+            .iter()
+            .any(|violation| violation.contains("config_hash does not match")),
+        "{violations:#?}"
+    );
+
+    let printed = config_failure_text(&violations);
+    assert!(
+        printed.contains("the [commit_graph] configuration changed after the card was generated."),
+        "{printed}"
+    );
+    assert!(
+        printed.contains("cargo xtask commit-graph --auto --source local"),
+        "{printed}"
+    );
+    assert!(
+        printed.contains("then commit the staged files together with the configuration change."),
+        "{printed}"
+    );
+}
+
+/// `source_ref` feeds the hash too: repointing the graph makes the card stale.
+#[test]
+fn a_source_ref_edit_makes_the_committed_card_stale() {
+    let repo = TempRepo::new("check-config-source-ref");
+    repo.commit(
+        "2026-10-10T09:00:00+05:30",
+        "Pratyay Mukherjee",
+        &[("a.txt", "a\n")],
+    );
+    let config = config_with_milestones(&[("2026-10-11", "Rule pack", "Rules")]);
+    write_artifacts_from(repo.path(), &repo, &config, "HEAD");
+
+    let mut changed = config.clone();
+    changed.source_ref = "release".to_string();
+    write_config(repo.path(), &changed);
+
+    let violations = check::check_config_only(repo.path(), &repo.path().join(JSON_PATH))
+        .expect("the configuration-only check runs");
+    assert!(
+        violations
+            .iter()
+            .any(|violation| violation.contains("config_hash does not match")),
+        "{violations:#?}"
+    );
+}
+
+/// A document written for another schema version is reported even when its
+/// configuration hash still matches.
+#[test]
+fn check_config_only_reports_a_schema_version_mismatch() {
+    let repo = TempRepo::new("check-config-schema");
+    repo.commit(
+        "2026-10-10T09:00:00+05:30",
+        "Pratyay Mukherjee",
+        &[("a.txt", "a\n")],
+    );
+    let config = config_with_milestones(&[("2026-10-11", "Rule pack", "Rules")]);
+    write_artifacts_from(repo.path(), &repo, &config, "HEAD");
+
+    let path = repo.path().join(JSON_PATH);
+    let text = std::fs::read_to_string(&path).expect("the document");
+    let mut value: serde_json::Value = serde_json::from_str(&text).expect("valid JSON");
+    *value
+        .pointer_mut("/schema_version")
+        .expect("the document carries schema_version") = serde_json::json!(SCHEMA_VERSION + 1);
+    std::fs::write(
+        &path,
+        format!(
+            "{}\n",
+            serde_json::to_string_pretty(&value).expect("serialise")
+        ),
+    )
+    .expect("rewrite the document");
+
+    let violations =
+        check::check_config_only(repo.path(), &path).expect("the configuration-only check runs");
+    assert!(
+        violations
+            .iter()
+            .any(|violation| violation.contains(&format!(
+                "schema_version {} is not {SCHEMA_VERSION}",
+                SCHEMA_VERSION + 1
+            ))),
+        "{violations:#?}"
+    );
+}
+
+/// `--check` ignores `--source`, so an explicit one gets exactly one note;
+/// the default (`Auto`) gets none.
+#[test]
+fn the_check_source_note_applies_only_to_an_explicit_source() {
+    assert!(check_source_note(HistorySource::Auto).is_none());
+    let local = check_source_note(HistorySource::Local).expect("a note for local");
+    let public = check_source_note(HistorySource::Public).expect("a note for public");
+    assert_eq!(local, public);
+    assert!(
+        local.contains("--source is ignored by --check"),
+        "the note explains that --check ignores --source: {local}"
+    );
+    assert!(
+        local.contains("otherwise against the public cache"),
+        "the note explains what --check actually reads: {local}"
+    );
 }

@@ -123,6 +123,16 @@ pub(crate) struct CommitGraphArgs {
     #[arg(long)]
     pub(crate) check: bool,
 
+    /// Verify only that the committed card was generated from the current
+    /// `[commit_graph]` configuration.
+    ///
+    /// Compares the document's `schema_version` and `config_hash` with the
+    /// configuration file. It reads no git history and never uses the network,
+    /// so a configuration edit that leaves the card stale fails instantly
+    /// instead of surfacing later as a push deadlock.
+    #[arg(long, conflicts_with_all = ["check", "auto"])]
+    pub(crate) check_config: bool,
+
     /// Refresh the card only when it is stale, and exit 10 when it changed.
     ///
     /// The committed document is read first. When the public tip is already the
@@ -1580,6 +1590,9 @@ fn stage_artifacts(root: &Path, out_dir: &Path) -> Result<Vec<String>> {
 
 /// Generate the JSON and both cards, then write them.
 pub(crate) fn cmd_commit_graph(args: CommitGraphArgs) -> Result<()> {
+    if args.check_config {
+        return cmd_commit_graph_check_config(&args);
+    }
     if args.check {
         return cmd_commit_graph_check(&args);
     }
@@ -1763,6 +1776,64 @@ pub(crate) fn cmd_commit_graph_auto(args: &CommitGraphArgs) -> Result<()> {
     }
 }
 
+/// The three-line remedy printed when a configuration edit left the committed
+/// card stale.
+pub(crate) fn config_remedy_lines() -> [&'static str; 3] {
+    [
+        "the [commit_graph] configuration changed after the card was generated.",
+        "Regenerate it from your checkout: cargo xtask commit-graph --auto --source local",
+        "then commit the staged files together with the configuration change.",
+    ]
+}
+
+/// The exact stderr block printed when `--check-config` finds a stale card:
+/// every violation, then the three-line remedy.
+pub(crate) fn config_failure_text(violations: &[String]) -> String {
+    let mut text = String::new();
+    for violation in violations {
+        text.push_str(violation);
+        text.push('\n');
+    }
+    text.push_str(&config_remedy_lines().join("\n"));
+    text.push('\n');
+    text
+}
+
+/// The note printed by `--check` when a non-default `--source` was supplied.
+///
+/// `--check` never reads the requested source: it verifies against this
+/// checkout when the as-of commit is an ancestor, otherwise against the public
+/// cache.
+pub(crate) fn check_source_note(source: HistorySource) -> Option<&'static str> {
+    match source {
+        HistorySource::Auto => None,
+        HistorySource::Local | HistorySource::Public => Some(
+            "--source is ignored by --check: the as-of commit is verified against this checkout \
+             when it is an ancestor, otherwise against the public cache.",
+        ),
+    }
+}
+
+/// Verify only that the committed document matches the current configuration.
+///
+/// This reads the configuration and `commit-graph.json`: no git history, no
+/// network, no writes. A violation exits with the same status as `--check`
+/// (a runtime failure), after printing the remedy.
+pub(crate) fn cmd_commit_graph_check_config(args: &CommitGraphArgs) -> Result<()> {
+    let out_dir = args.root.join(&args.out_dir);
+    let json_path = out_dir.join("commit-graph.json");
+    let violations = check::check_config_only(&args.root, &json_path)?;
+    if violations.is_empty() {
+        println!("commit-graph --check-config: the committed card matches the configuration");
+        return Ok(());
+    }
+    eprint!("{}", config_failure_text(&violations));
+    bail!(
+        "commit-graph --check-config: {} violation(s)",
+        violations.len()
+    )
+}
+
 /// Verify the committed artifacts without writing anything.
 ///
 /// Consistency violations (a document that does not reproduce, a card that
@@ -1771,6 +1842,9 @@ pub(crate) fn cmd_commit_graph_auto(args: &CommitGraphArgs) -> Result<()> {
 /// status: a graph one commit behind is the normal state immediately after a
 /// commit, so a hook must not block a push for it.
 pub(crate) fn cmd_commit_graph_check(args: &CommitGraphArgs) -> Result<()> {
+    if let Some(note) = check_source_note(args.source) {
+        eprintln!("note: {note}");
+    }
     let out_dir = args.root.join(&args.out_dir);
     let outcome = check::check_with_paths(
         &args.root,
