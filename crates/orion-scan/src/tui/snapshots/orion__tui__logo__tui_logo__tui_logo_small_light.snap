@@ -1,0 +1,74 @@
+---
+source: crates/orion-scan/src/tui/logo.rs
+expression: "snapshot(&theme(ThemeId::Light), LogoSize::Small, LogoVariant::Light)"
+---
+ ▀▀     ▀▄    ▄             
+ ▀ ▄▄▀▄ ▀▀ ▄▄ ▀ ▄▄▄▄ ▄▄▄▄   
+▀▀ ▀▀ ▀▀▀▀ ▀  ▀▀▀  ▀▄▀ ▀▀   
+ ▀ ▀▀▀▀ ▀▀ ▀  ▀ ▀▀▀▀ ▀ ▀▀▀▀ 
+ ▀▀     ▀▀                  
+
+colours:
+   1 fg=#686560 bg=#FFFCF2
+   1 fg=#716D68 bg=#87837C
+   1 fg=#736F69 bg=#FFFCF2
+   1 fg=#76736D bg=#FFFCF2
+   1 fg=#77736E bg=#8F8C86
+   1 fg=#7C7872 bg=#DDD8CE
+   1 fg=#7E7B75 bg=#8A8781
+   1 fg=#7E7B75 bg=#DCD9CF
+   1 fg=#7F7C76 bg=#838079
+   1 fg=#7F7C76 bg=#DDDBD1
+   1 fg=#7F7C76 bg=#FFFCF2
+   1 fg=#827F79 bg=#FFFCF2
+   1 fg=#86837D bg=#FFFCF2
+   1 fg=#87847E bg=#8F8C86
+   1 fg=#8D8A84 bg=#94918A
+   1 fg=#8E8B84 bg=#FFFCF2
+   1 fg=#8E938F bg=#FFFCF2
+   1 fg=#918F87 bg=#C6C3BB
+   1 fg=#98958E bg=#FFFCF2
+   1 fg=#A39F98 bg=#FFFCF2
+   1 fg=#A6A29C bg=#FFFCF2
+   1 fg=#A7A39C bg=#FFFCF2
+   1 fg=#A9A69F bg=#BBB8B0
+   1 fg=#AFA89D bg=#FFFCF2
+   1 fg=#B0ABA1 bg=#FFFCF2
+   1 fg=#B2ADA4 bg=#B0ACA3
+   1 fg=#B6AFA4 bg=#C0BBAF
+   1 fg=#B6B0A6 bg=#E0DCD2
+   1 fg=#BEB7AC bg=#FFFCF2
+   1 fg=#C0BDB5 bg=#FFFCF2
+   1 fg=#C7C4BC bg=#98968E
+   1 fg=#CECBC2 bg=#FFFCF2
+   1 fg=#D0CBC2 bg=#D6D2C8
+   1 fg=#D0CDC4 bg=#D7D4CB
+   1 fg=#D0D0C7 bg=#FFFCF2
+   1 fg=#D4D0C6 bg=#FFFCF2
+   1 fg=#DCDAD0 bg=#FFFCF2
+   1 fg=#E1DED5 bg=#D8D6CD
+   1 fg=#E1E1D8 bg=#FFFCF2
+   1 fg=#E2E7DF bg=#DCE2DB
+   1 fg=#ECE8DE bg=#FFFCF2
+   1 fg=#EDE9DF bg=#C0BBB1
+   1 fg=#F1946D bg=#F2966F
+   1 fg=#F29973 bg=#FFFCF2
+   1 fg=#F29D79 bg=#F39A74
+   1 fg=#F38D63 bg=#FBDBC7
+   1 fg=#F39D78 bg=#F29D79
+   1 fg=#F3B396 bg=#FADDCB
+   1 fg=#F49F7B bg=#F6AE8E
+   1 fg=#F5A785 bg=#F5B89D
+   1 fg=#F6B99D bg=#F3A481
+   1 fg=#F7BDA2 bg=#FBDAC7
+   1 fg=#F8C5AC bg=#FCDCC8
+   1 fg=#F9C3AA bg=#F3926B
+   1 fg=#F9C8AF bg=#F9CCB4
+   1 fg=#F9CFB9 bg=#FFFCF2
+   1 fg=#FAD3BD bg=#FBDFCC
+   1 fg=#FAD8C3 bg=#FFFCF2
+   1 fg=#FCE0CD bg=#F1936C
+   1 fg=#FDCBB2 bg=#FEC4A8
+   1 fg=#FDDCC8 bg=#F8C3A9
+   1 fg=#FFD8C1 bg=#FFFCF2
+  78 fg=- bg=#FFFCF2

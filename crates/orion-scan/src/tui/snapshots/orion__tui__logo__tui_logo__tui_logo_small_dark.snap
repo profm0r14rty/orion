@@ -1,0 +1,74 @@
+---
+source: crates/orion-scan/src/tui/logo.rs
+expression: "snapshot(&theme(ThemeId::Dark), LogoSize::Small, LogoVariant::Dark)"
+---
+ ▀▀     ▀▄    ▄             
+ ▀ ▄▄▀▄ ▀▀ ▄▄ ▀ ▄▄▄▄ ▄▄▄▄   
+▀▀ ▀▀ ▀▀▀▀ ▀  ▀▀▀  ▀▄▀ ▀▀   
+ ▀ ▀▀▀▀ ▀▀ ▀  ▀ ▀▀▀▀ ▀ ▀▀▀▀ 
+ ▀▀     ▀▀                  
+
+colours:
+   1 fg=#423F3B bg=#252422
+   1 fg=#42403C bg=#8D8880
+   1 fg=#454A49 bg=#4B5251
+   1 fg=#474643 bg=#51514D
+   1 fg=#492F23 bg=#A84B26
+   1 fg=#4A4C48 bg=#252422
+   1 fg=#4C4B47 bg=#252422
+   1 fg=#4D2F21 bg=#6D3824
+   1 fg=#523223 bg=#252422
+   1 fg=#53291B bg=#252422
+   1 fg=#583323 bg=#492E23
+   1 fg=#585651 bg=#252422
+   1 fg=#5B5956 bg=#52514D
+   1 fg=#5D3423 bg=#252422
+   1 fg=#5D5C58 bg=#252422
+   1 fg=#61301E bg=#6A311C
+   1 fg=#63635E bg=#252422
+   1 fg=#65635F bg=#9A9892
+   1 fg=#673724 bg=#623624
+   1 fg=#693824 bg=#4E3022
+   1 fg=#6D6A66 bg=#252422
+   1 fg=#6E3925 bg=#AB4B26
+   1 fg=#716E66 bg=#67645D
+   1 fg=#733B25 bg=#503024
+   1 fg=#773D25 bg=#944526
+   1 fg=#804027 bg=#4C3024
+   1 fg=#867F77 bg=#252422
+   1 fg=#888784 bg=#747370
+   1 fg=#8A8782 bg=#252422
+   1 fg=#8B8883 bg=#252422
+   1 fg=#8E8C87 bg=#252422
+   1 fg=#8F8980 bg=#817A72
+   1 fg=#8F8981 bg=#504E49
+   1 fg=#904325 bg=#793E25
+   1 fg=#948F87 bg=#949088
+   1 fg=#979288 bg=#252422
+   1 fg=#999288 bg=#252422
+   1 fg=#9B4725 bg=#884024
+   1 fg=#9B9A93 bg=#252422
+   1 fg=#9B9B9A bg=#252422
+   1 fg=#9D4725 bg=#9D4826
+   1 fg=#9D4827 bg=#A14926
+   1 fg=#A14826 bg=#252422
+   1 fg=#A3A19B bg=#666561
+   1 fg=#A7A59E bg=#A09E98
+   1 fg=#A84B26 bg=#A54A26
+   1 fg=#A8A7A4 bg=#252422
+   1 fg=#AEABA5 bg=#A4A29B
+   1 fg=#AFACA6 bg=#252422
+   1 fg=#B34E26 bg=#4F3023
+   1 fg=#B4B1AA bg=#252422
+   1 fg=#B7B5AD bg=#4B4A46
+   1 fg=#B7B5AD bg=#B3B1AA
+   1 fg=#B7B5AF bg=#252422
+   1 fg=#B8B6AE bg=#4D4B48
+   1 fg=#B8B6AE bg=#AAA8A1
+   1 fg=#BCB8B0 bg=#4F4C47
+   1 fg=#C1BEB7 bg=#A5A39C
+   1 fg=#C1C0B9 bg=#252422
+   1 fg=#C7C2BA bg=#252422
+   1 fg=#C7C4BC bg=#AFACA4
+   1 fg=#D1CEC6 bg=#252422
+  78 fg=- bg=#252422

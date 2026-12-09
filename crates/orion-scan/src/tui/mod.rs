@@ -3,11 +3,13 @@
 //! This module tree is compiled only with the `tui` feature. It is the second
 //! sanctioned writer to the terminal while the dashboard owns the screen:
 //! [`terminal`] enters and restores the alternate screen, [`event`] pumps input
-//! and ticks, [`keymap`] holds the binding table, and [`state`] is the pure
-//! behaviour everything flows through. Everything that is not the rendered
-//! screen still goes through [`crate::ui`].
+//! and ticks, [`keymap`] holds the binding table, [`logo`] renders the embedded
+//! lockup, and [`state`] is the pure behaviour everything flows through.
+//! Everything that is not the rendered screen still goes through
+//! [`crate::ui`].
 
 pub mod event;
 pub mod keymap;
+pub mod logo;
 pub mod state;
 pub mod terminal;
