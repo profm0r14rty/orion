@@ -139,6 +139,7 @@ pub(crate) fn check(root: &Path) -> Result<CheckReport> {
         check_links(root, path, &label, text, &mut report.violations);
         check_banned_phrases(&label, text, &mut report.violations);
     }
+    check_env_vars(root, &documents, &mut report.violations);
 
     let help = HelpIndex::from_cli();
     check_commands(readme, &help, &mut report.violations);
@@ -154,6 +155,139 @@ pub(crate) fn check(root: &Path) -> Result<CheckReport> {
     check_install(readme, package.as_ref(), &mut report.violations);
 
     Ok(report)
+}
+
+/// Check that every `ORION_*` environment variable named in the documentation
+/// is also read somewhere in the Rust source.
+///
+/// History documents such as `docs/CHANGELOG.md` may name variables that have
+/// since been removed, so they are skipped.
+fn check_env_vars(root: &Path, documents: &[(PathBuf, String)], violations: &mut Vec<String>) {
+    let mut occurrences: BTreeMap<String, Vec<(String, usize)>> = BTreeMap::new();
+    for (path, text) in documents {
+        if is_history_document(path) {
+            continue;
+        }
+        let label = relative_label(root, path);
+        for (token, line) in env_tokens(text) {
+            occurrences
+                .entry(token)
+                .or_default()
+                .push((label.clone(), line));
+        }
+    }
+
+    if occurrences.is_empty() {
+        return;
+    }
+
+    let sources = rust_sources(root, violations);
+    for (token, locations) in occurrences {
+        if sources.iter().any(|source| source.contains(&token)) {
+            continue;
+        }
+        for (label, line) in locations {
+            violations.push(format!(
+                "{label}:{line}: documents environment variable `{token}`, which no Rust source reads"
+            ));
+        }
+    }
+}
+
+/// Extract every `ORION_[A-Z0-9_]+` token and the line that names it.
+fn env_tokens(text: &str) -> Vec<(String, usize)> {
+    const PREFIX: &[u8] = b"ORION_";
+    let bytes = text.as_bytes();
+    let mut tokens = Vec::new();
+    let mut index = 0;
+    let mut line = 1;
+    while index < bytes.len() {
+        if bytes[index] == b'\n' {
+            line += 1;
+            index += 1;
+            continue;
+        }
+        if bytes[index..].starts_with(PREFIX) {
+            let start = index;
+            let mut end = start + PREFIX.len();
+            while end < bytes.len()
+                && (bytes[end].is_ascii_uppercase()
+                    || bytes[end].is_ascii_digit()
+                    || bytes[end] == b'_')
+            {
+                end += 1;
+            }
+            if end > start + PREFIX.len() {
+                tokens.push((
+                    String::from_utf8_lossy(&bytes[start..end]).into_owned(),
+                    line,
+                ));
+            }
+            index = end;
+        } else {
+            index += 1;
+        }
+    }
+    tokens
+}
+
+/// A history document may name environment variables that no longer exist.
+fn is_history_document(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| {
+            let name = name.to_ascii_lowercase();
+            name.starts_with("changelog")
+                || name.starts_with("history")
+                || name.starts_with("changes")
+        })
+}
+
+/// Read every Rust source under `crates/` and `xtask/`, excluding this file.
+fn rust_sources(root: &Path, violations: &mut Vec<String>) -> Vec<String> {
+    let excluded = root.join("xtask/src/docs.rs");
+    let mut sources = Vec::new();
+    let mut stack = vec![root.join("crates"), root.join("xtask")];
+    while let Some(directory) = stack.pop() {
+        let entries = match fs::read_dir(&directory) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => {
+                violations.push(format!(
+                    "{}: cannot read directory: {error}",
+                    relative_label(root, &directory)
+                ));
+                continue;
+            }
+        };
+        for entry in entries {
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(error) => {
+                    violations.push(format!(
+                        "{}: cannot read directory entry: {error}",
+                        relative_label(root, &directory)
+                    ));
+                    continue;
+                }
+            };
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if path.extension().is_some_and(|extension| extension == "rs")
+                && path != excluded
+            {
+                match fs::read_to_string(&path) {
+                    Ok(text) => sources.push(text),
+                    Err(error) => violations.push(format!(
+                        "{}: cannot read: {error}",
+                        relative_label(root, &path)
+                    )),
+                }
+            }
+        }
+    }
+    sources
 }
 
 /// Every accepted language, taken from the `Language` enum.
@@ -1067,6 +1201,31 @@ mod tests {
         fixture.write_readme(&readme);
 
         assert_violation(&fixture.violations(), "someone-else/orion");
+    }
+
+    #[test]
+    fn documented_env_vars_read_by_rust_sources_pass() {
+        let fixture = Fixture::new("env-pass");
+        fs::create_dir_all(fixture.root.join("crates/fixture/src"))
+            .expect("create fixture crate directory");
+        fs::write(
+            fixture.root.join("crates/fixture/src/lib.rs"),
+            "pub const ENV_TOKEN: &str = \"ORION_FIXTURE_TOKEN\";\n",
+        )
+        .expect("write fixture source");
+        fixture.append_readme("\nSet `ORION_FIXTURE_TOKEN=1` to enable the fixture.\n");
+
+        assert_eq!(fixture.violations(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn documented_env_vars_missing_from_rust_sources_are_reported() {
+        let fixture = Fixture::new("env-missing");
+        fixture.append_readme("\nSet `ORION_DOES_NOT_EXIST=1` to enable the fixture.\n");
+
+        let violations = fixture.violations();
+        assert_violation(&violations, "ORION_DOES_NOT_EXIST");
+        assert_violation(&violations, "README.md:");
     }
 
     #[test]
