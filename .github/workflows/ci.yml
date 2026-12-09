@@ -105,6 +105,20 @@ jobs:
       - name: Docs honesty
         run: cargo xtask docs-check
 
+  dogfood:
+    name: dogfood
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7 # pinact: pin to commit SHA
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show
+      - uses: Swatinem/rust-cache@v2 # pinact: pin to commit SHA
+      - name: Build the scanner
+        run: cargo build -p orion-scan
+      - name: Scan Orion's own sources
+        run: cargo run -p orion-scan -- scan . --fail-on high
+
   # Guards .gitattributes: a file committed with CRLF or mixed line endings
   # breaks byte-for-byte golden and fixture comparisons. assets/fonts/OFL.txt
   # is the single exception (marked -text, so git never normalises it).

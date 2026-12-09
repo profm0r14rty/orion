@@ -1,0 +1,26 @@
+# Paths that are deliberately not part of Orion's own attack surface.
+#
+# The dogfood scan runs against the product source (crates, xtask, scripts).
+# Everything below is either generated data, third-party/legacy material or
+# code whose whole purpose is to contain cryptographic names.
+
+# Test corpora contain deliberately weak crypto and hostile fixtures.
+tests/fixtures/
+tests/golden/
+
+# Python ECDAT kept as a read-only reference until cutover.
+legacy/
+
+# Rule packs are data: every rule names the algorithms it detects.
+crates/orion-scan-core/rules/
+
+# Documentation and branding describe algorithms on purpose.
+docs/
+assets/
+
+# Build output.
+target/
+
+# The legacy-to-Orion rule converter carries algorithm names and regexes as
+# data, exactly like the rule packs it emits. It contains no runtime crypto.
+scripts/convert_signatures.py
