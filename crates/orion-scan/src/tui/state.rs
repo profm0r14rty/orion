@@ -16,7 +16,7 @@ use orion_scan_core::model::ScoredFinding;
 use crate::tui::event::{AppEvent, TICK_INTERVAL};
 use crate::tui::keymap::{self, Action};
 use crate::tui::runner::Outcome;
-use crate::tui::screens::dashboard::view::{Tab, View, findings_rows};
+use crate::tui::screens::dashboard::view::{LayoutMode, Tab, View, findings_rows, layout_mode};
 use crate::ui::sanitize::safe_display;
 
 /// The screens of the foundation state machine.
@@ -104,6 +104,8 @@ pub struct AppState {
     pub view: View,
     /// The selected finding, stored by id so filtering can't corrupt it.
     pub selected: Option<String>,
+    /// Whether the narrow layout is showing the full-screen detail pane.
+    pub detail_open: bool,
     /// The modal covering the screen, if any.
     pub overlay: Option<Overlay>,
     /// Files counted by the running scan.
@@ -153,6 +155,7 @@ impl AppState {
             tab: 0,
             view: View::default(),
             selected: None,
+            detail_open: false,
             overlay: None,
             scan_done: 0,
             scan_total: 0,
@@ -242,6 +245,7 @@ pub fn update(state: &mut AppState, event: AppEvent) -> Vec<Command> {
                 state.error = None;
                 state.tab = 0;
                 state.view = View::default();
+                state.detail_open = false;
                 if let Some(outcome) = state.outcome.as_ref() {
                     state.view.rebuild(&outcome.report.findings);
                 }
@@ -323,7 +327,11 @@ fn apply_action(state: &mut AppState, action: Action, key: &KeyEvent) -> Vec<Com
             Vec::new()
         }
         Action::CloseOverlay => {
-            state.overlay = None;
+            if state.overlay.is_some() {
+                state.overlay = None;
+            } else {
+                state.detail_open = false;
+            }
             Vec::new()
         }
         Action::CycleTheme => {
@@ -401,6 +409,15 @@ fn apply_action(state: &mut AppState, action: Action, key: &KeyEvent) -> Vec<Com
             }
             Vec::new()
         }
+        Action::ToggleDetail => {
+            if state.screen == Screen::Dashboard
+                && layout_mode(state.width, state.height) == LayoutMode::Narrow
+                && state.selected.is_some()
+            {
+                state.detail_open = !state.detail_open;
+            }
+            Vec::new()
+        }
         // Bound in the playbook for phases that have not landed yet. Each one
         // needs state the foundation does not have (history store, folder
         // picker, export dialog, search box, clipboard), so they intentionally
@@ -432,6 +449,7 @@ fn reset_scan(state: &mut AppState) {
     state.overlay = None;
     state.view = View::default();
     state.selected = None;
+    state.detail_open = false;
 }
 
 /// The findings of the completed scan, or an empty slice before one arrives.
@@ -921,6 +939,40 @@ mod tests {
             selected_id(&state),
             state.findings().get(first).map(|s| s.finding.id.as_str())
         );
+    }
+
+    #[test]
+    fn tui_detail_enter_toggles_the_narrow_full_screen_pane() {
+        let mut narrow = AppState::new("repo".to_owned(), false, Theme::Dark, false, 60, 20)
+            .with_screen(Screen::Scanning);
+        let _ = update(
+            &mut narrow,
+            AppEvent::ScanDone(Box::new(populated_outcome())),
+        );
+        assert_eq!(narrow.screen, Screen::Dashboard);
+        assert!(!narrow.detail_open, "the pane starts closed");
+
+        let _ = update(&mut narrow, press(KeyCode::Enter));
+        assert!(narrow.detail_open, "Enter opens the narrow pane");
+        let _ = update(&mut narrow, press(KeyCode::Enter));
+        assert!(!narrow.detail_open, "Enter closes it again");
+
+        let _ = update(&mut narrow, press(KeyCode::Enter));
+        let _ = update(&mut narrow, press(KeyCode::Esc));
+        assert!(!narrow.detail_open, "Esc closes the pane");
+
+        // Wide and medium show the pane inline, so Enter never toggles it.
+        for (width, height) in [(120u16, 36u16), (90, 28)] {
+            let mut state =
+                AppState::new("repo".to_owned(), false, Theme::Dark, false, width, height)
+                    .with_screen(Screen::Scanning);
+            let _ = update(
+                &mut state,
+                AppEvent::ScanDone(Box::new(populated_outcome())),
+            );
+            let _ = update(&mut state, press(KeyCode::Enter));
+            assert!(!state.detail_open, "{width}x{height} must stay inline");
+        }
     }
 
     #[test]

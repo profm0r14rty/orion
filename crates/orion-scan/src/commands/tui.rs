@@ -177,7 +177,9 @@ fn draw_screen(
                 },
                 findings: outcome.map_or(&[], |outcome| outcome.report.findings.as_slice()),
                 view: &state.view,
+                root: outcome.map_or(std::path::Path::new("."), |outcome| outcome.root.as_path()),
                 selected: state.selected.as_deref(),
+                detail_open: state.detail_open,
                 tab: state.tab,
             };
             handle.frame(frame, &data, theme, dt);

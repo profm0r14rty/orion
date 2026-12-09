@@ -299,11 +299,12 @@ fn cmp_ci(left: &str, right: &str) -> Ordering {
 pub enum LayoutMode {
     /// Below the minimum readable size: a centred message only.
     TooSmall,
-    /// Stacked: a one-line risk strip above a three-column table.
+    /// Stacked: a one-line risk strip above a three-column table; the detail
+    /// pane opens full screen.
     Narrow,
-    /// Side by side: risk panel and findings table.
+    /// Side by side: risk panel, findings table and the detail pane below it.
     Medium,
-    /// Three panes: risk panel, findings table, reserved detail pane.
+    /// Three panes: risk panel, findings table and the detail pane.
     Wide,
 }
 
@@ -317,8 +318,10 @@ pub const MEDIUM_MIN_COLUMNS: u16 = 90;
 pub const WIDE_MIN_COLUMNS: u16 = 120;
 /// Fixed width of the risk panel column in medium and wide layouts.
 pub const RISK_PANEL_COLUMNS: u16 = 28;
-/// Fixed width of the reserved detail pane in the wide layout.
+/// Fixed width of the detail pane in the wide layout.
 pub const DETAIL_COLUMNS: u16 = 28;
+/// The tallest the detail pane grows below the medium table.
+pub const MEDIUM_DETAIL_MAX_ROWS: u16 = 16;
 
 /// Rows above the body: header, tab labels, tab underline.
 const CHROME_ROWS: u16 = 3;
@@ -326,6 +329,8 @@ const CHROME_ROWS: u16 = 3;
 const TABLE_HEADER_ROWS: u16 = 1;
 /// The narrow layout's risk strip inside the body.
 const NARROW_STRIP_ROWS: u16 = 1;
+/// Rows kept for the findings table below the medium detail pane.
+const MEDIUM_TABLE_MIN_ROWS: u16 = 8;
 
 /// The layout mode for a terminal size, per the E-design breakpoints.
 #[must_use]
@@ -350,14 +355,32 @@ pub const fn layout_mode(width: u16, height: u16) -> LayoutMode {
 pub const fn findings_rows(width: u16, height: u16) -> usize {
     let rows = match layout_mode(width, height) {
         LayoutMode::TooSmall => return 0,
-        LayoutMode::Wide | LayoutMode::Medium => {
-            height.saturating_sub(CHROME_ROWS + TABLE_HEADER_ROWS)
+        LayoutMode::Wide => height.saturating_sub(CHROME_ROWS + TABLE_HEADER_ROWS),
+        LayoutMode::Medium => {
+            height.saturating_sub(CHROME_ROWS + TABLE_HEADER_ROWS + medium_detail_rows(height))
         }
         LayoutMode::Narrow => {
             height.saturating_sub(CHROME_ROWS + TABLE_HEADER_ROWS + NARROW_STRIP_ROWS)
         }
     };
     rows as usize
+}
+
+/// Rows the detail pane takes below the medium findings table.
+///
+/// It grows with the terminal but never takes more than
+/// [`MEDIUM_DETAIL_MAX_ROWS`] or leaves the table below
+/// [`MEDIUM_TABLE_MIN_ROWS`] rows. The renderer and [`findings_rows`] share
+/// this arithmetic so paging matches what is painted.
+#[must_use]
+pub const fn medium_detail_rows(height: u16) -> u16 {
+    let body = height.saturating_sub(CHROME_ROWS);
+    let available = body.saturating_sub(MEDIUM_TABLE_MIN_ROWS + TABLE_HEADER_ROWS);
+    if available > MEDIUM_DETAIL_MAX_ROWS {
+        MEDIUM_DETAIL_MAX_ROWS
+    } else {
+        available
+    }
 }
 
 /// The half-open row window `[start, end)` displayed for `height` rows.
@@ -623,12 +646,25 @@ mod tui_dashboard_view {
     fn findings_rows_follow_the_layout_arithmetic() {
         // 120x36 wide: 36 - 3 chrome - 1 header = 32.
         assert_eq!(findings_rows(120, 36), 32);
-        // 90x28 medium: 28 - 3 - 1 = 24.
-        assert_eq!(findings_rows(90, 28), 24);
+        // 90x28 medium: 28 - 3 chrome - 16 detail - 1 header = 8.
+        assert_eq!(findings_rows(90, 28), 8);
         // 60x20 narrow: 20 - 3 - 1 - 1 strip = 15.
         assert_eq!(findings_rows(60, 20), 15);
         assert_eq!(findings_rows(59, 10), 0);
         assert_eq!(findings_rows(120, 17), 0);
+    }
+
+    #[test]
+    fn medium_detail_rows_leave_a_usable_table() {
+        // At the minimum medium height the pane takes six rows and the table
+        // still renders eight findings rows.
+        assert_eq!(super::medium_detail_rows(18), 6);
+        assert_eq!(findings_rows(90, 18), 8);
+        // The pane grows to its cap, then the table gets the extra rows.
+        assert_eq!(super::medium_detail_rows(28), 16);
+        assert_eq!(findings_rows(90, 28), 8);
+        assert_eq!(super::medium_detail_rows(40), 16);
+        assert_eq!(findings_rows(90, 40), 20);
     }
 
     #[test]

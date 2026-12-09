@@ -1,0 +1,44 @@
+---
+source: crates/orion-scan/src/tui/screens/dashboard/widgets/detail.rs
+expression: snapshot(&buffer)
+---
+╭──────────────────────────╮
+│RSA-1024 · 1024 bits      │
+│✖ CRITICAL                │
+│src/auth/login.py:4:5     │
+│regex · code · 95%        │
+│MOSCA                     │
+│X 0.5 · Y 10.0 · Z 4.5    │
+│URGENCY 2.33              │
+│██████████████████████████│
+│         0.5  0.8 1.0     │
+│CODE (line 4)             │
+│   1 │ use crypto;        │
+│   2 │                    │
+│   3 │ fn login() {       │
+│▶  4 │     let key = Rsa:…│
+│   5 │     let token = si…│
+│   6 │     store(token);  │
+│   7 │ }                  │
+│RECOMMENDATION            │
+│ML-KEM (FIPS 203) · FIPS …│
+│Quantum-resistant key     │
+│encapsulation replaces RSA│
+│key transport without a   │
+│shared secret.            │
+│latency: Comparable to RSA│
+│key exchange.             │
+│migration: Requires a     │
+│hybrid rollout and a      │
+│key-size review.          │
+│RULE ORION-ASYM-001       │
+│orion explain ORION-ASYM-…│
+│                          │
+╰──────────────────────────╯
+styles:
+  125 fg=#979187 bg=#2C2A28
+   65 fg=#B2ABA0 bg=#2C2A28
+  117 fg=#CCC5B9 bg=#2C2A28
+   42 fg=#EB5E28 bg=#2C2A28
+   47 fg=#FF5D5D bg=#2C2A28
+  528 fg=#FFFCF2 bg=#2C2A28

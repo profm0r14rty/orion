@@ -2,10 +2,10 @@
 //!
 //! Three layout modes share one chrome — header, tab bar, body:
 //!
-//! * **wide** (≥120 columns): risk panel, findings table and the detail pane,
-//!   reserved and empty until E8 draws a finding in it;
-//! * **medium** (≥90): risk panel and findings table;
-//! * **narrow** (≥60): a one-line risk strip above a three-column table;
+//! * **wide** (≥120 columns): risk panel, findings table and the detail pane;
+//! * **medium** (≥90): risk panel, findings table and the detail pane below it;
+//! * **narrow** (≥60): a one-line risk strip above a three-column table, with
+//!   the detail pane opening full screen on `Enter`;
 //! * under 60x18: a centred resize message and nothing else.
 //!
 //! [`Dashboard`] is the screen's animation clock, advanced by the event loop
@@ -19,17 +19,21 @@
 pub mod view;
 pub mod widgets;
 
+use std::path::Path;
 use std::time::Duration;
 
 use ratatui::Frame;
 use ratatui::layout::{Alignment, Constraint, Direction, Layout, Rect};
-use ratatui::widgets::{Block, BorderType, Borders, Paragraph};
+use ratatui::widgets::{Block, Paragraph};
 
 use orion_scan_core::model::{RiskLevel, ScoredFinding};
 
 use crate::ui::theme::Theme;
 
-use view::{LayoutMode, RiskFilter, SortMode, Tab, layout_mode, visible_window};
+use view::{
+    LayoutMode, RiskFilter, SortMode, Tab, layout_mode, medium_detail_rows, visible_window,
+};
+use widgets::detail::{self, DetailData};
 use widgets::findings_table::{self, RowLayout};
 use widgets::header::{self, HeaderInfo};
 use widgets::risk_panel;
@@ -52,8 +56,12 @@ pub struct DashboardData<'a> {
     pub findings: &'a [ScoredFinding],
     /// The derived view: filter, sort and row order.
     pub view: &'a view::View,
+    /// The scan root used to resolve the selected finding's source.
+    pub root: &'a Path,
     /// The selected finding id, as stored by the state machine.
     pub selected: Option<&'a str>,
+    /// Whether the narrow layout is showing the full-screen detail pane.
+    pub detail_open: bool,
     /// The active tab index.
     pub tab: usize,
 }
@@ -70,7 +78,7 @@ pub struct Areas {
     pub panel: Rect,
     /// Findings table column.
     pub table: Rect,
-    /// Reserved detail pane, wide layout only.
+    /// Detail pane: right column in wide, below the table in medium.
     pub detail: Option<Rect>,
 }
 
@@ -110,11 +118,19 @@ pub fn split(mode: LayoutMode, area: Rect) -> Areas {
             }
         }
         LayoutMode::Medium => {
-            let [panel, table] = Layout::new(
+            let [panel, body] = Layout::new(
                 Direction::Horizontal,
                 [
                     Constraint::Length(view::RISK_PANEL_COLUMNS),
                     Constraint::Fill(1),
+                ],
+            )
+            .areas(body);
+            let [table, detail] = Layout::new(
+                Direction::Vertical,
+                [
+                    Constraint::Fill(1),
+                    Constraint::Length(medium_detail_rows(area.height)),
                 ],
             )
             .areas(body);
@@ -123,7 +139,7 @@ pub fn split(mode: LayoutMode, area: Rect) -> Areas {
                 tabs,
                 panel,
                 table,
-                detail: None,
+                detail: Some(detail),
             }
         }
         LayoutMode::Narrow => {
@@ -228,13 +244,39 @@ impl Dashboard {
         };
 
         let areas = split(mode, area);
+        if mode == LayoutMode::Narrow && data.detail_open {
+            draw_narrow_detail(frame, area, data, theme);
+            return;
+        }
         header::render(frame, areas.header, &data.header, theme);
         tabs::render(frame, areas.tabs, data.tab, self.tab_from, glide, theme);
         draw_body(frame, areas, data, mode, bar, theme);
     }
 }
 
-/// Paint panel, table and the reserved detail pane.
+/// Full-screen detail for the narrow layout.
+fn draw_narrow_detail(frame: &mut Frame, area: Rect, data: &DashboardData<'_>, theme: &Theme) {
+    match selected_finding(data) {
+        Some(scored) => detail::render(
+            frame,
+            area,
+            &DetailData {
+                scored,
+                root: data.root,
+            },
+            theme,
+        ),
+        None => detail::render_empty(frame, area, theme),
+    }
+}
+
+/// The scored finding the state machine selected, resolved through the view.
+fn selected_finding<'a>(data: &'a DashboardData<'_>) -> Option<&'a ScoredFinding> {
+    let id = data.selected?;
+    data.findings.iter().find(|scored| scored.finding.id == id)
+}
+
+/// Paint panel, table and the detail pane.
 fn draw_body(
     frame: &mut Frame,
     areas: Areas,
@@ -281,8 +323,19 @@ fn draw_body(
         }
     }
 
-    if let Some(detail) = areas.detail {
-        draw_detail_placeholder(frame, detail, theme);
+    if let Some(area) = areas.detail {
+        match selected.and_then(|row| findings.get(row)).copied() {
+            Some(scored) => detail::render(
+                frame,
+                area,
+                &DetailData {
+                    scored,
+                    root: data.root,
+                },
+                theme,
+            ),
+            None => detail::render_empty(frame, area, theme),
+        }
     }
 }
 
@@ -327,23 +380,6 @@ fn draw_table(
         RowLayout { key_and_nist },
         theme,
     );
-}
-
-/// The reserved detail pane (E8 fills it).
-fn draw_detail_placeholder(frame: &mut Frame, area: Rect, theme: &Theme) {
-    if area.width < 3 || area.height < 3 {
-        return;
-    }
-    let block = Block::default()
-        .borders(Borders::ALL)
-        .border_type(if theme.ascii {
-            BorderType::Plain
-        } else {
-            BorderType::Rounded
-        })
-        .border_style(theme.border())
-        .style(theme.panel());
-    frame.render_widget(block, area);
 }
 
 /// A quadratic ease-out: fast start, calm landing.
@@ -505,11 +541,7 @@ pub(crate) mod test_support {
         static REPORT: std::sync::OnceLock<ScanReport> = std::sync::OnceLock::new();
         REPORT
             .get_or_init(|| {
-                let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("../../tests/fixtures/showcase_repo")
-                    .canonicalize()
-                    .expect("showcase_repo fixture must exist");
-                let request = ScanRequest::new(root).expect("showcase scan request");
+                let request = ScanRequest::new(showcase_root()).expect("showcase scan request");
                 let scanned = orion_scan_core::scan::scan(&request).expect("showcase scan");
                 let rules = RuleSet::embedded().expect("embedded rules");
                 let mut report = ScanReport::new(orion_scan_core::VERSION, "showcase_repo");
@@ -520,6 +552,18 @@ pub(crate) mod test_support {
             })
             .findings
             .as_slice()
+    }
+
+    /// The canonical showcase fixture root, for the detail pane's source reads.
+    #[must_use]
+    pub(crate) fn showcase_root() -> &'static Path {
+        static ROOT: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+        ROOT.get_or_init(|| {
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../tests/fixtures/showcase_repo")
+                .canonicalize()
+                .expect("showcase_repo fixture must exist")
+        })
     }
 }
 
@@ -549,17 +593,21 @@ mod tui_dashboard_layout {
     fn wide_reserves_the_detail_pane() {
         let areas = split(LayoutMode::Wide, Rect::new(0, 0, 120, 36));
         let detail = areas.detail.expect("wide has a detail pane");
-        assert_eq!(detail.width, 28);
+        assert_eq!(detail.width, super::view::DETAIL_COLUMNS);
         assert_eq!(areas.table.width + areas.table.x, detail.x);
     }
 
     #[test]
-    fn medium_and_narrow_have_no_detail_pane() {
-        assert!(
-            split(LayoutMode::Medium, Rect::new(0, 0, 90, 28))
-                .detail
-                .is_none()
-        );
+    fn medium_places_the_detail_below_the_table() {
+        let areas = split(LayoutMode::Medium, Rect::new(0, 0, 90, 28));
+        let detail = areas.detail.expect("medium has a detail pane");
+        assert_eq!(detail.y, areas.table.bottom());
+        assert_eq!(detail.width, areas.table.width);
+        assert_eq!(detail.height, super::view::medium_detail_rows(28));
+    }
+
+    #[test]
+    fn narrow_has_no_inline_detail_pane() {
         assert!(
             split(LayoutMode::Narrow, Rect::new(0, 0, 60, 20))
                 .detail
@@ -624,7 +672,9 @@ mod tui_dashboard {
             },
             findings,
             view,
+            root: test_support::showcase_root(),
             selected,
+            detail_open: false,
             tab: Tab::Findings.index(),
         }
     }
@@ -731,6 +781,64 @@ mod tui_dashboard {
     }
 
     #[test]
+    fn tui_detail_pane_follows_the_selection() {
+        let showcase = test_support::showcase_findings();
+        let view = view_for(showcase, RiskFilter::All, SortMode::Risk);
+        let login = showcase
+            .iter()
+            .find(|scored| scored.finding.path == "auth/login.py" && scored.finding.line == 24)
+            .expect("login finding");
+        let payment = showcase
+            .iter()
+            .find(|scored| {
+                scored.finding.path == "payments/payment.py" && scored.finding.line == 20
+            })
+            .expect("payment finding");
+
+        let mut payload = data(showcase, &view, "showcase_repo", 8, ThemeId::Dark);
+        payload.selected = Some(login.finding.id.as_str());
+        let first = buffer_text(&render(ThemeId::Dark, 120, 36, &payload));
+        assert!(first.contains("auth/login.py"), "login path: {first}");
+        assert!(first.contains("_SIGNING_KEY"), "login code: {first}");
+
+        payload.selected = Some(payment.finding.id.as_str());
+        let second = buffer_text(&render(ThemeId::Dark, 120, 36, &payload));
+        assert!(
+            second.contains("payments/payment.py"),
+            "payment path: {second}"
+        );
+        assert!(
+            second.contains("_CARD_ENCRYPTION_K"),
+            "payment code: {second}"
+        );
+        assert!(
+            !second.contains("_SIGNING_KEY"),
+            "detail did not follow the selection: {second}"
+        );
+    }
+
+    #[test]
+    fn tui_detail_narrow_full_screen_hides_the_table_and_shows_source() {
+        let showcase = test_support::showcase_findings();
+        let view = view_for(showcase, RiskFilter::All, SortMode::Risk);
+        let mut payload = data(showcase, &view, "showcase_repo", 8, ThemeId::Dark);
+        payload.detail_open = true;
+
+        let buffer = render(ThemeId::Dark, 60, 20, &payload);
+        let text = buffer_text(&buffer);
+        assert!(!text.contains("Findings"), "chrome leaked: {text}");
+        assert!(text.contains("MOSCA"), "detail missing: {text}");
+        assert!(
+            text.contains("CODE (line"),
+            "source heading missing: {text}"
+        );
+        assert!(
+            text.contains("auth/login.py"),
+            "selected path missing: {text}"
+        );
+    }
+
+    #[test]
     fn tui_dashboard_populated_shows_every_design_element() {
         let showcase = test_support::showcase_findings();
         let view = view_for(showcase, RiskFilter::All, SortMode::Risk);
@@ -824,7 +932,9 @@ mod tui_dashboard {
             },
             findings: &findings,
             view: &view,
+            root: test_support::showcase_root(),
             selected: None,
+            detail_open: false,
             tab: 0,
         };
         let text = buffer_text(&render(ThemeId::Dark, 120, 36, &payload));
@@ -933,7 +1043,9 @@ mod tui_dashboard {
             },
             findings: &findings,
             view: &view,
+            root: test_support::showcase_root(),
             selected: Some(selected),
+            detail_open: false,
             tab: 0,
         };
         // The selected row's accent background must be on screen at every
@@ -1067,7 +1179,9 @@ mod tui_dashboard {
                 },
                 findings: &findings,
                 view: &view,
+                root: test_support::showcase_root(),
                 selected: None,
+                detail_open: false,
                 tab,
             };
             terminal

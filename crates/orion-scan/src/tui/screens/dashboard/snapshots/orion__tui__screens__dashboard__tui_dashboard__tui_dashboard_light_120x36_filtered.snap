@@ -6,48 +6,48 @@ expression: snapshot(&buffer)
  Findings   Algorithms soon   Files soon   Mosca soon   Rules soon                                                      
  ━━━━━━━━                                                                                                               
 ✖ CRITICAL 16 ████████████  RISK       ALGORITHM        WHERE       KEY  NIST TARGET        ╭──────────────────────────╮
-▲ HIGH 0 ░░░░░░░░░░░░░░░░   ✖ CRITICAL RSA              auth….py:24 1024 ML-KEM (FIPS 203)  │                          │
-● MEDIUM 0 ░░░░░░░░░░░░░░   ✖ CRITICAL MD5              auth….py:70 -    SHA-256 / SHA-3    │                          │
-◆ LOW 0 ░░░░░░░░░░░░░░░░░   ✖ CRITICAL MD5              auth….py:72 -    SHA-256 / SHA-3    │                          │
-✔ SAFE 0 ░░░░░░░░░░░░░░░░   ✖ CRITICAL MD5              auth….py:75 -    SHA-256 / SHA-3    │                          │
-                            ✖ CRITICAL SHA-1            cert…y.go:9 -    SHA-256 / SHA-3    │                          │
-• hash 14                   ✖ CRITICAL SHA-1            cert….go:23 -    SHA-256 / SHA-3    │                          │
-• asymmetric-encryption 1   ✖ CRITICAL SHA-1            cert….go:57 -    SHA-256 / SHA-3    │                          │
-• symmetric-encryption 1    ✖ CRITICAL SHA-1            cert….go:79 -    SHA-256 / SHA-3    │                          │
-                            ✖ CRITICAL MD5              lega…ava:13 -    SHA-256 / SHA-3    │                          │
-                            ✖ CRITICAL MD5              lega…ava:17 -    SHA-256 / SHA-3    │                          │
-                            ✖ CRITICAL 3DES             lega…ava:35 -    AES-256-GCM        │                          │
-                            ✖ CRITICAL MD5              lega…ava:54 -    SHA-256 / SHA-3    │                          │
-                            ✖ CRITICAL MD5              lega…ava:56 -    SHA-256 / SHA-3    │                          │
-                            ✖ CRITICAL MD5              lega…ava:60 -    SHA-256 / SHA-3    │                          │
-                            ✖ CRITICAL MD5              lega…ava:70 -    SHA-256 / SHA-3    │                          │
-                            ✖ CRITICAL MD5              lega…ava:74 -    SHA-256 / SHA-3    │                          │
-                                                                                            │                          │
-                                                                                            │                          │
-                                                                                            │                          │
-                                                                                            │                          │
-                                                                                            │                          │
-                                                                                            │                          │
-                                                                                            │                          │
-                                                                                            │                          │
-                                                                                            │                          │
-                                                                                            │                          │
-                                                                                            │                          │
-                                                                                            │                          │
-                                                                                            │                          │
-                                                                                            │                          │
-                                                                                            │                          │
+▲ HIGH 0 ░░░░░░░░░░░░░░░░   ✖ CRITICAL RSA              auth….py:24 1024 ML-KEM (FIPS 203)  │RSA · 1024 bits           │
+● MEDIUM 0 ░░░░░░░░░░░░░░   ✖ CRITICAL MD5              auth….py:70 -    SHA-256 / SHA-3    │✖ CRITICAL                │
+◆ LOW 0 ░░░░░░░░░░░░░░░░░   ✖ CRITICAL MD5              auth….py:72 -    SHA-256 / SHA-3    │auth/login.py:24:16       │
+✔ SAFE 0 ░░░░░░░░░░░░░░░░   ✖ CRITICAL MD5              auth….py:75 -    SHA-256 / SHA-3    │regex · code · 100%       │
+                            ✖ CRITICAL SHA-1            cert…y.go:9 -    SHA-256 / SHA-3    │MOSCA                     │
+• hash 14                   ✖ CRITICAL SHA-1            cert….go:23 -    SHA-256 / SHA-3    │X 0.5 · Y 10.0 · Z 4.5    │
+• asymmetric-encryption 1   ✖ CRITICAL SHA-1            cert….go:57 -    SHA-256 / SHA-3    │URGENCY 2.33              │
+• symmetric-encryption 1    ✖ CRITICAL SHA-1            cert….go:79 -    SHA-256 / SHA-3    │██████████████████████████│
+                            ✖ CRITICAL MD5              lega…ava:13 -    SHA-256 / SHA-3    │         0.5  0.8 1.0     │
+                            ✖ CRITICAL MD5              lega…ava:17 -    SHA-256 / SHA-3    │CODE (line 24)            │
+                            ✖ CRITICAL 3DES             lega…ava:35 -    AES-256-GCM        │  21 │                    │
+                            ✖ CRITICAL MD5              lega…ava:54 -    SHA-256 / SHA-3    │  22 │ # Legacy deploymen…│
+                            ✖ CRITICAL MD5              lega…ava:56 -    SHA-256 / SHA-3    │  23 │ # TODO: migrate to…│
+                            ✖ CRITICAL MD5              lega…ava:60 -    SHA-256 / SHA-3    │▶ 24 │ _SIGNING_KEY = RSA…│
+                            ✖ CRITICAL MD5              lega…ava:70 -    SHA-256 / SHA-3    │  25 │                    │
+                            ✖ CRITICAL MD5              lega…ava:74 -    SHA-256 / SHA-3    │  26 │                    │
+                                                                                            │  27 │ def load_signing_k…│
+                                                                                            │RECOMMENDATION            │
+                                                                                            │ML-KEM (FIPS 203) · FIPS …│
+                                                                                            │RSA key exchange and      │
+                                                                                            │encryption are broken by  │
+                                                                                            │Shor's algorithm on a     │
+                                                                                            │sufficiently large quantum│
+                                                                                            │computer. ML-KEM is the   │
+                                                                                            │NIST-selected KEM for     │
+                                                                                            │post-quantum key          │
+                                                                                            │establishment. For RSA    │
+                                                                                            │signatures, migrate to    │
+                                                                                            │ML-DSA (FIPS 204), with   │
+                                                                                            │SLH-DSA (FIPS 205) as the │
+                                                                                            │conservative hash-based   │
                                                                                             ╰──────────────────────────╯
 
 styles:
     6 fg=#15803D bg=#FDFAF0
    63 fg=#252422 bg=#EB5E28
- 3387 fg=#403D39 bg=#FDFAF0
+ 3211 fg=#403D39 bg=#FDFAF0
     5 fg=#4D7C0F bg=#FDFAF0
-  407 fg=#65615A bg=#FDFAF0
-   85 fg=#726D65 bg=#FDFAF0
-  181 fg=#8A847A bg=#FDFAF0
+  426 fg=#65615A bg=#FDFAF0
+  151 fg=#726D65 bg=#FDFAF0
+  188 fg=#8A847A bg=#FDFAF0
     8 fg=#A16207 bg=#FDFAF0
-  158 fg=#B91C1C bg=#FDFAF0
+  205 fg=#B91C1C bg=#FDFAF0
     6 fg=#C2410C bg=#FDFAF0
-   14 fg=#EB5E28 bg=#FDFAF0
+   51 fg=#EB5E28 bg=#FDFAF0

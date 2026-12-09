@@ -5,41 +5,41 @@ expression: snapshot(&buffer)
 {o}rion.  showcase_repo  8 files  1.2s  dark                                        ? help
  Findings   Algorithms soon   Files soon   Mosca soon   Rules soon                        
  ━━━━━━━━                                                                                 
-✖ CRITICAL 16 ████████████  RISK       ALGORITHM        WHERE     KEY  NIST TARGET        
-▲ HIGH 0 ░░░░░░░░░░░░░░░░   ✖ CRITICAL RSA              aut…py:24 1024 ML-KEM (FIPS 203)  
-● MEDIUM 0 ░░░░░░░░░░░░░░   ✖ CRITICAL MD5              aut…py:70 -    SHA-256 / SHA-3    
-◆ LOW 0 ░░░░░░░░░░░░░░░░░   ✖ CRITICAL MD5              aut…py:72 -    SHA-256 / SHA-3    
-✔ SAFE 0 ░░░░░░░░░░░░░░░░   ✖ CRITICAL MD5              aut…py:75 -    SHA-256 / SHA-3    
-                            ✖ CRITICAL SHA-1            cer….go:9 -    SHA-256 / SHA-3    
-• hash 14                   ✖ CRITICAL SHA-1            cer…go:23 -    SHA-256 / SHA-3    
-• asymmetric-encryption 1   ✖ CRITICAL SHA-1            cer…go:57 -    SHA-256 / SHA-3    
-• symmetric-encryption 1    ✖ CRITICAL SHA-1            cer…go:79 -    SHA-256 / SHA-3    
-                            ✖ CRITICAL MD5              leg…va:13 -    SHA-256 / SHA-3    
-                            ✖ CRITICAL MD5              leg…va:17 -    SHA-256 / SHA-3    
-                            ✖ CRITICAL 3DES             leg…va:35 -    AES-256-GCM        
-                            ✖ CRITICAL MD5              leg…va:54 -    SHA-256 / SHA-3    
-                            ✖ CRITICAL MD5              leg…va:56 -    SHA-256 / SHA-3    
-                            ✖ CRITICAL MD5              leg…va:60 -    SHA-256 / SHA-3    
-                            ✖ CRITICAL MD5              leg…va:70 -    SHA-256 / SHA-3    
-                            ✖ CRITICAL MD5              leg…va:74 -    SHA-256 / SHA-3    
-                                                                                          
-                                                                                          
-                                                                                          
-                                                                                          
-                                                                                          
-                                                                                          
-                                                                                          
-                                                                                          
+✖ CRITICAL 16 ████████████  RISK       ALGORITHM        WHERE     KEY  NIST TARGET       ┃
+▲ HIGH 0 ░░░░░░░░░░░░░░░░   ✖ CRITICAL RSA              aut…py:24 1024 ML-KEM (FIPS 203) ┃
+● MEDIUM 0 ░░░░░░░░░░░░░░   ✖ CRITICAL MD5              aut…py:70 -    SHA-256 / SHA-3   ┃
+◆ LOW 0 ░░░░░░░░░░░░░░░░░   ✖ CRITICAL MD5              aut…py:72 -    SHA-256 / SHA-3   │
+✔ SAFE 0 ░░░░░░░░░░░░░░░░   ✖ CRITICAL MD5              aut…py:75 -    SHA-256 / SHA-3   │
+                            ✖ CRITICAL SHA-1            cer….go:9 -    SHA-256 / SHA-3   │
+• hash 14                   ✖ CRITICAL SHA-1            cer…go:23 -    SHA-256 / SHA-3   │
+• asymmetric-encryption 1   ✖ CRITICAL SHA-1            cer…go:57 -    SHA-256 / SHA-3   │
+• symmetric-encryption 1    ✖ CRITICAL SHA-1            cer…go:79 -    SHA-256 / SHA-3   │
+                            ╭────────────────────────────────────────────────────────────╮
+                            │RSA · 1024 bits                                             │
+                            │✖ CRITICAL                                                  │
+                            │auth/login.py:24:16                                         │
+                            │regex · code · 100%                                         │
+                            │MOSCA                                                       │
+                            │X 0.5 · Y 10.0 · Z 4.5                                      │
+                            │URGENCY 2.33                                                │
+                            │████████████████████████████████████████████████████████████│
+                            │                    0.5         0.8     1.0                 │
+                            │CODE (line 24)                                              │
+                            │  23 │ # TODO: migrate to ML-DSA before Q4 security audit.  │
+                            │▶ 24 │ _SIGNING_KEY = RSA.generate(1024, b"legacy-seed-do-n…│
+                            │  25 │                                                      │
+                            │RECOMMENDATION                                              │
+                            ╰────────────────────────────────────────────────────────────╯
 
 styles:
    61 fg=#252422 bg=#EB5E28
     6 fg=#4ADE80 bg=#2C2A28
     5 fg=#4CC3FF bg=#2C2A28
-   63 fg=#979187 bg=#2C2A28
-   85 fg=#B2ABA0 bg=#2C2A28
-  376 fg=#CCC5B9 bg=#2C2A28
-   14 fg=#EB5E28 bg=#2C2A28
-  158 fg=#FF5D5D bg=#2C2A28
+  224 fg=#979187 bg=#2C2A28
+  165 fg=#B2ABA0 bg=#2C2A28
+  207 fg=#CCC5B9 bg=#2C2A28
+   88 fg=#EB5E28 bg=#2C2A28
+  167 fg=#FF5D5D bg=#2C2A28
     6 fg=#FF9A3C bg=#2C2A28
     8 fg=#FFD23F bg=#2C2A28
- 1738 fg=#FFFCF2 bg=#2C2A28
+ 1583 fg=#FFFCF2 bg=#2C2A28

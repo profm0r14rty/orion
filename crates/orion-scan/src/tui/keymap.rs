@@ -60,6 +60,9 @@ pub enum Action {
     CycleRiskFilter,
     /// Cycle the findings sort risk → path → algorithm (`s`).
     CycleSort,
+    /// Open or close the full-screen detail pane in the narrow layout
+    /// (`Enter` on the dashboard).
+    ToggleDetail,
     /// Open the scan history screen (`h` on the splash).
     ShowHistory,
     /// Open the folder picker (`Ctrl-O` on the splash).
@@ -221,6 +224,12 @@ pub const KEYMAP: &[KeyBinding] = &[
         key: KeySpec::named(KeyCode::Esc),
         label: "Close the overlay",
         action: Action::CloseOverlay,
+    },
+    KeyBinding {
+        scope: Scope::Dashboard,
+        key: KeySpec::named(KeyCode::Enter),
+        label: "Open/close the detail pane",
+        action: Action::ToggleDetail,
     },
     KeyBinding {
         scope: Scope::Dashboard,
@@ -527,6 +536,7 @@ mod tests {
             (KeyCode::BackTab, Action::PrevTab),
             (KeyCode::Char('f'), Action::CycleRiskFilter),
             (KeyCode::Char('s'), Action::CycleSort),
+            (KeyCode::Enter, Action::ToggleDetail),
         ];
         for (code, action) in cases {
             assert_eq!(
