@@ -1,6 +1,10 @@
 #!/bin/bash
-# Refresh the committed commit-graph artifacts from the public history and
-# stage only the generated files.
+# Refresh the committed commit-graph artifacts from the PUBLIC history and
+# stage only the generated files. This is the post-push refresh: it follows the
+# public tip that the push just moved.
+#
+# To repair a stale card before pushing, use scripts/graph-sync.sh instead: it
+# reads the local history, commits the refreshed card and never pushes.
 #
 # The generator fetches the public repository into a bare cache, reads the
 # public branch, prints the public commit it stamped, writes the five media

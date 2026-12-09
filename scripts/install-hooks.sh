@@ -2,8 +2,9 @@
 # Opt-in developer setup: install git hooks that check, or publish, the commit
 # graph. Nothing is installed unless this script is run.
 #
-#   scripts/install-hooks.sh               install the pre-push consistency check
-#   scripts/install-hooks.sh --autopublish install that check and a post-commit
+#   scripts/install-hooks.sh               install the pre-push check and the
+#                                          pre-commit config guard
+#   scripts/install-hooks.sh --autopublish install those hooks and a post-commit
 #                                          hook that runs scripts/publish.sh
 #   scripts/install-hooks.sh --remove      remove the hooks this script installed
 #
@@ -14,18 +15,25 @@
 # public as-of commit reproduces from the local bare cache, and when neither has
 # it the history checks are skipped with a printed reason.
 #
+# The pre-commit hook runs only when the staged paths include
+# docs/readme-config.toml or docs/media/commit-graph.json. It then runs
+# `cargo xtask commit-graph --check-config` against the working tree and fails
+# when the card was generated from a different configuration, so a stale card
+# cannot be committed on its own. It reads no git history, never touches the
+# network, and skips with a note when cargo is missing.
+#
 # The post-commit hook runs scripts/publish.sh after every commit. That is a
 # real side effect, not a preview: each publish with new work adds one small
 # graph-refresh commit to the public history. It is off by default because most
 # work is better published in batches. Its failure cannot undo the commit; it
 # writes a warning and a log instead.
 #
-# Neither hook amends, rewrites or creates commits on its own, and the
+# None of these hooks amends, rewrites or creates commits on its own, and the
 # pre-push hook never pushes anything.
 set -euo pipefail
 
 usage() {
-  sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 mode="check"
@@ -55,6 +63,7 @@ cd "$(git rev-parse --show-toplevel)"
 hooks_dir="$(git rev-parse --git-path hooks)"
 mkdir -p "$hooks_dir"
 pre_push="$hooks_dir/pre-push"
+pre_commit="$hooks_dir/pre-commit"
 post_commit="$hooks_dir/post-commit"
 marker="# Installed by scripts/install-hooks.sh."
 
@@ -75,6 +84,7 @@ remove_if_ours() {
 if [ "$mode" = "remove" ]; then
   echo "Removing the hooks installed by this script:"
   remove_if_ours "$pre_push"
+  remove_if_ours "$pre_commit"
   remove_if_ours "$post_commit"
   echo ""
   echo "Done. Commit-graph hooks are no longer installed."
@@ -103,13 +113,52 @@ fi
 
 echo "pre-push: the commit-graph check failed (exit $status)." >&2
 echo "pre-push: this is a consistency failure, not mere staleness." >&2
-echo "pre-push: fix it with scripts/publish.sh, then push again." >&2
+echo "pre-push: fix it with scripts/graph-sync.sh, then push again." >&2
 echo "pre-push: override with 'git push --no-verify' if you are sure." >&2
 exit "$status"
 HOOK
 chmod +x "$pre_push"
 echo "Installed the pre-push consistency check at:"
 echo "  $pre_push"
+
+cat >"$pre_commit" <<'HOOK'
+#!/bin/bash
+# Installed by scripts/install-hooks.sh.
+#
+# Guards a commit that stages the commit-graph configuration or document. It
+# fails when the card was generated from a different configuration, so a stale
+# card cannot be committed on its own. It reads the working tree only and never
+# touches the network.
+set -uo pipefail
+
+repo_root="$(git rev-parse --show-toplevel)" || exit 0
+cd "$repo_root" || exit 0
+
+staged="$(git diff --cached --name-only)" || exit 0
+if ! printf '%s\n' "$staged" | grep -qxF -e docs/readme-config.toml -e docs/media/commit-graph.json; then
+  exit 0
+fi
+
+if ! command -v cargo >/dev/null 2>&1; then
+  echo "pre-commit: cargo not found on PATH; skipping the commit-graph config check" >&2
+  exit 0
+fi
+
+if cargo xtask commit-graph --check-config; then
+  exit 0
+fi
+
+echo "pre-commit: the staged commit-graph configuration or card is stale." >&2
+echo "pre-commit: fix it with scripts/graph-sync.sh, then commit again." >&2
+echo "pre-commit: or run: cargo xtask commit-graph --auto --source local" >&2
+echo "pre-commit: then: git add docs/readme-config.toml" >&2
+echo "pre-commit: and commit the staged files." >&2
+echo "pre-commit: override with 'git commit --no-verify' if you are sure." >&2
+exit 1
+HOOK
+chmod +x "$pre_commit"
+echo "Installed the pre-commit config guard at:"
+echo "  $pre_commit"
 
 if [ "$mode" = "autopublish" ]; then
   cat >"$post_commit" <<'HOOK'
@@ -158,6 +207,13 @@ echo "  2. reproduces the card from this checkout or the public-history cache"
 echo "  3. warns (does not fail) when the committed graph is behind HEAD"
 echo "  4. fails only when the committed graph is inconsistent"
 echo ""
+echo "The pre-commit hook, on a commit that stages docs/readme-config.toml or"
+echo "docs/media/commit-graph.json:"
+echo "  1. runs: cargo xtask commit-graph --check-config"
+echo "  2. reads the working tree and the configuration; no git history, no network"
+echo "  3. fails when the staged card was generated from a different configuration"
+echo "  4. skips with a note when cargo is missing"
+echo ""
 if [ "$mode" = "autopublish" ]; then
   echo "The post-commit hook, on every commit:"
   echo "  1. runs: scripts/publish.sh"
@@ -172,4 +228,4 @@ if [ "$mode" = "autopublish" ]; then
 fi
 echo "It never fetches in the pre-push hook and never fails offline: a missing"
 echo "as-of commit skips the history checks with a printed reason."
-echo "Remove both hooks with: $0 --remove"
+echo "Remove these hooks with: $0 --remove"
