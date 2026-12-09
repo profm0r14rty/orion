@@ -18,9 +18,9 @@
 //! geometry from the artifact.
 
 use anyhow::{Context, Result, bail};
+use skrifa::{DrawMemory, Font as OutlineFont, GlyphId, PathSink, ScalerFont};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
-use ttf_parser::{Face, GlyphId, OutlineBuilder};
 
 /// The embedded fonts, both licensed under the SIL Open Font License 1.1.
 /// Their licences travel beside them in `assets/fonts/OFL.txt`.
@@ -53,8 +53,8 @@ impl Typeface {
 }
 
 pub(crate) struct Font {
-    mono: Face<'static>,
-    display: Face<'static>,
+    mono: ScalerFont,
+    display: ScalerFont,
     mono_upm: f64,
     display_upm: f64,
 }
@@ -112,22 +112,25 @@ impl TextBox {
 
 impl Font {
     pub(crate) fn load() -> Result<Self> {
-        let mono = Face::parse(MONO_BYTES, 0).context("failed to parse the mono font")?;
-        let display = Face::parse(DISPLAY_BYTES, 0).context("failed to parse the display font")?;
+        let mono = OutlineFont::new(MONO_BYTES, 0).context("failed to parse the mono font")?;
+        let display =
+            OutlineFont::new(DISPLAY_BYTES, 0).context("failed to parse the display font")?;
         let mono_upm = f64::from(mono.units_per_em());
         let display_upm = f64::from(display.units_per_em());
         if mono_upm <= 0.0 || display_upm <= 0.0 {
             bail!("an embedded font reports no em size");
         }
         Ok(Self {
-            mono,
-            display,
+            // Font units: the artwork measures and draws in the font's own
+            // coordinates and scales once per text run.
+            mono: ScalerFont::force_unhinted(mono, None),
+            display: ScalerFont::force_unhinted(display, None),
             mono_upm,
             display_upm,
         })
     }
 
-    pub(crate) fn face(&self, face: Typeface) -> &Face<'static> {
+    pub(crate) fn face(&self, face: Typeface) -> &ScalerFont {
         match face {
             Typeface::Mono => &self.mono,
             Typeface::Display => &self.display,
@@ -145,17 +148,11 @@ impl Font {
     fn advance_units(&self, face: Typeface, character: char) -> Result<f64> {
         let parsed = self.face(face);
         let glyph = parsed
-            .glyph_index(character)
+            .font()
+            .charmap()
+            .map_unicode(character)
             .with_context(|| format!("the {} font has no glyph for {character:?}", face.id()))?;
-        parsed
-            .glyph_hor_advance(glyph)
-            .map(f64::from)
-            .with_context(|| {
-                format!(
-                    "the {} font carries no advance for {character:?}",
-                    face.id()
-                )
-            })
+        Ok(f64::from(parsed.font().glyph_metrics().h_advance(glyph)))
     }
 
     /// Width of one line in user units, including optional tracking in em
@@ -190,6 +187,7 @@ impl Font {
         tracking: f64,
     ) -> Result<TextBox> {
         let parsed = self.face(face);
+        let metrics = parsed.font().glyph_metrics();
         let scale = size / self.upm(face);
         let mut pen = 0.0f64;
         let mut min_x = f64::INFINITY;
@@ -197,14 +195,27 @@ impl Font {
         let mut min_y = f64::INFINITY;
         let mut max_y = f64::NEG_INFINITY;
         for character in text.chars() {
-            let glyph = parsed.glyph_index(character).with_context(|| {
-                format!("the {} font has no glyph for {character:?}", face.id())
-            })?;
-            if let Some(bounds) = parsed.glyph_bounding_box(glyph) {
-                min_x = min_x.min(pen + f64::from(bounds.x_min));
-                max_x = max_x.max(pen + f64::from(bounds.x_max));
-                min_y = min_y.min(f64::from(bounds.y_min));
-                max_y = max_y.max(f64::from(bounds.y_max));
+            let glyph = parsed
+                .font()
+                .charmap()
+                .map_unicode(character)
+                .with_context(|| {
+                    format!("the {} font has no glyph for {character:?}", face.id())
+                })?;
+            if let Some(extents) = metrics.extents(glyph) {
+                // A whitespace glyph has zero extents rather than no entry;
+                // treat it like the empty outline it is so it cannot widen a
+                // box that would otherwise be ink-only.
+                if extents.width != 0.0 || extents.height != 0.0 {
+                    let x_min = f64::from(extents.x_bearing);
+                    let x_max = f64::from(extents.x_bearing + extents.width);
+                    let y_max = f64::from(extents.y_bearing);
+                    let y_min = f64::from(extents.y_bearing - extents.height);
+                    min_x = min_x.min(pen + x_min);
+                    max_x = max_x.max(pen + x_max);
+                    min_y = min_y.min(y_min);
+                    max_y = max_y.max(y_max);
+                }
             }
             pen += self.advance_units(face, character)? + tracking * self.upm(face);
         }
@@ -225,12 +236,13 @@ impl Font {
     }
 
     fn glyph(&self, face: Typeface, character: char) -> Option<GlyphId> {
-        self.face(face).glyph_index(character)
+        self.face(face).font().charmap().map_unicode(character)
     }
 
     fn outline(&self, face: Typeface, glyph: GlyphId) -> Option<String> {
+        let outline = self.face(face).outline(glyph)?;
         let mut builder = PathBuilder::default();
-        self.face(face).outline_glyph(glyph, &mut builder)?;
+        outline.draw(DrawMemory::Scratch, &mut builder).ok()?;
         if builder.d.is_empty() {
             None
         } else {
@@ -380,7 +392,7 @@ impl PathBuilder {
     }
 }
 
-impl OutlineBuilder for PathBuilder {
+impl PathSink for PathBuilder {
     fn move_to(&mut self, x: f32, y: f32) {
         let to = point(x, y);
         let _ = write!(self.d, "M{}", to.0);
@@ -441,6 +453,68 @@ impl OutlineBuilder for PathBuilder {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The recorded oracle: advance and ink box, in font units, of every glyph
+    /// the committed artwork uses. It was recorded with the previous outline
+    /// engine, so this test proves the swap did not move the artwork.
+    #[derive(serde::Deserialize)]
+    struct RecordedGlyph {
+        face: String,
+        character: char,
+        advance: u16,
+        bbox: [i16; 4],
+    }
+
+    #[test]
+    fn glyph_metrics_match_the_recorded_font_units() {
+        let records: Vec<RecordedGlyph> =
+            serde_json::from_str(include_str!("testdata/glyph_bboxes.json"))
+                .expect("the recorded glyph metrics");
+        assert!(!records.is_empty(), "the oracle must not be empty");
+        let font = Font::load().expect("the embedded fonts");
+        for record in records {
+            let face = match record.face.as_str() {
+                "mono" => Typeface::Mono,
+                "display" => Typeface::Display,
+                other => panic!("unknown face `{other}`"),
+            };
+            let parsed = font.face(face);
+            let glyph = parsed
+                .font()
+                .charmap()
+                .map_unicode(record.character)
+                .unwrap_or_else(|| panic!("{} has no glyph for {:?}", face.id(), record.character));
+            let metrics = parsed.font().glyph_metrics();
+            let advance = metrics.h_advance(glyph);
+            assert_eq!(
+                advance as i64,
+                i64::from(record.advance),
+                "{} advance for {:?}",
+                face.id(),
+                record.character
+            );
+            let extents = metrics.extents(glyph).unwrap_or_else(|| {
+                panic!("{} has no ink box for {:?}", face.id(), record.character)
+            });
+            let bbox = [
+                extents.x_bearing,
+                extents.y_bearing - extents.height,
+                extents.x_bearing + extents.width,
+                extents.y_bearing,
+            ];
+            for (axis, (got, want)) in ["x_min", "y_min", "x_max", "y_max"]
+                .into_iter()
+                .zip(bbox.into_iter().zip(record.bbox))
+            {
+                assert!(
+                    (f64::from(got) - f64::from(want)).abs() <= 0.5,
+                    "{} {axis} for {:?}: got {got}, recorded {want}",
+                    face.id(),
+                    record.character
+                );
+            }
+        }
+    }
 
     #[test]
     fn both_faces_load_and_report_their_own_em_size() {
