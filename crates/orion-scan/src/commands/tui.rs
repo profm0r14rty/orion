@@ -87,7 +87,9 @@ fn run_tui(args: &TuiArgs) -> ExitStatus {
         None
     };
     let mut splash = Splash::new(!args.no_motion);
-    let ascii = crate::ui::env::UiEnv::from_process().ascii;
+    let env = crate::ui::env::UiEnv::from_process();
+    let ascii = env.ascii;
+    let hints = !env.no_hints;
 
     let events = EventHandler::start(crate::tui::event::TICK_INTERVAL);
     let status = event_loop(
@@ -97,6 +99,7 @@ fn run_tui(args: &TuiArgs) -> ExitStatus {
         &mut splash,
         detected_scheme,
         ascii,
+        hints,
     );
     // Dropping the pump joins its thread before the guard returns the screen.
     drop(events);
@@ -141,8 +144,9 @@ fn draw_screen(
     theme: &crate::ui::theme::Theme,
     dt: std::time::Duration,
     dashboard: &mut Option<crate::tui::screens::dashboard::Dashboard>,
+    hints: bool,
 ) {
-    use crate::tui::screens::{dashboard, error as error_screen, scanning};
+    use crate::tui::screens::{dashboard, error as error_screen, overlay, scanning};
 
     match state.screen {
         Screen::Splash => {
@@ -167,6 +171,7 @@ fn draw_screen(
         }
         Screen::Dashboard => {
             let handle = dashboard.get_or_insert_with(|| dashboard::Dashboard::new(state.motion));
+            handle.set_motion(state.motion);
             let outcome = state.outcome.as_deref();
             let adjusted = state.whatif_findings.as_deref();
             let data = dashboard::DashboardData {
@@ -203,6 +208,34 @@ fn draw_screen(
             theme,
         ),
     }
+
+    let area = frame.area();
+    if state.screen == Screen::Dashboard {
+        if let Some(edit) = &state.filter_edit {
+            overlay::draw_filter(frame, area, theme, edit);
+        } else {
+            overlay::draw_applied_filter(frame, area, theme, &state.view.text);
+        }
+    }
+
+    if let Some(toast) = &state.toast {
+        let reserve = state.screen == Screen::Dashboard
+            && (state.filter_edit.is_some() || !state.view.text.is_empty());
+        overlay::draw_toast(frame, area, theme, toast, state.motion, reserve);
+    }
+
+    match state.overlay {
+        Some(crate::tui::state::Overlay::Help) => overlay::draw_help(frame, area, theme, hints),
+        Some(crate::tui::state::Overlay::Export { selected }) => {
+            overlay::draw_export(frame, area, theme, selected);
+        }
+        Some(crate::tui::state::Overlay::ExportConfirm) => {
+            if let Some(pending) = &state.pending_export {
+                overlay::draw_export_confirm(frame, area, theme, &pending.path, pending.format);
+            }
+        }
+        None => {}
+    }
 }
 
 /// Pump frames until a command, signal or failure ends the session.
@@ -214,6 +247,7 @@ fn event_loop(
     splash: &mut crate::tui::splash::Splash,
     scheme: Option<crate::ui::theme::Scheme>,
     ascii: bool,
+    hints: bool,
 ) -> ExitStatus {
     use std::io::stdout;
     use std::sync::mpsc::RecvTimeoutError;
@@ -222,10 +256,13 @@ fn event_loop(
     use ratatui::Terminal;
     use ratatui::backend::CrosstermBackend;
 
-    use crate::tui::event::TICK_INTERVAL;
+    use crate::tui::event::{AppEvent, TICK_INTERVAL};
     use crate::tui::runner::{RunnerHandle, ScanOptions, start_scan};
     use crate::tui::state::{Command, Screen, finish_splash};
     use crate::tui::terminal::shutdown_requested;
+
+    /// Theme cross-fade window when motion is on.
+    const THEME_FADE: std::time::Duration = std::time::Duration::from_millis(150);
 
     let backend = CrosstermBackend::new(stdout());
     let mut terminal = match Terminal::new(backend) {
@@ -244,6 +281,8 @@ fn event_loop(
 
     let mut runner: Option<RunnerHandle> = None;
     let mut dashboard: Option<crate::tui::screens::dashboard::Dashboard> = None;
+    let mut last_theme = resolved_theme(state.theme, scheme, ascii);
+    let mut theme_fade: Option<(crate::ui::theme::Theme, std::time::Duration)> = None;
 
     loop {
         // An external SIGINT/SIGTERM (or the process-wide Ctrl-C flag) stops
@@ -277,7 +316,39 @@ fn event_loop(
         let now = Instant::now();
         let dt = now.duration_since(last_frame).min(MAX_STEP);
         last_frame = now;
-        let theme = resolved_theme(state.theme, scheme, ascii);
+
+        // A theme change starts a short cross-fade when motion is on; with
+        // motion off the new palette is used immediately.
+        let target = resolved_theme(state.theme, scheme, ascii);
+        if target.id != last_theme.id {
+            theme_fade = if state.motion {
+                Some((last_theme, std::time::Duration::ZERO))
+            } else {
+                None
+            };
+            last_theme = target;
+        }
+        if !state.motion {
+            theme_fade = None;
+        }
+        let theme = match &mut theme_fade {
+            Some((from, elapsed)) => {
+                *elapsed = elapsed.saturating_add(dt);
+                let progress = if THEME_FADE.is_zero() {
+                    1.0
+                } else {
+                    f64::from(u32::try_from(elapsed.as_millis()).unwrap_or(u32::MAX))
+                        / f64::from(u32::try_from(THEME_FADE.as_millis()).unwrap_or(1))
+                };
+                if progress >= 1.0 {
+                    theme_fade = None;
+                    target
+                } else {
+                    from.cross_fade(target, progress)
+                }
+            }
+            None => target,
+        };
 
         if state.screen == Screen::Splash {
             if let Err(error) = terminal.draw(|frame| {
@@ -294,7 +365,7 @@ fn event_loop(
         } else {
             splash.dismiss();
             if let Err(error) =
-                terminal.draw(|frame| draw_screen(frame, state, &theme, dt, &mut dashboard))
+                terminal.draw(|frame| draw_screen(frame, state, &theme, dt, &mut dashboard, hints))
             {
                 ui::report_error(&format!("could not draw the screen: {error}"));
                 return ExitStatus::Runtime;
@@ -347,6 +418,26 @@ fn event_loop(
                                 ));
                             }
                         }
+                        Command::CheckExport { path } => {
+                            let event = if path.exists() {
+                                AppEvent::ExportExists(path)
+                            } else {
+                                AppEvent::ExportAllowed(path)
+                            };
+                            let _ = events.sender().send(event);
+                        }
+                        Command::WriteExport { path, payload } => {
+                            let result = std::env::current_dir()
+                                .map_err(|error| {
+                                    format!("could not resolve the current directory: {error}")
+                                })
+                                .and_then(|root| write_export(&root, &path, &payload));
+                            let event = match result {
+                                Ok(bytes) => AppEvent::ExportWritten { path, bytes },
+                                Err(message) => AppEvent::ExportFailed(message),
+                            };
+                            let _ = events.sender().send(event);
+                        }
                     }
                 }
 
@@ -365,6 +456,39 @@ fn event_loop(
             }
         }
     }
+}
+
+/// Write an export payload inside `root` and return the byte count.
+///
+/// `relative` must be exactly one normal file name: no parent directory, no
+/// absolute path, no `.`/`..`. A symlink at the destination is refused so a
+/// planted link cannot redirect the write outside the current directory.
+#[cfg(feature = "tui")]
+pub(crate) fn write_export(
+    root: &std::path::Path,
+    relative: &std::path::Path,
+    payload: &str,
+) -> Result<u64, String> {
+    let mut components = relative.components();
+    let Some(std::path::Component::Normal(name)) = components.next() else {
+        return Err("refusing to write outside the current directory".to_owned());
+    };
+    if components.next().is_some() || relative.is_absolute() {
+        return Err("refusing to write outside the current directory".to_owned());
+    }
+    let path = root.join(name);
+    if path
+        .symlink_metadata()
+        .is_ok_and(|metadata| metadata.file_type().is_symlink())
+    {
+        return Err(format!(
+            "refusing to write through the symlink {}",
+            path.display()
+        ));
+    }
+    std::fs::write(&path, payload)
+        .map_err(|error| format!("could not write {}: {error}", path.display()))?;
+    Ok(u64::try_from(payload.len()).unwrap_or(u64::MAX))
 }
 
 #[cfg(all(test, feature = "tui"))]
@@ -433,6 +557,7 @@ mod draw_tests {
                     &theme(ThemeId::Dark),
                     std::time::Duration::ZERO,
                     &mut dashboard,
+                    true,
                 );
             })
             .expect("draw the dashboard");
@@ -467,6 +592,7 @@ mod draw_tests {
                     &theme(ThemeId::Dark),
                     std::time::Duration::ZERO,
                     &mut dashboard,
+                    true,
                 );
             })
             .expect("draw");
@@ -492,5 +618,67 @@ mod draw_tests {
             )),
         );
         assert_eq!(commands, vec![crate::tui::state::Command::Quit]);
+    }
+}
+
+#[cfg(all(test, feature = "tui"))]
+mod tui_actions_export_files {
+    use std::path::Path;
+
+    use super::write_export;
+
+    #[test]
+    fn tui_actions_write_export_stays_in_the_current_directory() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let payload = "{\"bomFormat\":\"CycloneDX\"}\n";
+        let bytes = write_export(
+            directory.path(),
+            Path::new("orion-report.cbom.json"),
+            payload,
+        )
+        .expect("write inside the root");
+        assert_eq!(
+            bytes,
+            u64::try_from(payload.len()).expect("payload length fits u64")
+        );
+        assert_eq!(
+            std::fs::read_to_string(directory.path().join("orion-report.cbom.json"))
+                .expect("written report"),
+            payload
+        );
+
+        for escaping in [
+            Path::new("../escape.json"),
+            Path::new("nested/escape.json"),
+            Path::new("/tmp/escape.json"),
+            Path::new("."),
+        ] {
+            assert!(
+                write_export(directory.path(), escaping, "x").is_err(),
+                "{escaping:?} must be refused"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn tui_actions_write_export_refuses_a_symlink_destination() {
+        use std::os::unix::fs::symlink;
+
+        let directory = tempfile::tempdir().expect("temp dir");
+        let outside = tempfile::tempdir().expect("outside dir");
+        let target = outside.path().join("outside.json");
+        symlink(&target, directory.path().join("orion-report.cbom.json")).expect("plant symlink");
+
+        assert!(
+            write_export(
+                directory.path(),
+                Path::new("orion-report.cbom.json"),
+                "payload"
+            )
+            .is_err(),
+            "a planted symlink must not redirect the write"
+        );
+        assert!(!target.exists(), "the outside target must stay untouched");
     }
 }

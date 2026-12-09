@@ -8,4 +8,5 @@
 
 pub mod dashboard;
 pub mod error;
+pub mod overlay;
 pub mod scanning;

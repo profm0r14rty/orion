@@ -216,6 +216,11 @@ impl Dashboard {
         }
     }
 
+    /// Update the animation gate after the `m` global toggle.
+    pub const fn set_motion(&mut self, motion: bool) {
+        self.motion = motion;
+    }
+
     /// Advance the clock by `dt` and draw one frame.
     pub fn frame(
         &mut self,
@@ -372,21 +377,33 @@ fn draw_body(
             let body = summary_area(&areas);
             match tab {
                 Tab::Algorithms => {
-                    let rows = aggregate::algorithm_rows(data.findings).len();
+                    let rows = aggregate::algorithm_rows(
+                        data.findings
+                            .iter()
+                            .filter(|scored| data.view.matches_text(scored)),
+                    )
+                    .len();
                     algorithms::render(
                         frame,
                         body,
                         data.findings,
+                        data.view,
                         clamped(data.summary_selected, rows),
                         theme,
                     );
                 }
                 Tab::Files => {
-                    let rows = aggregate::file_rows(data.findings).len();
+                    let rows = aggregate::file_rows(
+                        data.findings
+                            .iter()
+                            .filter(|scored| data.view.matches_text(scored)),
+                    )
+                    .len();
                     files::render(
                         frame,
                         body,
                         data.findings,
+                        data.view,
                         clamped(data.summary_selected, rows),
                         theme,
                     );
@@ -405,12 +422,22 @@ fn draw_body(
                     );
                 }
                 Tab::Rules => {
-                    let rows = data.rules.map_or(0, RuleSet::len);
+                    let rows = data.rules.map_or(0, |ruleset| {
+                        aggregate::rule_rows_matching(
+                            ruleset,
+                            data.findings
+                                .iter()
+                                .filter(|scored| data.view.matches_text(scored)),
+                            &data.view.text,
+                        )
+                        .len()
+                    });
                     rules::render(
                         frame,
                         body,
                         data.rules,
                         data.findings,
+                        data.view,
                         clamped(data.summary_selected, rows),
                         theme,
                     );

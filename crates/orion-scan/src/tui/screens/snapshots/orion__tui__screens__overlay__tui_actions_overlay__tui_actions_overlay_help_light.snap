@@ -1,0 +1,33 @@
+---
+source: crates/orion-scan/src/tui/screens/overlay.rs
+expression: "help(ThemeId::Light, true)"
+---
+  ▀▀     ▀▄    ▄                                                                                                        
+  ▀ ▄▄▀▄ ▀▀ ▄▄ ▀ ▄▄▄▄ ▄▄▄▄    orion 0.1.0-dev                                                                           
+ ▀▀ ▀▀ ▀▀▀▀ ▀  ▀▀▀  ▀▄▀ ▀▀                                                                                              
+  ▀ ▀▀▀▀ ▀▀ ▀  ▀ ▀▀▀▀ ▀ ▀▀▀▀  KEYBOARD HELP  ·  ? or Esc closes                                                         
+  ▀▀     ▀▀                                                                                                             
+ orion is the free tier of Argus, Meridian Labs' commercial scanner — see https://github.com/profm0r14rty/orion         
+Everywhere                                                    2  Tab: Algorithms                                        
+  q  Quit                                                     3  Tab: Files                                             
+  Ctrl-C  Quit (interrupt)                                    4  Tab: Mosca                                             
+  ?  Toggle help                                              5  Tab: Rules                                             
+  t  Cycle theme                                              j  Move down                                              
+  m  Toggle motion                                            Down  Move down                                           
+  Ctrl-P  Command palette                                     k  Move up                                                
+Splash                                                        Up  Move up                                               
+  Enter  Scan the target                                      g  First finding                                          
+  d  Scan the demo project                                    Home  First finding                                       
+  h  Recent scans                                             G  Last finding                                           
+  Ctrl-O  Browse folders                                      End  Last finding                                         
+Scanning                                                      PgUp  Page up                                             
+  Esc  Cancel the scan                                        PgDn  Page down                                           
+  r  Retry the scan                                           Tab  Next enabled tab                                     
+  b  Back to the start                                        Shift-Tab  Previous enabled tab                           
+Dashboard                                                     f  Cycle the risk filter                                  
+  Esc  Close the overlay                                      s  Cycle the sort order                                   
+  Enter  Open row / detail pane                               n  New scan                                               
+  Left  Slider: minus one year (Mosca)                        r  Rescan (keep filters and tab)                          
+  Right  Slider: plus one year (Mosca)                        e  Export the results                                     
+  0  Reset the what-if sliders (Mosca)                        /  Filter rows (case-insensitive)                         
+  1  Tab: Findings                                            y  Copy file:line

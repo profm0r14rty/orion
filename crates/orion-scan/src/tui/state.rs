@@ -7,12 +7,16 @@
 //! Rendering and worker plumbing consume the state and commands; they never
 //! branch on input themselves.
 
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crossterm::event::{KeyEvent, KeyModifiers};
 
-use orion_scan_core::model::ScoredFinding;
+use orion_scan_core::cbom::{CbomOptions, to_cbom};
+use orion_scan_core::export::{to_html, to_json, to_markdown, to_sarif, to_summary};
+use orion_scan_core::model::{ScanReport, ScoredFinding};
 
+use crate::cli::Compat;
 use crate::tui::event::{AppEvent, TICK_INTERVAL};
 use crate::tui::keymap::{self, Action};
 use crate::tui::runner::Outcome;
@@ -44,6 +48,250 @@ pub const SCAN_REVEAL_AFTER: Duration = Duration::from_millis(150);
 pub enum Overlay {
     /// The keyboard help overlay (`?`).
     Help,
+    /// The export format picker (`e`).
+    Export { selected: usize },
+    /// Confirmation before overwriting an existing report (`y` overwrites).
+    ExportConfirm,
+}
+
+/// One export payload format offered by the `e` picker.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExportFormat {
+    /// CycloneDX 1.6 CBOM (`orion-report.cbom.json`).
+    Cbom,
+    /// Full scan report as JSON (`orion-report.json`).
+    Json,
+    /// SARIF 2.1.0 results (`orion-report.sarif`).
+    Sarif,
+    /// Markdown report (`orion-report.md`).
+    Markdown,
+    /// Self-contained HTML report (`orion-report.html`).
+    Html,
+    /// Risk rollup summary (`orion-report.summary.json`).
+    Summary,
+}
+
+impl ExportFormat {
+    /// Every format in picker order.
+    pub const ALL: [Self; 6] = [
+        Self::Cbom,
+        Self::Json,
+        Self::Sarif,
+        Self::Markdown,
+        Self::Html,
+        Self::Summary,
+    ];
+
+    /// The lowercase name shown in the picker.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Cbom => "cbom",
+            Self::Json => "json",
+            Self::Sarif => "sarif",
+            Self::Markdown => "markdown",
+            Self::Html => "html",
+            Self::Summary => "summary",
+        }
+    }
+
+    /// The file written by choosing this format, inside the current directory.
+    #[must_use]
+    pub const fn filename(self) -> &'static str {
+        match self {
+            Self::Cbom => "orion-report.cbom.json",
+            Self::Json => "orion-report.json",
+            Self::Sarif => "orion-report.sarif",
+            Self::Markdown => "orion-report.md",
+            Self::Html => "orion-report.html",
+            Self::Summary => "orion-report.summary.json",
+        }
+    }
+
+    /// Render this format with the same exporters and options as `orion scan`.
+    ///
+    /// `compat` is the merged `.orion.toml`/CLI value carried by the scan;
+    /// only the CBOM exporter consumes it.
+    pub fn render(self, report: &ScanReport, compat: Compat) -> Result<String, String> {
+        match self {
+            Self::Cbom => to_cbom(
+                report,
+                &CbomOptions {
+                    compat_ecdat: compat == Compat::Ecdat,
+                    timestamp: None,
+                },
+            )
+            .map_err(|error| error.to_string()),
+            Self::Json => to_json(report).map_err(|error| error.to_string()),
+            Self::Sarif => to_sarif(report).map_err(|error| error.to_string()),
+            Self::Markdown => Ok(to_markdown(report)),
+            Self::Html => Ok(to_html(report)),
+            Self::Summary => to_summary(report).map_err(|error| error.to_string()),
+        }
+    }
+}
+
+/// The export waiting on an existence check or on overwrite confirmation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingExport {
+    /// The chosen format.
+    pub format: ExportFormat,
+    /// The scan-root-relative file name (never a path outside the cwd).
+    pub path: PathBuf,
+    /// The fully rendered payload.
+    pub payload: String,
+}
+
+/// How a toast is coloured.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ToastLevel {
+    /// A completed action.
+    Success,
+    /// A failed action.
+    Error,
+}
+
+/// How long a toast fades in.
+pub const TOAST_IN: Duration = Duration::from_millis(120);
+/// How long a toast stays fully visible.
+pub const TOAST_HOLD: Duration = Duration::from_millis(2500);
+/// How long a toast fades out.
+pub const TOAST_OUT: Duration = Duration::from_millis(300);
+/// The full toast lifetime.
+pub const TOAST_TOTAL: Duration = Duration::from_millis(2920);
+
+/// A transient status line with the path and size of an export.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Toast {
+    /// The already-sanitised message.
+    pub message: String,
+    /// Success or error colouring.
+    pub level: ToastLevel,
+    /// Time since the toast appeared.
+    pub age: Duration,
+}
+
+impl Toast {
+    /// A success toast naming a written file and its size.
+    #[must_use]
+    pub fn export_written(path: &Path, bytes: u64) -> Self {
+        let shown = safe_display(&path.display().to_string());
+        Self {
+            message: format!("wrote {shown} ({})", format_size(bytes)),
+            level: ToastLevel::Success,
+            age: Duration::ZERO,
+        }
+    }
+
+    /// An error toast; `message` is sanitised before display.
+    #[must_use]
+    pub fn error(message: &str) -> Self {
+        Self {
+            message: safe_display(message),
+            level: ToastLevel::Error,
+            age: Duration::ZERO,
+        }
+    }
+
+    /// The opacity of the toast, 0..=1, given the motion setting.
+    #[must_use]
+    pub fn alpha(&self, motion: bool) -> f64 {
+        if !motion {
+            return 1.0;
+        }
+        let elapsed = f64::from(u32::try_from(self.age.as_millis()).unwrap_or(u32::MAX));
+        let fade_in = f64::from(u32::try_from(TOAST_IN.as_millis()).unwrap_or(u32::MAX));
+        let hold_end =
+            f64::from(u32::try_from((TOAST_IN + TOAST_HOLD).as_millis()).unwrap_or(u32::MAX));
+        let total = f64::from(u32::try_from(TOAST_TOTAL.as_millis()).unwrap_or(u32::MAX));
+        if elapsed < fade_in {
+            (elapsed / fade_in).clamp(0.0, 1.0)
+        } else if elapsed < hold_end {
+            1.0
+        } else {
+            ((total - elapsed) / (total - hold_end)).clamp(0.0, 1.0)
+        }
+    }
+}
+
+/// Human-readable byte size for toasts (`512 B`, `2.4 KiB`, `1.1 MiB`).
+fn format_size(bytes: u64) -> String {
+    if bytes < 1024 {
+        return format!("{bytes} B");
+    }
+    let kib = bytes as f64 / 1024.0;
+    if kib < 1024.0 {
+        format!("{kib:.1} KiB")
+    } else {
+        format!("{:.1} MiB", kib / 1024.0)
+    }
+}
+
+/// The one-line filter editor opened by `/`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FilterEdit {
+    /// The text being edited.
+    pub text: String,
+    /// Byte index of the cursor inside [`FilterEdit::text`].
+    pub cursor: usize,
+    /// The applied filter when the editor opened; Esc restores it untouched.
+    pub original: String,
+}
+
+impl FilterEdit {
+    /// Begin editing an existing applied filter.
+    #[must_use]
+    pub fn new(text: String) -> Self {
+        Self {
+            cursor: text.len(),
+            original: text.clone(),
+            text,
+        }
+    }
+
+    /// Insert one printable character at the cursor.
+    pub fn insert(&mut self, character: char) {
+        if character.is_control() {
+            return;
+        }
+        self.text.insert(self.cursor, character);
+        self.cursor = self.cursor.saturating_add(character.len_utf8());
+    }
+
+    /// Delete the character before the cursor.
+    pub fn backspace(&mut self) {
+        if let Some((index, _)) = self.text[..self.cursor].char_indices().next_back() {
+            self.text.remove(index);
+            self.cursor = index;
+        }
+    }
+
+    /// Delete the character after the cursor.
+    pub fn delete(&mut self) {
+        if self.cursor < self.text.len() {
+            self.text.remove(self.cursor);
+        }
+    }
+
+    /// Clear the whole editor (`Ctrl-U`).
+    pub fn clear(&mut self) {
+        self.text.clear();
+        self.cursor = 0;
+    }
+
+    /// Move the cursor one character left.
+    pub fn left(&mut self) {
+        if let Some((index, _)) = self.text[..self.cursor].char_indices().next_back() {
+            self.cursor = index;
+        }
+    }
+
+    /// Move the cursor one character right.
+    pub fn right(&mut self) {
+        if let Some(character) = self.text[self.cursor..].chars().next() {
+            self.cursor = self.cursor.saturating_add(character.len_utf8());
+        }
+    }
 }
 
 /// The starting colour theme; `Auto` queries the terminal in a later phase.
@@ -82,6 +330,20 @@ pub enum Command {
     /// Ask the running scan worker to stop. The screen transition already
     /// happened inside `update`.
     CancelScan,
+    /// Check whether the export target already exists. The app layer answers
+    /// with [`AppEvent::ExportAllowed`] or [`AppEvent::ExportExists`].
+    CheckExport {
+        /// The relative report file name.
+        path: PathBuf,
+    },
+    /// Write the export payload. The app layer answers with
+    /// [`AppEvent::ExportWritten`] or [`AppEvent::ExportFailed`].
+    WriteExport {
+        /// The relative report file name.
+        path: PathBuf,
+        /// The fully rendered payload.
+        payload: String,
+    },
 }
 
 /// Everything the dashboard knows between frames.
@@ -119,6 +381,12 @@ pub struct AppState {
     pub detail_open: bool,
     /// The modal covering the screen, if any.
     pub overlay: Option<Overlay>,
+    /// The live `/` editor, present while the filter line owns the keys.
+    pub filter_edit: Option<FilterEdit>,
+    /// The export waiting on an existence check or overwrite confirmation.
+    pub pending_export: Option<PendingExport>,
+    /// The transient export toast, aged by ticks.
+    pub toast: Option<Toast>,
     /// Files counted by the running scan.
     pub scan_done: u64,
     /// Files the running scan expects, when known.
@@ -132,6 +400,8 @@ pub struct AppState {
     /// Set when the session ends by interrupt (Ctrl-C or signal) rather than
     /// by a plain quit, so the command can return exit code 130.
     pub interrupted: bool,
+    /// Whether the next completed scan must keep the current filters and tab.
+    rescan_pending: bool,
 }
 
 impl AppState {
@@ -171,12 +441,16 @@ impl AppState {
             whatif_findings: None,
             detail_open: false,
             overlay: None,
+            filter_edit: None,
+            pending_export: None,
+            toast: None,
             scan_done: 0,
             scan_total: 0,
             scan_ticks: 0,
             outcome: None,
             error: None,
             interrupted: false,
+            rescan_pending: false,
         }
     }
 
@@ -241,10 +515,7 @@ pub fn update(state: &mut AppState, event: AppEvent) -> Vec<Command> {
             finish_splash(state);
             Vec::new()
         }
-        AppEvent::Key(key) => match keymap::action_for(state.screen, &key) {
-            Some(action) => apply_action(state, action, &key),
-            None => Vec::new(),
-        },
+        AppEvent::Key(key) => handle_key(state, &key),
         AppEvent::Mouse(_) => Vec::new(),
         AppEvent::Resize(columns, rows) => {
             state.width = columns;
@@ -254,6 +525,12 @@ pub fn update(state: &mut AppState, event: AppEvent) -> Vec<Command> {
         AppEvent::Tick => {
             if state.screen == Screen::Scanning {
                 state.scan_ticks = state.scan_ticks.saturating_add(1);
+            }
+            if let Some(toast) = &mut state.toast {
+                toast.age = toast.age.saturating_add(TICK_INTERVAL);
+                if toast.age >= TOAST_TOTAL {
+                    state.toast = None;
+                }
             }
             Vec::new()
         }
@@ -269,12 +546,15 @@ pub fn update(state: &mut AppState, event: AppEvent) -> Vec<Command> {
                 state.outcome = Some(outcome);
                 state.screen = Screen::Dashboard;
                 state.error = None;
-                state.tab = 0;
-                state.view = View::default();
-                state.tab_rows = [0; 5];
+                if !state.rescan_pending {
+                    state.tab = 0;
+                    state.view = View::default();
+                    state.tab_rows = [0; 5];
+                }
                 state.whatif = WhatIf::default();
                 state.whatif_findings = None;
                 state.detail_open = false;
+                state.rescan_pending = false;
                 state.view.rebuild(active_findings(
                     state.whatif_findings.as_ref(),
                     state.outcome.as_deref(),
@@ -289,10 +569,208 @@ pub fn update(state: &mut AppState, event: AppEvent) -> Vec<Command> {
             if state.screen == Screen::Scanning {
                 state.screen = Screen::Error;
                 state.error = Some(safe_display(&message));
+                state.rescan_pending = false;
             }
             Vec::new()
         }
+        AppEvent::ExportAllowed(path) => export_allowed(state, &path),
+        AppEvent::ExportExists(path) => export_exists(state, &path),
+        AppEvent::ExportWritten { path, bytes } => {
+            state.pending_export = None;
+            state.overlay = None;
+            state.toast = Some(Toast::export_written(&path, bytes));
+            Vec::new()
+        }
+        AppEvent::ExportFailed(message) => {
+            state.pending_export = None;
+            state.overlay = None;
+            state.toast = Some(Toast::error(&message));
+            Vec::new()
+        }
     }
+}
+
+/// Route one key press: quit and Ctrl-C always win, then the filter editor,
+/// then the modal overlay, then the screen-scoped keymap.
+fn handle_key(state: &mut AppState, key: &KeyEvent) -> Vec<Command> {
+    let action = keymap::action_for(state.screen, key);
+    if matches!(action, Some(Action::Quit)) {
+        return apply_action(state, Action::Quit, key);
+    }
+
+    if state.filter_edit.is_some() {
+        return filter_key(state, key);
+    }
+
+    match state.overlay {
+        Some(Overlay::Help) => {
+            if key.code == crossterm::event::KeyCode::Esc
+                || matches!(action, Some(Action::ToggleHelp))
+            {
+                state.overlay = None;
+            }
+            Vec::new()
+        }
+        Some(Overlay::Export { selected }) => export_key(state, key, selected),
+        Some(Overlay::ExportConfirm) => export_confirm_key(state, key),
+        None => match action {
+            Some(action) => apply_action(state, action, key),
+            None => Vec::new(),
+        },
+    }
+}
+
+/// Edit the `/` filter line. Enter applies, Esc cancels, Ctrl-U clears.
+fn filter_key(state: &mut AppState, key: &KeyEvent) -> Vec<Command> {
+    let Some(editor) = state.filter_edit.as_mut() else {
+        return Vec::new();
+    };
+    match key.code {
+        crossterm::event::KeyCode::Esc => {
+            state.filter_edit = None;
+        }
+        crossterm::event::KeyCode::Enter => {
+            let text = editor.text.clone();
+            state.filter_edit = None;
+            if state.view.text != text {
+                state.view.text = text;
+                refresh_view(state);
+            }
+        }
+        crossterm::event::KeyCode::Backspace => editor.backspace(),
+        crossterm::event::KeyCode::Delete => editor.delete(),
+        crossterm::event::KeyCode::Left => editor.left(),
+        crossterm::event::KeyCode::Right => editor.right(),
+        crossterm::event::KeyCode::Home => editor.cursor = 0,
+        crossterm::event::KeyCode::End => editor.cursor = editor.text.len(),
+        crossterm::event::KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+            editor.clear();
+        }
+        crossterm::event::KeyCode::Char(character)
+            if !key
+                .modifiers
+                .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) =>
+        {
+            editor.insert(character);
+        }
+        _ => {}
+    }
+    Vec::new()
+}
+
+/// Keys while the export format picker is open.
+fn export_key(state: &mut AppState, key: &KeyEvent, selected: usize) -> Vec<Command> {
+    let last = ExportFormat::ALL.len().saturating_sub(1);
+    match key.code {
+        crossterm::event::KeyCode::Esc => {
+            state.overlay = None;
+            state.pending_export = None;
+            Vec::new()
+        }
+        crossterm::event::KeyCode::Enter => choose_export(state, selected),
+        crossterm::event::KeyCode::Char('j') | crossterm::event::KeyCode::Down => {
+            state.overlay = Some(Overlay::Export {
+                selected: (selected + 1).min(last),
+            });
+            Vec::new()
+        }
+        crossterm::event::KeyCode::Char('k') | crossterm::event::KeyCode::Up => {
+            state.overlay = Some(Overlay::Export {
+                selected: selected.saturating_sub(1),
+            });
+            Vec::new()
+        }
+        crossterm::event::KeyCode::Char(digit @ '1'..='6') => {
+            let index = usize::from(digit as u8 - b'1').min(last);
+            state.overlay = Some(Overlay::Export { selected: index });
+            choose_export(state, index)
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// `y` confirms an overwrite; `n`, `N` or Esc cancels it.
+fn export_confirm_key(state: &mut AppState, key: &KeyEvent) -> Vec<Command> {
+    match key.code {
+        crossterm::event::KeyCode::Char('y' | 'Y') => match state.pending_export.take() {
+            Some(pending) => {
+                state.overlay = None;
+                vec![Command::WriteExport {
+                    path: pending.path,
+                    payload: pending.payload,
+                }]
+            }
+            None => {
+                state.overlay = None;
+                Vec::new()
+            }
+        },
+        crossterm::event::KeyCode::Char('n' | 'N') | crossterm::event::KeyCode::Esc => {
+            state.pending_export = None;
+            state.overlay = None;
+            Vec::new()
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Render the selected export format and ask the app layer to check the path.
+fn choose_export(state: &mut AppState, selected: usize) -> Vec<Command> {
+    let Some(format) = ExportFormat::ALL.get(selected).copied() else {
+        return Vec::new();
+    };
+    let Some(outcome) = state.outcome.as_deref() else {
+        state.overlay = None;
+        state.toast = Some(Toast::error("no scan result to export"));
+        return Vec::new();
+    };
+    let payload = match format.render(&outcome.report, outcome.compat) {
+        Ok(payload) => payload,
+        Err(message) => {
+            state.overlay = None;
+            state.toast = Some(Toast::error(&format!(
+                "could not render {}: {message}",
+                format.label()
+            )));
+            return Vec::new();
+        }
+    };
+    let path = PathBuf::from(format.filename());
+    state.pending_export = Some(PendingExport {
+        format,
+        path: path.clone(),
+        payload,
+    });
+    vec![Command::CheckExport { path }]
+}
+
+/// The app layer found no existing file: write immediately.
+fn export_allowed(state: &mut AppState, path: &Path) -> Vec<Command> {
+    match state.pending_export.take() {
+        Some(pending) if pending.path == path => {
+            state.overlay = None;
+            vec![Command::WriteExport {
+                path: pending.path,
+                payload: pending.payload,
+            }]
+        }
+        other => {
+            state.pending_export = other;
+            Vec::new()
+        }
+    }
+}
+
+/// The app layer found an existing file: ask before overwriting.
+fn export_exists(state: &mut AppState, path: &Path) -> Vec<Command> {
+    if state
+        .pending_export
+        .as_ref()
+        .is_some_and(|pending| pending.path == path)
+    {
+        state.overlay = Some(Overlay::ExportConfirm);
+    }
+    Vec::new()
 }
 
 /// End the launch splash, whether its timeline finished or input skipped it.
@@ -344,6 +822,13 @@ fn apply_action(state: &mut AppState, action: Action, key: &KeyEvent) -> Vec<Com
                 Vec::new()
             }
         }
+        Action::Rescan => {
+            if state.screen == Screen::Dashboard && state.outcome.is_some() {
+                state.screen = Screen::Scanning;
+                reset_scan_keep_view(state);
+            }
+            Vec::new()
+        }
         Action::NewScan => {
             state.screen = Screen::Splash;
             reset_scan(state);
@@ -353,6 +838,7 @@ fn apply_action(state: &mut AppState, action: Action, key: &KeyEvent) -> Vec<Com
             state.overlay = match state.overlay {
                 Some(Overlay::Help) => None,
                 None => Some(Overlay::Help),
+                other => other,
             };
             Vec::new()
         }
@@ -361,8 +847,10 @@ fn apply_action(state: &mut AppState, action: Action, key: &KeyEvent) -> Vec<Com
                 state.overlay = None;
             } else if state.detail_open {
                 state.detail_open = false;
-            } else if state.view.filter != ColumnFilter::None {
-                // `Enter`-jump filters are the last thing Esc unwinds.
+            } else if !state.view.text.is_empty() || state.view.filter != ColumnFilter::None {
+                // The `/` text and `Enter`-jump filters are the last thing Esc
+                // unwinds; a free Esc then does nothing at all.
+                state.view.text.clear();
                 state.view.filter = ColumnFilter::None;
                 refresh_view(state);
             }
@@ -370,6 +858,10 @@ fn apply_action(state: &mut AppState, action: Action, key: &KeyEvent) -> Vec<Com
         }
         Action::CycleTheme => {
             state.theme = state.theme.next();
+            Vec::new()
+        }
+        Action::ToggleMotion => {
+            state.motion = !state.motion;
             Vec::new()
         }
         Action::SelectTab(index) => {
@@ -501,16 +993,27 @@ fn apply_action(state: &mut AppState, action: Action, key: &KeyEvent) -> Vec<Com
             }
             Vec::new()
         }
+        Action::ExportReport => {
+            if state.screen == Screen::Dashboard && state.outcome.is_some() {
+                state.pending_export = None;
+                state.overlay = Some(Overlay::Export { selected: 0 });
+            }
+            Vec::new()
+        }
+        Action::FocusSearch => {
+            if state.screen == Screen::Dashboard {
+                state.filter_edit = Some(FilterEdit::new(state.view.text.clone()));
+            }
+            Vec::new()
+        }
         // Bound in the playbook for phases that have not landed yet. Each one
         // needs state the foundation does not have (history store, folder
-        // picker, export dialog, search box, clipboard), so they intentionally
-        // change nothing until their phase extends this match. They must stay
-        // bound so the help table is complete and no key leaks through as an
-        // unhandled press.
+        // picker, clipboard, palette), so they intentionally change nothing
+        // until their phase extends this match. They must stay bound so the
+        // help table is complete and no key leaks through as an unhandled
+        // press.
         Action::ShowHistory
         | Action::OpenFolderPicker
-        | Action::ExportReport
-        | Action::FocusSearch
         | Action::CopyLocation
         | Action::CommandPalette => Vec::new(),
     }
@@ -522,20 +1025,37 @@ fn begin_scan(state: &mut AppState) {
     reset_scan(state);
 }
 
-/// Clear the per-scan state without touching the screen.
+/// Clear the per-scan state without touching the screen. A fresh scan also
+/// drops every dashboard control, so the next result opens at the defaults.
 fn reset_scan(state: &mut AppState) {
+    reset_scan_progress(state);
+    state.tab = 0;
+    state.view = View::default();
+    state.tab_rows = [0; 5];
+    state.rescan_pending = false;
+}
+
+/// Clear the per-scan state for a rescan, keeping the filters and selected tab.
+fn reset_scan_keep_view(state: &mut AppState) {
+    reset_scan_progress(state);
+    state.rescan_pending = true;
+}
+
+/// The fields every new scan clears, whether it keeps the dashboard controls.
+fn reset_scan_progress(state: &mut AppState) {
     state.scan_done = 0;
     state.scan_total = 0;
     state.scan_ticks = 0;
     state.outcome = None;
     state.error = None;
     state.overlay = None;
-    state.view = View::default();
     state.selected = None;
-    state.tab_rows = [0; 5];
     state.whatif = WhatIf::default();
     state.whatif_findings = None;
     state.detail_open = false;
+    state.filter_edit = None;
+    state.pending_export = None;
+    state.toast = None;
 }
 
 /// The findings the dashboard shows: the what-if adjusted slice while an
@@ -644,15 +1164,33 @@ fn summary_row(state: &AppState, tab: Tab) -> usize {
 
 /// Rows the summary tab currently has, from the active findings slice.
 fn summary_row_count(state: &AppState, tab: Tab) -> usize {
+    let findings = findings_of(state);
+    let text = state.view.text.as_str();
     match tab {
         Tab::Findings => state.view.indices.len(),
-        Tab::Algorithms => aggregate::algorithm_rows(findings_of(state)).len(),
-        Tab::Files => aggregate::file_rows(findings_of(state)).len(),
+        Tab::Algorithms => aggregate::algorithm_rows(
+            findings
+                .iter()
+                .filter(|scored| state.view.matches_text(scored)),
+        )
+        .len(),
+        Tab::Files => aggregate::file_rows(
+            findings
+                .iter()
+                .filter(|scored| state.view.matches_text(scored)),
+        )
+        .len(),
         Tab::Mosca => 0,
-        Tab::Rules => state
-            .outcome
-            .as_deref()
-            .map_or(0, |outcome| outcome.rules.len()),
+        Tab::Rules => state.outcome.as_deref().map_or(0, |outcome| {
+            aggregate::rule_rows_matching(
+                &outcome.rules,
+                findings
+                    .iter()
+                    .filter(|scored| state.view.matches_text(scored)),
+                text,
+            )
+            .len()
+        }),
     }
 }
 
@@ -692,9 +1230,13 @@ fn activate(state: &mut AppState) {
         }
         Some(Tab::Algorithms) => {
             let row = summary_row(state, Tab::Algorithms);
-            let algorithm = aggregate::algorithm_rows(findings_of(state))
-                .get(row)
-                .map(|row| row.algorithm.to_owned());
+            let algorithm = aggregate::algorithm_rows(
+                findings_of(state)
+                    .iter()
+                    .filter(|scored| state.view.matches_text(scored)),
+            )
+            .get(row)
+            .map(|row| row.algorithm.to_owned());
             if let Some(algorithm) = algorithm {
                 state.view.filter = ColumnFilter::Algorithm(algorithm);
                 state.tab = Tab::Findings.index();
@@ -704,9 +1246,13 @@ fn activate(state: &mut AppState) {
         }
         Some(Tab::Files) => {
             let row = summary_row(state, Tab::Files);
-            let path = aggregate::file_rows(findings_of(state))
-                .get(row)
-                .map(|row| row.path.to_owned());
+            let path = aggregate::file_rows(
+                findings_of(state)
+                    .iter()
+                    .filter(|scored| state.view.matches_text(scored)),
+            )
+            .get(row)
+            .map(|row| row.path.to_owned());
             if let Some(path) = path {
                 state.view.filter = ColumnFilter::Path(path);
                 state.tab = Tab::Findings.index();
@@ -1424,8 +1970,6 @@ mod tests {
         for action in [
             Action::ShowHistory,
             Action::OpenFolderPicker,
-            Action::ExportReport,
-            Action::FocusSearch,
             Action::CopyLocation,
             Action::CommandPalette,
         ] {
@@ -1747,5 +2291,450 @@ mod tests {
         assert_eq!(state.screen, Screen::Splash);
         assert!(state.view.indices.is_empty());
         assert_eq!(state.selected, None);
+    }
+
+    fn type_filter(state: &mut AppState, text: &str) {
+        let _ = update(state, press(KeyCode::Char('/')));
+        assert!(state.filter_edit.is_some(), "the editor must open");
+        for character in text.chars() {
+            let _ = update(state, press(KeyCode::Char(character)));
+        }
+        let _ = update(state, press(KeyCode::Enter));
+    }
+
+    fn begin_cbom_export(state: &mut AppState) -> std::path::PathBuf {
+        let _ = update(state, press(KeyCode::Char('e')));
+        assert!(matches!(
+            state.overlay,
+            Some(Overlay::Export { selected: 0 })
+        ));
+        let commands = update(state, press(KeyCode::Enter));
+        match commands.as_slice() {
+            [Command::CheckExport { path }] => {
+                assert_eq!(path, std::path::Path::new("orion-report.cbom.json"));
+                path.clone()
+            }
+            other => panic!("expected one CheckExport command, got {other:?}"),
+        }
+    }
+
+    fn assert_cbom_schema_valid(cbom: &serde_json::Value) {
+        use std::fs;
+
+        use jsonschema::{Draft, Registry, Uri};
+
+        struct NoNetwork;
+
+        impl jsonschema::Retrieve for NoNetwork {
+            fn retrieve(
+                &self,
+                uri: &Uri<String>,
+            ) -> std::result::Result<serde_json::Value, Box<dyn std::error::Error + Send + Sync>>
+            {
+                Err(format!("offline validation refused to fetch {uri}").into())
+            }
+        }
+
+        let schema_dir =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../orion-scan-core/schemas");
+        let bom: serde_json::Value = serde_json::from_slice(
+            &fs::read(schema_dir.join("bom-1.6.schema.json")).expect("bom schema"),
+        )
+        .expect("bom schema is valid JSON");
+        let jsf: serde_json::Value = serde_json::from_slice(
+            &fs::read(schema_dir.join("jsf-0.82.schema.json")).expect("jsf schema"),
+        )
+        .expect("jsf schema is valid JSON");
+        let spdx: serde_json::Value = serde_json::from_slice(
+            &fs::read(schema_dir.join("spdx.schema.json")).expect("spdx schema"),
+        )
+        .expect("spdx schema is valid JSON");
+
+        let base = "http://cyclonedx.org/schema/";
+        let registry = Registry::new()
+            .retriever(NoNetwork)
+            .add(format!("{base}jsf-0.82.schema.json"), jsf)
+            .expect("jsf registry URI is valid")
+            .add(format!("{base}spdx.schema.json"), spdx)
+            .expect("spdx registry URI is valid")
+            .prepare()
+            .expect("vendored schema references must resolve offline");
+
+        let validator = jsonschema::options()
+            .with_draft(Draft::Draft7)
+            .with_registry(&registry)
+            .offline()
+            .should_validate_formats(true)
+            .build(&bom)
+            .expect("official CycloneDX 1.6 schema must compile");
+
+        let errors: Vec<String> = validator
+            .iter_errors(cbom)
+            .map(|error| format!("{}: {error}", error.instance_path()))
+            .collect();
+        assert!(
+            errors.is_empty(),
+            "CBOM failed official CycloneDX 1.6 validation:\n{}",
+            errors.join("\n")
+        );
+    }
+
+    #[test]
+    fn tui_actions_help_opens_from_keymap_and_esc_closes() {
+        let mut state = dashboard_state();
+        assert!(update(&mut state, press(KeyCode::Char('?'))).is_empty());
+        assert_eq!(state.overlay, Some(Overlay::Help));
+        let _ = update(&mut state, press(KeyCode::Char('t')));
+        assert_eq!(
+            state.overlay,
+            Some(Overlay::Help),
+            "modal keys must not leak to the dashboard"
+        );
+        assert!(update(&mut state, press(KeyCode::Esc)).is_empty());
+        assert_eq!(state.overlay, None);
+
+        // On Scanning, Esc must close help instead of cancelling the scan.
+        let mut scanning = state_at(Screen::Scanning);
+        let _ = update(&mut scanning, press(KeyCode::Char('?')));
+        assert_eq!(scanning.overlay, Some(Overlay::Help));
+        let commands = update(&mut scanning, press(KeyCode::Esc));
+        assert!(
+            commands.is_empty(),
+            "help Esc must not cancel: {commands:?}"
+        );
+        assert_eq!(scanning.overlay, None);
+        assert_eq!(scanning.screen, Screen::Scanning);
+    }
+
+    #[test]
+    fn tui_actions_filter_editor_round_trips() {
+        let mut state = dashboard_state();
+        let _ = update(&mut state, press(KeyCode::Char('/')));
+        let editor = state.filter_edit.as_ref().expect("editor open");
+        assert_eq!(editor.cursor, 0, "an empty filter starts at column zero");
+
+        for character in "rsaX".chars() {
+            let _ = update(&mut state, press(KeyCode::Char(character)));
+        }
+        assert_eq!(
+            state.filter_edit.as_ref().map(|edit| edit.text.as_str()),
+            Some("rsaX")
+        );
+        let _ = update(&mut state, press(KeyCode::Backspace));
+        assert_eq!(
+            state.filter_edit.as_ref().map(|edit| edit.text.as_str()),
+            Some("rsa")
+        );
+        let _ = update(
+            &mut state,
+            AppEvent::Key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL)),
+        );
+        assert_eq!(
+            state.filter_edit.as_ref().map(|edit| edit.text.as_str()),
+            Some(""),
+            "Ctrl-U clears the editor"
+        );
+        for character in "rsa".chars() {
+            let _ = update(&mut state, press(KeyCode::Char(character)));
+        }
+        let _ = update(&mut state, press(KeyCode::Enter));
+
+        assert_eq!(state.filter_edit, None);
+        assert_eq!(state.view.text, "rsa");
+        assert!(!state.view.indices.is_empty());
+        assert!(
+            state
+                .view
+                .indices
+                .iter()
+                .all(|&index| state.findings()[index]
+                    .finding
+                    .algorithm
+                    .to_lowercase()
+                    .contains("rsa")
+                    || state.findings()[index]
+                        .finding
+                        .path
+                        .to_lowercase()
+                        .contains("rsa")
+                    || state.findings()[index]
+                        .finding
+                        .rule_id
+                        .to_lowercase()
+                        .contains("rsa")),
+            "every visible row must match the filter"
+        );
+
+        // Esc cancels a new edit without touching the applied text.
+        let _ = update(&mut state, press(KeyCode::Char('/')));
+        let _ = update(&mut state, press(KeyCode::Char('z')));
+        let _ = update(&mut state, press(KeyCode::Esc));
+        assert_eq!(state.view.text, "rsa");
+
+        // A free Esc then clears the applied filter.
+        let _ = update(&mut state, press(KeyCode::Esc));
+        assert_eq!(state.view.text, "");
+        assert_eq!(state.view.indices.len(), 5);
+    }
+
+    #[test]
+    fn tui_actions_filter_reaches_algorithms_files_and_rules() {
+        let mut state = dashboard_state();
+        type_filter(&mut state, "RSA");
+        assert_eq!(state.view.text, "RSA");
+
+        let findings = state.findings();
+        let algorithms = aggregate::algorithm_rows(
+            findings
+                .iter()
+                .filter(|scored| state.view.matches_text(scored)),
+        );
+        let files = aggregate::file_rows(
+            findings
+                .iter()
+                .filter(|scored| state.view.matches_text(scored)),
+        );
+        assert!(
+            algorithms
+                .iter()
+                .all(|row| row.algorithm.to_lowercase().contains("rsa")),
+            "algorithm rows: {algorithms:?}"
+        );
+        assert!(
+            algorithms.len() < aggregate::algorithm_rows(findings).len(),
+            "the filter must shrink the algorithm tab"
+        );
+        assert!(!files.is_empty(), "files tab still has matching rows");
+
+        let rules = state.outcome.as_ref().map_or_else(Vec::new, |outcome| {
+            aggregate::rule_rows_matching(
+                &outcome.rules,
+                findings
+                    .iter()
+                    .filter(|scored| state.view.matches_text(scored)),
+                &state.view.text,
+            )
+        });
+        assert!(!rules.is_empty(), "the Rules tab is filtered, not emptied");
+        assert!(
+            rules.iter().all(|row| {
+                row.id.to_lowercase().contains("rsa")
+                    || row.name.to_lowercase().contains("rsa")
+                    || row.family.to_lowercase().contains("rsa")
+            }),
+            "rule rows: {rules:?}"
+        );
+    }
+
+    #[test]
+    fn tui_actions_theme_cycle_is_auto_dark_light() {
+        let mut state = dashboard_state();
+        assert_eq!(state.theme, Theme::Auto);
+        for expected in [Theme::Dark, Theme::Light, Theme::Auto] {
+            let _ = update(&mut state, press(KeyCode::Char('t')));
+            assert_eq!(state.theme, expected);
+        }
+    }
+
+    #[test]
+    fn tui_actions_motion_toggle_flips_the_flag() {
+        let mut state = dashboard_state();
+        assert!(state.motion);
+        let _ = update(&mut state, press(KeyCode::Char('m')));
+        assert!(!state.motion);
+        let _ = update(&mut state, press(KeyCode::Char('m')));
+        assert!(state.motion);
+    }
+
+    #[test]
+    fn tui_actions_rescan_keeps_filters_and_selected_tab() {
+        let mut state = dashboard_state();
+        type_filter(&mut state, "rsa");
+        let _ = update(&mut state, press(KeyCode::Char('2')));
+        assert_eq!(state.tab, Tab::Algorithms.index());
+
+        let _ = update(&mut state, press(KeyCode::Char('r')));
+        assert_eq!(state.screen, Screen::Scanning, "rescan returns to progress");
+        assert_eq!(
+            state.tab,
+            Tab::Algorithms.index(),
+            "tab kept while scanning"
+        );
+        assert_eq!(state.view.text, "rsa", "filter kept while scanning");
+        assert!(state.outcome.is_none());
+
+        let _ = update(
+            &mut state,
+            AppEvent::ScanDone(Box::new(populated_outcome())),
+        );
+        assert_eq!(state.screen, Screen::Dashboard);
+        assert_eq!(
+            state.tab,
+            Tab::Algorithms.index(),
+            "tab kept after the scan"
+        );
+        assert_eq!(state.view.text, "rsa", "filter kept after the scan");
+        assert!(
+            state
+                .view
+                .indices
+                .iter()
+                .all(|&index| state.findings()[index]
+                    .finding
+                    .algorithm
+                    .to_lowercase()
+                    .contains("rsa")
+                    || state.findings()[index]
+                        .finding
+                        .path
+                        .to_lowercase()
+                        .contains("rsa")),
+            "the rebuilt view still applies the filter"
+        );
+    }
+
+    #[test]
+    fn tui_actions_export_cbom_validates_and_reports_size() {
+        let mut state = dashboard_state();
+        let path = begin_cbom_export(&mut state);
+
+        let commands = update(&mut state, AppEvent::ExportAllowed(path.clone()));
+        let payload = match commands.as_slice() {
+            [
+                Command::WriteExport {
+                    path: written,
+                    payload,
+                },
+            ] => {
+                assert_eq!(written, &path);
+                payload.clone()
+            }
+            other => panic!("expected one WriteExport command, got {other:?}"),
+        };
+        let cbom: serde_json::Value = serde_json::from_str(&payload).expect("CBOM payload is JSON");
+        assert_eq!(cbom["bomFormat"], "CycloneDX");
+        assert_eq!(cbom["specVersion"], "1.6");
+        assert_cbom_schema_valid(&cbom);
+
+        let bytes = u64::try_from(payload.len()).expect("payload length fits u64");
+        let _ = update(&mut state, AppEvent::ExportWritten { path, bytes });
+        assert_eq!(state.overlay, None);
+        assert_eq!(state.pending_export, None);
+        let toast = state.toast.as_ref().expect("written toast");
+        assert_eq!(toast.level, ToastLevel::Success);
+        assert!(
+            toast.message.contains("orion-report.cbom.json"),
+            "toast names the file: {}",
+            toast.message
+        );
+        assert!(
+            toast.message.contains("KiB") || toast.message.contains(" B"),
+            "toast shows the size: {}",
+            toast.message
+        );
+    }
+
+    #[test]
+    fn tui_actions_export_refuses_overwrite_without_confirmation() {
+        let mut state = dashboard_state();
+        let path = begin_cbom_export(&mut state);
+
+        let commands = update(&mut state, AppEvent::ExportExists(path));
+        assert!(commands.is_empty(), "existence only opens the prompt");
+        assert_eq!(state.overlay, Some(Overlay::ExportConfirm));
+        assert!(state.pending_export.is_some(), "payload waits for `y`");
+
+        // `n` cancels without writing.
+        let commands = update(&mut state, press(KeyCode::Char('n')));
+        assert!(commands.is_empty());
+        assert_eq!(state.overlay, None);
+        assert_eq!(state.pending_export, None);
+
+        // Open again and confirm; only `y` yields the write command.
+        let path = begin_cbom_export(&mut state);
+        let _ = update(&mut state, AppEvent::ExportExists(path.clone()));
+        let commands = update(&mut state, press(KeyCode::Char('y')));
+        match commands.as_slice() {
+            [
+                Command::WriteExport {
+                    path: written,
+                    payload,
+                },
+            ] => {
+                assert_eq!(written, &path);
+                assert!(payload.contains("\"bomFormat\""));
+            }
+            other => panic!("expected WriteExport after y, got {other:?}"),
+        }
+        assert_eq!(state.overlay, None);
+    }
+
+    #[test]
+    fn tui_actions_toast_follows_in_hold_out_timing() {
+        let mut state = dashboard_state();
+        state.toast = Some(Toast::export_written(
+            std::path::Path::new("orion-report.cbom.json"),
+            2048,
+        ));
+        let toast = state.toast.as_ref().expect("toast");
+        assert_eq!(toast.alpha(true), 0.0, "starts transparent");
+        assert_eq!(toast.alpha(false), 1.0, "motion off is fully visible");
+
+        for _ in 0..4 {
+            let _ = update(&mut state, AppEvent::Tick);
+        }
+        let toast = state.toast.as_ref().expect("toast during fade-in");
+        assert_eq!(toast.alpha(true), 1.0, "120 ms crosses the fade-in");
+
+        // The hold is 2.5 s; after it the toast fades for 300 ms.
+        for _ in 0..70 {
+            let _ = update(&mut state, AppEvent::Tick);
+        }
+        assert!(state.toast.is_some(), "still visible inside the hold");
+        let toast = state.toast.as_ref().expect("toast");
+        let alpha = toast.alpha(true);
+        assert!(alpha > 0.0 && alpha <= 1.0, "fade alpha {alpha}");
+
+        for _ in 0..20 {
+            let _ = update(&mut state, AppEvent::Tick);
+        }
+        assert_eq!(state.toast, None, "the toast expires after 2.92 s");
+    }
+
+    #[test]
+    fn tui_actions_every_keymap_entry_routes_through_update() {
+        fn screen_for(scope: keymap::Scope) -> Screen {
+            match scope {
+                keymap::Scope::Global | keymap::Scope::Splash => Screen::Splash,
+                keymap::Scope::Scanning => Screen::Scanning,
+                keymap::Scope::Dashboard => Screen::Dashboard,
+                keymap::Scope::Error => Screen::Error,
+            }
+        }
+
+        for binding in keymap::KEYMAP {
+            let screen = screen_for(binding.scope);
+            let key = KeyEvent::new(binding.key.code, binding.key.modifiers);
+            assert_eq!(
+                keymap::action_for(screen, &key),
+                Some(binding.action),
+                "{:?} must route to {:?}",
+                binding.key,
+                binding.action
+            );
+            let mut state = dashboard_state();
+            state.screen = screen;
+            // Must never panic or corrupt the screen value; some keys dismiss
+            // the splash or issue `Quit`, which is also a valid effect.
+            let _ = update(&mut state, AppEvent::Key(key));
+            assert!(
+                matches!(
+                    state.screen,
+                    Screen::Splash | Screen::Scanning | Screen::Dashboard | Screen::Error
+                ),
+                "{:?} left an invalid screen",
+                binding.action
+            );
+        }
     }
 }

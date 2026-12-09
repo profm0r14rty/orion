@@ -277,8 +277,7 @@ impl View {
         self.indices = (0..findings.len())
             .filter(|&index| self.risk_filter.shows(findings[index].risk.level))
             .filter(|&index| self.filter.matches(&findings[index].finding))
-            // E10 will match `text` against algorithm/path here; until then
-            // the text never filters, and nothing outside E10 can set it.
+            .filter(|&index| self.matches_text(&findings[index]))
             .collect();
         match self.sort {
             SortMode::Risk => self.indices.sort_by(|left, right| {
@@ -295,6 +294,24 @@ impl View {
                 cmp_ci(&a.algorithm, &b.algorithm).then_with(|| cmp_location(a, b))
             }),
         }
+    }
+
+    /// Whether `scored` survives the `/` text filter.
+    ///
+    /// The match is a case-insensitive substring test over the finding's
+    /// path, algorithm, family and rule id, so one box can find a file, an
+    /// algorithm or the rule that reported it. An empty filter matches
+    /// everything.
+    #[must_use]
+    pub fn matches_text(&self, scored: &ScoredFinding) -> bool {
+        if self.text.is_empty() {
+            return true;
+        }
+        let finding = &scored.finding;
+        contains_ci(&finding.path, &self.text)
+            || contains_ci(&finding.algorithm, &self.text)
+            || contains_ci(&finding.family, &self.text)
+            || contains_ci(&finding.rule_id, &self.text)
     }
 
     /// The display row of a finding index, if the filter hides it `None`.
@@ -333,6 +350,18 @@ pub(crate) fn cmp_ci(left: &str, right: &str) -> Ordering {
                 .chars()
                 .map(|character| character.to_ascii_lowercase()),
         )
+}
+
+/// Case-insensitive substring test used by the `/` filter.
+///
+/// `needle` is compared after lowercasing both sides, so `RSA`, `rsa` and
+/// `Rsa` all match. The allocations happen only while the user types, never
+/// on the scan hot path.
+pub(crate) fn contains_ci(haystack: &str, needle: &str) -> bool {
+    if needle.is_empty() {
+        return true;
+    }
+    haystack.to_lowercase().contains(&needle.to_lowercase())
 }
 
 /// Which wireframe layout the current terminal size selects.
@@ -650,6 +679,46 @@ mod tui_dashboard_view {
         view.sort = SortMode::Risk;
         view.rebuild(&findings);
         assert_eq!(view.indices, before, "sort cycle is deterministic");
+    }
+
+    #[test]
+    fn text_filter_matches_case_insensitively_across_fields() {
+        let findings = sample();
+        for (text, expected) in [
+            ("RSA", 2usize),
+            ("rsa", 2),
+            ("src/crit.py", 1),
+            ("ORION-ASYM-001", 5),
+            ("asymmetric", 5),
+            ("ml-kem", 1),
+            ("nothing-here", 0),
+        ] {
+            let mut view = View {
+                text: text.to_owned(),
+                ..View::new()
+            };
+            view.rebuild(&findings);
+            assert_eq!(view.indices.len(), expected, "filter {text:?}");
+            assert!(
+                view.indices
+                    .iter()
+                    .all(|&index| view.matches_text(&findings[index])),
+                "filter {text:?} kept a non-match"
+            );
+        }
+        // Empty text matches everything.
+        let view = View::new();
+        assert!(view.matches_text(&findings[0]));
+        // It combines with the risk and column filters.
+        let mut view = View {
+            risk_filter: RiskFilter::HighPlus,
+            filter: ColumnFilter::Algorithm("RSA-1024".to_owned()),
+            text: "crit".to_owned(),
+            ..View::new()
+        };
+        view.rebuild(&findings);
+        assert_eq!(view.indices.len(), 1);
+        assert_eq!(findings[view.indices[0]].finding.path, "src/crit.py");
     }
 
     #[test]

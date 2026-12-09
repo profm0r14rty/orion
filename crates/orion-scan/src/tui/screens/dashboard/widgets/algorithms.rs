@@ -13,6 +13,7 @@ use ratatui::layout::Rect;
 use orion_scan_core::model::ScoredFinding;
 
 use crate::tui::screens::dashboard::aggregate;
+use crate::tui::screens::dashboard::view::View;
 use crate::tui::screens::dashboard::widgets::summary::{
     self, Column, ColumnWidth, SumCell, SumRow, risk_column,
 };
@@ -24,10 +25,11 @@ pub fn render(
     frame: &mut Frame,
     area: Rect,
     findings: &[ScoredFinding],
+    view: &View,
     selected: Option<usize>,
     theme: &Theme,
 ) {
-    let rows = rows(findings);
+    let rows = rows(findings.iter().filter(|scored| view.matches_text(scored)));
     let columns = columns(area.width, theme);
     summary::render(
         frame,
@@ -103,7 +105,10 @@ fn columns(width: u16, theme: &Theme) -> Vec<Column> {
 }
 
 /// Aggregate rows as summary cells.
-fn rows(findings: &[ScoredFinding]) -> Vec<SumRow> {
+fn rows<'a, I>(findings: I) -> Vec<SumRow>
+where
+    I: IntoIterator<Item = &'a ScoredFinding>,
+{
     aggregate::algorithm_rows(findings)
         .into_iter()
         .map(|row| SumRow {
@@ -133,11 +138,18 @@ mod tui_tabs_algorithms {
 
     use super::render;
     use crate::tui::screens::dashboard::test_support;
+    use crate::tui::screens::dashboard::view::View;
     use crate::ui::console::ColourDepth;
     use crate::ui::theme::{Theme, ThemeId};
 
     fn theme() -> Theme {
         Theme::resolve(ThemeId::Dark, None, ColourDepth::TrueColor, false, false)
+    }
+
+    fn view(findings: &[ScoredFinding]) -> View {
+        let mut view = View::new();
+        view.rebuild(findings);
+        view
     }
 
     fn buffer(
@@ -148,8 +160,9 @@ mod tui_tabs_algorithms {
     ) -> String {
         let mut terminal = Terminal::new(TestBackend::new(width, height)).expect("test terminal");
         let theme = theme();
+        let view = view(findings);
         terminal
-            .draw(|frame| render(frame, frame.area(), findings, selected, &theme))
+            .draw(|frame| render(frame, frame.area(), findings, &view, selected, &theme))
             .expect("draw algorithms");
         let buffer = terminal.backend().buffer();
         (0..height)
@@ -197,8 +210,9 @@ mod tui_tabs_algorithms {
         let findings = test_support::hostile_findings();
         let mut terminal = Terminal::new(TestBackend::new(90, 12)).expect("test terminal");
         let theme = theme();
+        let view = view(&findings);
         terminal
-            .draw(|frame| render(frame, frame.area(), &findings, None, &theme))
+            .draw(|frame| render(frame, frame.area(), &findings, &view, None, &theme))
             .expect("draw algorithms");
         let buffer = terminal.backend().buffer();
         for cell in buffer.content() {
@@ -223,8 +237,9 @@ mod tui_tabs_algorithms {
         let findings = test_support::sample_findings();
         let mut terminal = Terminal::new(TestBackend::new(90, 12)).expect("test terminal");
         let theme = theme();
+        let view = view(&findings);
         terminal
-            .draw(|frame| render(frame, frame.area(), &findings, Some(0), &theme))
+            .draw(|frame| render(frame, frame.area(), &findings, &view, Some(0), &theme))
             .expect("draw");
         let buffer = terminal.backend().buffer();
         // Row 1 (under the header) is the selected critical group.

@@ -16,6 +16,7 @@ use orion_scan_core::model::ScoredFinding;
 use orion_scan_core::rules::RuleSet;
 
 use crate::tui::screens::dashboard::aggregate;
+use crate::tui::screens::dashboard::view::View;
 use crate::tui::screens::dashboard::widgets::summary::{
     self, Column, ColumnWidth, SumCell, SumRow,
 };
@@ -32,6 +33,7 @@ pub fn render(
     area: Rect,
     rules: Option<&RuleSet>,
     findings: &[ScoredFinding],
+    view: &View,
     selected: Option<usize>,
     theme: &Theme,
 ) {
@@ -46,7 +48,11 @@ pub fn render(
         return;
     };
 
-    let rows = aggregate::rule_rows(ruleset, findings);
+    let rows = aggregate::rule_rows_matching(
+        ruleset,
+        findings.iter().filter(|scored| view.matches_text(scored)),
+        &view.text,
+    );
     let cells: Vec<SumRow> = rows
         .iter()
         .map(|rule| SumRow {
@@ -206,6 +212,7 @@ mod tui_tabs_rules {
 
     use crate::tui::screens::dashboard::aggregate;
     use crate::tui::screens::dashboard::test_support;
+    use crate::tui::screens::dashboard::view::View;
 
     use super::render;
     use crate::ui::console::ColourDepth;
@@ -215,6 +222,12 @@ mod tui_tabs_rules {
         Theme::resolve(ThemeId::Dark, None, ColourDepth::TrueColor, false, false)
     }
 
+    fn view(findings: &[orion_scan_core::model::ScoredFinding]) -> View {
+        let mut view = View::new();
+        view.rebuild(findings);
+        view
+    }
+
     fn buffer(
         rules: Option<&RuleSet>,
         findings: &[orion_scan_core::model::ScoredFinding],
@@ -222,8 +235,19 @@ mod tui_tabs_rules {
     ) -> String {
         let mut terminal = Terminal::new(TestBackend::new(90, 24)).expect("test terminal");
         let theme = theme();
+        let view = view(findings);
         terminal
-            .draw(|frame| render(frame, frame.area(), rules, findings, selected, &theme))
+            .draw(|frame| {
+                render(
+                    frame,
+                    frame.area(),
+                    rules,
+                    findings,
+                    &view,
+                    selected,
+                    &theme,
+                );
+            })
             .expect("draw rules");
         let buffer = terminal.backend().buffer();
         (0..24)

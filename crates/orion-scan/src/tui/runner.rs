@@ -64,8 +64,10 @@ pub struct SkipCounts {
 pub struct Outcome {
     /// Scored findings, sorted deterministically.
     pub report: ScanReport,
-    /// The rule set used to score the findings.
+    /// The rules that produced the scan, for the Rules tab.
     pub rules: Arc<RuleSet>,
+    /// The merged `.orion.toml`/CLI CBOM compatibility setting.
+    pub compat: crate::cli::Compat,
     /// The directory that was scanned.
     pub root: PathBuf,
     /// Wall-clock scan duration.
@@ -212,6 +214,7 @@ fn execute(options: &ScanOptions, tx: &SyncSender<AppEvent>) -> Result<Option<Ou
     Ok(Some(Outcome {
         report,
         rules: setup.rules,
+        compat: setup.compat,
         root: setup.request.root.clone(),
         duration,
         skipped,
@@ -312,6 +315,7 @@ pub(crate) fn outcome_for_test(report: ScanReport) -> Outcome {
     Outcome {
         report,
         rules: Arc::new(RuleSet::embedded().expect("embedded rules must load in tests")),
+        compat: crate::cli::Compat::Ecdat,
         root: PathBuf::from("."),
         duration: Duration::ZERO,
         skipped: SkipCounts::default(),

@@ -68,6 +68,21 @@ impl Rgb {
     pub const fn new(r: u8, g: u8, b: u8) -> Self {
         Self { r, g, b }
     }
+
+    /// Blend from `self` toward `other` by `progress` (0..=1).
+    #[must_use]
+    pub fn mix(self, other: Self, progress: f64) -> Self {
+        let t = progress.clamp(0.0, 1.0);
+        let channel = |a: u8, b: u8| -> u8 {
+            let value = f64::from(a) * (1.0 - t) + f64::from(b) * t;
+            value.round().clamp(f64::from(u8::MIN), f64::from(u8::MAX)) as u8
+        };
+        Self {
+            r: channel(self.r, other.r),
+            g: channel(self.g, other.g),
+            b: channel(self.b, other.b),
+        }
+    }
 }
 
 /// Brand flame, used for accents and rules.
@@ -435,6 +450,27 @@ impl Palette {
             RiskLevel::QuantumSafe => self.safe,
         }
     }
+
+    /// Blend every token toward `other` by `progress` (0..=1).
+    #[must_use]
+    pub fn cross_fade(self, other: Self, progress: f64) -> Self {
+        Self {
+            bg: self.bg.mix(other.bg, progress),
+            surface: self.surface.mix(other.surface, progress),
+            panel: self.panel.mix(other.panel, progress),
+            border: self.border.mix(other.border, progress),
+            text: self.text.mix(other.text, progress),
+            muted: self.muted.mix(other.muted, progress),
+            subtle: self.subtle.mix(other.subtle, progress),
+            accent: self.accent.mix(other.accent, progress),
+            accent_text: self.accent_text.mix(other.accent_text, progress),
+            critical: self.critical.mix(other.critical, progress),
+            high: self.high.mix(other.high, progress),
+            medium: self.medium.mix(other.medium, progress),
+            low: self.low.mix(other.low, progress),
+            safe: self.safe.mix(other.safe, progress),
+        }
+    }
 }
 
 /// Risk glyphs for one rendering mode.
@@ -593,6 +629,21 @@ impl Theme {
             Glyphs::ascii()
         } else {
             Glyphs::unicode()
+        }
+    }
+
+    /// A 150 ms theme cross-fade: this palette blended toward `next`.
+    ///
+    /// The id, glyph mode and depth come from `next` so the header label and
+    /// glyph set switch immediately while only the colours interpolate.
+    #[must_use]
+    pub fn cross_fade(self, next: Self, progress: f64) -> Self {
+        Self {
+            id: next.id,
+            palette: self.palette.cross_fade(next.palette, progress),
+            depth: next.depth,
+            ascii: next.ascii,
+            mono: next.mono,
         }
     }
 
@@ -1021,6 +1072,29 @@ mod tui_theme {
                 );
             }
         }
+    }
+
+    #[test]
+    fn theme_cross_fade_interpolates_and_lands_exactly() {
+        let dark = Theme::resolve(ThemeId::Dark, None, ColourDepth::TrueColor, false, false);
+        let light = Theme::resolve(ThemeId::Light, None, ColourDepth::TrueColor, false, false);
+        assert_eq!(dark.cross_fade(light, 0.0).palette, dark.palette);
+        assert_eq!(dark.cross_fade(light, 1.0).palette, light.palette);
+        assert_eq!(dark.cross_fade(light, 0.5).id, ThemeId::Light);
+        let midpoint = dark.cross_fade(light, 0.5).palette;
+        // A 50% blend sits between the two endpoint channels.
+        let low = dark.palette.bg.r.min(light.palette.bg.r);
+        let high = dark.palette.bg.r.max(light.palette.bg.r);
+        assert!(midpoint.bg.r >= low && midpoint.bg.r <= high);
+        // `Rgb::mix` clamps any out-of-range progress.
+        assert_eq!(
+            Rgb::new(10, 20, 30).mix(Rgb::new(40, 50, 60), -1.0),
+            Rgb::new(10, 20, 30)
+        );
+        assert_eq!(
+            Rgb::new(10, 20, 30).mix(Rgb::new(40, 50, 60), 2.0),
+            Rgb::new(40, 50, 60)
+        );
     }
 
     #[test]

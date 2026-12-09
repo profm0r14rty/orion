@@ -49,6 +49,19 @@ pub enum AppEvent {
     ScanDone(Box<crate::tui::runner::Outcome>),
     /// The scan worker stopped with a one-line, already printable message.
     ScanFailed(String),
+    /// The export target does not exist and may be written without asking.
+    ExportAllowed(std::path::PathBuf),
+    /// The export target exists and the user must confirm an overwrite.
+    ExportExists(std::path::PathBuf),
+    /// The export write succeeded, with the byte size that was written.
+    ExportWritten {
+        /// The relative report file name.
+        path: std::path::PathBuf,
+        /// Bytes written.
+        bytes: u64,
+    },
+    /// The export write failed with a one-line printable message.
+    ExportFailed(String),
 }
 
 /// Translate one crossterm event. Key releases and repeats, paste and focus

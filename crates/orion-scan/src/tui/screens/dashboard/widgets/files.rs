@@ -12,6 +12,7 @@ use ratatui::layout::Rect;
 use orion_scan_core::model::ScoredFinding;
 
 use crate::tui::screens::dashboard::aggregate;
+use crate::tui::screens::dashboard::view::View;
 use crate::tui::screens::dashboard::widgets::summary::{
     self, Column, ColumnWidth, SumCell, SumRow, risk_column,
 };
@@ -26,10 +27,11 @@ pub fn render(
     frame: &mut Frame,
     area: Rect,
     findings: &[ScoredFinding],
+    view: &View,
     selected: Option<usize>,
     theme: &Theme,
 ) {
-    let rows_all = aggregate::file_rows(findings);
+    let rows_all = aggregate::file_rows(findings.iter().filter(|scored| view.matches_text(scored)));
     let max = rows_all.iter().map(|row| row.count).max().unwrap_or(0);
     let rows: Vec<SumRow> = rows_all
         .iter()
@@ -100,11 +102,18 @@ mod tui_tabs_files {
 
     use super::render;
     use crate::tui::screens::dashboard::test_support;
+    use crate::tui::screens::dashboard::view::View;
     use crate::ui::console::ColourDepth;
     use crate::ui::theme::{Theme, ThemeId};
 
     fn theme() -> Theme {
         Theme::resolve(ThemeId::Dark, None, ColourDepth::TrueColor, false, false)
+    }
+
+    fn view(findings: &[ScoredFinding]) -> View {
+        let mut view = View::new();
+        view.rebuild(findings);
+        view
     }
 
     fn buffer(
@@ -115,8 +124,9 @@ mod tui_tabs_files {
     ) -> String {
         let mut terminal = Terminal::new(TestBackend::new(width, height)).expect("test terminal");
         let theme = theme();
+        let view = view(findings);
         terminal
-            .draw(|frame| render(frame, frame.area(), findings, selected, &theme))
+            .draw(|frame| render(frame, frame.area(), findings, &view, selected, &theme))
             .expect("draw files");
         let buffer = terminal.backend().buffer();
         (0..height)
@@ -187,8 +197,9 @@ mod tui_tabs_files {
         let findings = test_support::hostile_findings();
         let mut terminal = Terminal::new(TestBackend::new(90, 12)).expect("test terminal");
         let theme = theme();
+        let view = view(&findings);
         terminal
-            .draw(|frame| render(frame, frame.area(), &findings, None, &theme))
+            .draw(|frame| render(frame, frame.area(), &findings, &view, None, &theme))
             .expect("draw files");
         let buffer = terminal.backend().buffer();
         for cell in buffer.content() {

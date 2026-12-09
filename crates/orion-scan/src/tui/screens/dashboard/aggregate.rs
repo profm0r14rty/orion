@@ -231,7 +231,10 @@ pub struct AlgorithmRow<'a> {
 /// tie falls back to the name, so the order is stable across identical
 /// findings in the same input order.
 #[must_use]
-pub fn algorithm_rows(findings: &[ScoredFinding]) -> Vec<AlgorithmRow<'_>> {
+pub fn algorithm_rows<'a, I>(findings: I) -> Vec<AlgorithmRow<'a>>
+where
+    I: IntoIterator<Item = &'a ScoredFinding>,
+{
     struct Group<'a> {
         first: &'a ScoredFinding,
         worst: &'a ScoredFinding,
@@ -239,7 +242,7 @@ pub fn algorithm_rows(findings: &[ScoredFinding]) -> Vec<AlgorithmRow<'_>> {
         vulnerable: bool,
     }
 
-    let mut groups: BTreeMap<String, Group<'_>> = BTreeMap::new();
+    let mut groups: BTreeMap<String, Group<'a>> = BTreeMap::new();
     for scored in findings {
         let group = groups
             .entry(scored.finding.algorithm.to_lowercase())
@@ -292,14 +295,17 @@ pub struct FileRow<'a> {
 /// Group findings by path. Sorted by count (descending) so the heat reads
 /// top-down, then worst risk, then path.
 #[must_use]
-pub fn file_rows(findings: &[ScoredFinding]) -> Vec<FileRow<'_>> {
+pub fn file_rows<'a, I>(findings: I) -> Vec<FileRow<'a>>
+where
+    I: IntoIterator<Item = &'a ScoredFinding>,
+{
     struct Group<'a> {
         first: &'a ScoredFinding,
         worst: RiskLevel,
         count: usize,
     }
 
-    let mut groups: BTreeMap<&str, Group<'_>> = BTreeMap::new();
+    let mut groups: BTreeMap<&'a str, Group<'a>> = BTreeMap::new();
     for scored in findings {
         let group = groups
             .entry(scored.finding.path.as_str())
@@ -353,14 +359,38 @@ pub struct RuleRow<'a> {
 /// The loaded rules with their hit counts, sorted by rule id ascending —
 /// the ids are stable, so this is the natural, deterministic order.
 #[must_use]
-pub fn rule_rows<'a>(rules: &'a RuleSet, findings: &[ScoredFinding]) -> Vec<RuleRow<'a>> {
+pub fn rule_rows<'a, 'b, I>(rules: &'a RuleSet, findings: I) -> Vec<RuleRow<'a>>
+where
+    I: IntoIterator<Item = &'b ScoredFinding>,
+{
+    rule_rows_matching(rules, findings, "")
+}
+
+/// Like [`rule_rows`], but only rules whose id, name or family contains
+/// `text` case-insensitively. The `/` filter uses this on the Rules tab.
+#[must_use]
+pub fn rule_rows_matching<'a, 'b, I>(
+    rules: &'a RuleSet,
+    findings: I,
+    text: &str,
+) -> Vec<RuleRow<'a>>
+where
+    I: IntoIterator<Item = &'b ScoredFinding>,
+{
     let mut hits: BTreeMap<&str, usize> = BTreeMap::new();
     for scored in findings {
         *hits.entry(scored.finding.rule_id.as_str()).or_default() += 1;
     }
-    let mut rows: Vec<RuleRow<'_>> = rules
+    let mut rows: Vec<RuleRow<'a>> = rules
         .rules()
         .iter()
+        .filter(|rule| {
+            text.is_empty()
+                || super::view::contains_ci(&rule.id, text)
+                || super::view::contains_ci(&rule.name, text)
+                || super::view::contains_ci(&rule.family, text)
+                || hits.get(rule.id.as_str()).copied().unwrap_or(0) > 0
+        })
         .map(|rule| RuleRow {
             id: &rule.id,
             name: &rule.name,

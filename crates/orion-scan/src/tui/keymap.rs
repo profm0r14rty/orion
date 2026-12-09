@@ -37,6 +37,10 @@ pub enum Action {
     CloseOverlay,
     /// Cycle the theme auto → dark → light (`t`).
     CycleTheme,
+    /// Toggle animation on or off (`m`).
+    ToggleMotion,
+    /// Re-run the current scan, keeping the dashboard filters and tab (`r`).
+    Rescan,
     /// Jump to a dashboard tab, zero-based (`1`..`5`).
     SelectTab(u8),
     /// Move to the next enabled tab (`Tab`); disabled tabs are skipped.
@@ -76,7 +80,7 @@ pub enum Action {
     OpenFolderPicker,
     /// Open the export dialog (`e` on the dashboard).
     ExportReport,
-    /// Focus the findings search (`/` on the dashboard; the filter itself is E10).
+    /// Edit the case-insensitive filter (`/` on the dashboard).
     FocusSearch,
     /// Copy the selected finding's `file:line` (`y` on the dashboard).
     CopyLocation,
@@ -97,6 +101,20 @@ pub enum Scope {
     Dashboard,
     /// The scan error panel. Only the global bindings apply.
     Error,
+}
+
+impl Scope {
+    /// The heading shown in the help overlay.
+    #[must_use]
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::Global => "Everywhere",
+            Self::Splash => "Splash",
+            Self::Scanning => "Scanning",
+            Self::Dashboard => "Dashboard",
+            Self::Error => "Error",
+        }
+    }
 }
 
 /// One physical key plus the modifiers it must be pressed with (Shift is
@@ -132,6 +150,37 @@ impl KeySpec {
     #[must_use]
     pub const fn named(code: KeyCode) -> Self {
         Self::new(code, KeyModifiers::NONE)
+    }
+
+    /// The human label shown in the help overlay (`Esc`, `Ctrl-C`, `Tab`, …).
+    #[must_use]
+    pub fn label(&self) -> String {
+        let key = match self.code {
+            KeyCode::Char(' ') => "Space".to_owned(),
+            KeyCode::Char(value) => value.to_string(),
+            KeyCode::Enter => "Enter".to_owned(),
+            KeyCode::Esc => "Esc".to_owned(),
+            KeyCode::Tab => "Tab".to_owned(),
+            KeyCode::BackTab => "Shift-Tab".to_owned(),
+            KeyCode::Left => "Left".to_owned(),
+            KeyCode::Right => "Right".to_owned(),
+            KeyCode::Up => "Up".to_owned(),
+            KeyCode::Down => "Down".to_owned(),
+            KeyCode::Home => "Home".to_owned(),
+            KeyCode::End => "End".to_owned(),
+            KeyCode::PageUp => "PgUp".to_owned(),
+            KeyCode::PageDown => "PgDn".to_owned(),
+            KeyCode::Backspace => "Backspace".to_owned(),
+            KeyCode::Delete => "Delete".to_owned(),
+            _ => "?".to_owned(),
+        };
+        if self.modifiers.contains(KeyModifiers::CONTROL) {
+            format!("Ctrl-{}", key.to_ascii_uppercase())
+        } else if self.modifiers.contains(KeyModifiers::ALT) {
+            format!("Alt-{key}")
+        } else {
+            key
+        }
     }
 }
 
@@ -174,6 +223,12 @@ pub const KEYMAP: &[KeyBinding] = &[
         key: KeySpec::char('t'),
         label: "Cycle theme",
         action: Action::CycleTheme,
+    },
+    KeyBinding {
+        scope: Scope::Global,
+        key: KeySpec::char('m'),
+        label: "Toggle motion",
+        action: Action::ToggleMotion,
     },
     KeyBinding {
         scope: Scope::Global,
@@ -379,6 +434,12 @@ pub const KEYMAP: &[KeyBinding] = &[
     },
     KeyBinding {
         scope: Scope::Dashboard,
+        key: KeySpec::char('r'),
+        label: "Rescan (keep filters and tab)",
+        action: Action::Rescan,
+    },
+    KeyBinding {
+        scope: Scope::Dashboard,
         key: KeySpec::char('e'),
         label: "Export the results",
         action: Action::ExportReport,
@@ -386,7 +447,7 @@ pub const KEYMAP: &[KeyBinding] = &[
     KeyBinding {
         scope: Scope::Dashboard,
         key: KeySpec::char('/'),
-        label: "Search findings (E10)",
+        label: "Filter rows (case-insensitive)",
         action: Action::FocusSearch,
     },
     KeyBinding {
@@ -455,6 +516,11 @@ mod tests {
                 action_for(screen, &press(KeyCode::Char('t'), KeyModifiers::NONE)),
                 Some(Action::CycleTheme),
                 "t must cycle the theme on {screen:?}"
+            );
+            assert_eq!(
+                action_for(screen, &press(KeyCode::Char('m'), KeyModifiers::NONE)),
+                Some(Action::ToggleMotion),
+                "m must toggle motion on {screen:?}"
             );
         }
     }
@@ -565,6 +631,9 @@ mod tests {
             (KeyCode::Left, Action::WhatIfDecrease),
             (KeyCode::Right, Action::WhatIfIncrease),
             (KeyCode::Char('0'), Action::WhatIfReset),
+            (KeyCode::Char('r'), Action::Rescan),
+            (KeyCode::Char('e'), Action::ExportReport),
+            (KeyCode::Char('/'), Action::FocusSearch),
         ];
         for (code, action) in cases {
             assert_eq!(
@@ -614,7 +683,7 @@ mod tests {
             Screen::Dashboard,
             Screen::Error,
         ] {
-            for code in ['c', 'h', 'm', 'l', 'o'] {
+            for code in ['c', 'h', 'l', 'o'] {
                 if screen == Screen::Splash && code == 'h' {
                     continue; // history keeps `h` on the splash
                 }

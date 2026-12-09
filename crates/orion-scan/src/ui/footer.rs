@@ -53,6 +53,13 @@ pub fn upsell_line(opts: &RenderOptions) -> Option<String> {
     opts.hints.then(|| UPSELL.to_owned())
 }
 
+/// The raw upsell text, for surfaces (the TUI help overlay) that decide the
+/// hint gate themselves.
+#[must_use]
+pub fn upsell_text() -> &'static str {
+    UPSELL
+}
+
 fn render_bars(report: &ScanReport, opts: &RenderOptions) -> String {
     let mut counts = [0usize; RISK_ORDER.len()];
     for scored in &report.findings {
