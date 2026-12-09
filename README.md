@@ -5,9 +5,17 @@
 </picture>
 </p>
 
-# Orion
+<h3 align="center">Find the cryptography quantum computers will break.</h3>
 
-Finds the cryptography quantum computers will break and exports a CycloneDX 1.6 CBOM — offline, one binary.
+<p align="center">Orion scans code, configs and dependencies, scores every finding with Mosca's inequality, names the NIST post-quantum replacement and exports a CycloneDX 1.6 CBOM. Offline. One binary.</p>
+
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#what-orion-finds">What it finds</a> ·
+  <a href="#orion-and-argus">Orion and Argus</a> ·
+  <a href="#contributing-and-security">Contributing</a>
+</p>
 
 <!-- badges:begin -->
 <p align="center">
@@ -33,7 +41,21 @@ Finds the cryptography quantum computers will break and exports a CycloneDX 1.6 
 </a>
 <!-- commit-graph-strip:end -->
 
+<p align="center">
+  <img src="docs/media/orion-tour.gif" alt="Terminal recording: orion demo, orion scan on a sample repository, and orion explain RSA" width="840">
+</p>
+
+## Why Orion
+
+- **One binary, offline by default.** `orion` is a single Rust binary with its rule packs and demo project statically embedded; it needs no service, database or network and sends no telemetry.
+- **Speed you can check.** The speed line in [What Orion finds](#what-orion-finds) is generated from [`docs/PERFORMANCE.json`](docs/PERFORMANCE.json) by `cargo xtask docs-check`, and those measurements come from `cargo xtask bench` on a pinned corpus.
+- **Rules are data, with self-tests.** Detection rules are TOML files under `crates/orion-scan-core/rules/`; each carries positive and negative snippets that `orion rules test` runs, and the same self-test gates `orion doctor`.
+- **Deterministic output.** Identical input produces identical bytes: output is sorted by path, line and rule id, identifiers are content hashes, and `SOURCE_DATE_EPOCH` pins the CBOM timestamp.
+- **Safe on hostile repositories.** Paths, snippets and repository names are untrusted, so the terminal renderer sanitises control characters and bidi overrides, exporters escape their own formats, and URL clones pass SSRF checks before Git runs.
+
 ## Install
+
+Prebuilt installers are being prepared for v0.1.0; until then build from source.
 
 <!-- install:begin -->
 ```bash
@@ -41,15 +63,13 @@ cargo install --git https://github.com/profm0r14rty/orion orion-scan
 ```
 <!-- install:end -->
 
-## 60-second tour
+## Quick start
 
 ```bash
-orion demo            # scan the bundled sample project
-orion about           # credits and project links
-orion scan .          # scan the current directory
-orion explain RSA     # explain an algorithm in plain English
-orion rules list      # browse the shipped detection rules
-orion doctor          # check the local environment
+orion demo                         # scan the bundled sample project
+orion scan .                       # scan the current directory
+orion scan . -f cbom -o cbom.json  # write a CycloneDX 1.6 CBOM
+orion explain RSA                  # explain an algorithm in plain English
 ```
 
 ## What Orion finds
@@ -61,6 +81,13 @@ orion doctor          # check the local environment
 - output formats: 7 — pretty, json, cbom, sarif, markdown, html, summary
 - speed: 162.1× faster than the Python ECDAT on the large corpus (5725 files)
 <!-- stats:end -->
+
+| Layer | What Orion looks at |
+| --- | --- |
+| Source code | Python, JavaScript, TypeScript, Java, Go, C, C++ and Rust, matched line by line and confirmed against the syntax tree where supported. |
+| Dependency manifests | Cargo, Go modules, Maven, npm and PyPI manifests, matched against the embedded cryptography-library map. |
+| TLS and SSH configuration | nginx and OpenSSL protocol and cipher directives, plus OpenSSH host-key and key-exchange algorithms. |
+| Certificates and key files | X.509 certificates (PEM or DER) plus PEM private-key blocks, with certificate public-key and signature algorithms extracted. |
 
 ## Output formats
 
@@ -78,13 +105,20 @@ orion doctor          # check the local environment
 
 Payload formats write only the payload to stdout; progress, warnings and errors go to stderr, so `orion scan . -f cbom > cbom.json` is safe to pipe. Use `-o FILE` to write the payload to a file instead.
 
-### Use in CI
+## Use in CI
 
-```bash
-orion scan . --fail-on high
-```
+`orion scan . --fail-on high` exits non-zero when a finding reaches the threshold. Add `-f cbom -o orion.cbom.json` to keep a machine-readable record.
 
-`--fail-on <critical|high|medium|low>` exits `1` when any finding is at or above that level; quantum-safe findings never count. Exit codes: `0` success · `1` findings at or above `--fail-on` · `2` usage or validation error · `3` scan, runtime or unexpected error · `130` interrupted (`Ctrl-C`).
+| Exit code | Meaning |
+| ---: | --- |
+| `0` | Success, and no finding at or above `--fail-on` when it is set. |
+| `1` | At least one finding at or above `--fail-on`. |
+| `2` | Usage or validation error. |
+| `3` | Scan, runtime or unexpected error. |
+| `130` | Interrupted with `Ctrl-C`. |
+
+<details>
+<summary>Example GitHub Actions workflow</summary>
 
 ```yaml
 name: Orion
@@ -103,17 +137,30 @@ jobs:
           path: orion.cbom.json
 ```
 
+</details>
+
 ## Orion and Argus
 
-Orion is the free, open-source tier of [Argus](https://meridian-lab-argus.vercel.app/), Meridian Labs' commercial scanner. Argus adds the paid capabilities.
+| Capability | Orion | Argus |
+| --- | :---: | :---: |
+| Local scan | Yes | Yes |
+| Mosca risk scoring | Yes | Yes |
+| NIST post-quantum targets | Yes | Yes |
+| All output formats | Yes | Yes |
+| CI gate | Yes | Yes |
+| History and drift | — | Yes |
+| Remediation plans | — | Yes |
+| Multi-repo and teams | — | Yes |
+| Compliance packs | — | Yes |
+
+Orion is the free, open-source tier of [Argus](https://meridian-lab-argus.vercel.app/), Meridian Labs' commercial scanner. Orion contains no license checks and no paid gates.
 
 ## Privacy and trust
 
-- **Runs offline.** The only network access is `git clone` for an explicit `https://` URL scan; local scans never touch the network.
-- **No telemetry, no update checks.**
-- **Hostile content stays inert.** File paths, matched snippets and repository names from scanned targets are attacker-controlled; Orion renders them as plain text, never as terminal escapes or markup.
-- The pretty report may end with one line about Argus on an interactive terminal. Set `ORION_NO_HINTS=1` to silence it.
-- **Your terminal, your rules.** `ORION_ASCII=1` forces plain-ASCII glyphs in the report, `doctor` and `about` (a set, non-UTF-8 locale does this automatically); `ORION_ANIM=0` or `ORION_REDUCED_MOTION=1` turn off the animated constellation; `NO_COLOR` removes colour without changing anything else. A flag counts as set when its value is not empty, `0` or `false`.
+- **Offline except an explicit clone.** Local scans never touch the network; the only network access is `git clone` for an `https://` URL target.
+- **No telemetry, no update checks.** Orion does not phone home, count runs or look for a newer version.
+- **Hostile content stays inert.** Paths, snippets and repository names from scanned targets are attacker-controlled; the terminal renderer sanitises control characters and bidi overrides, and every exporter escapes its own format.
+- **One optional hint.** On an interactive terminal the pretty report may end with one line naming Argus; set `ORION_NO_HINTS=1` to silence it.
 
 ## Honest limits
 
@@ -122,13 +169,39 @@ Orion is the free, open-source tier of [Argus](https://meridian-lab-argus.vercel
 - **Tier-1 languages.** Rules cover Python, JavaScript, TypeScript, Java, Go, C, C++, Rust and configuration files.
 - **Not an assessment.** Orion is not a replacement for a cryptographic assessment or a migration plan.
 
+## FAQ
+
+<details>
+<summary>Does Orion send data anywhere?</summary>
+
+No. A local scan makes no network calls, and there is no telemetry or update check. The only network access happens when you explicitly ask Orion to clone an `https://` repository, and that URL is validated before Git runs.
+</details>
+
+<details>
+<summary>Why did a rule not fire?</summary>
+
+Rules match line by line and then apply syntax confirmation. A hit can be missed when the file is in an unsupported language, is ignored by `.gitignore` or a default skip directory, is binary, or is larger than the default size cap. Run `orion rules show ORION-ASYM-001` to inspect a rule and its snippets, and `orion demo` to see the scanner working on the bundled sample.
+</details>
+
+<details>
+<summary>How do I add a rule?</summary>
+
+Add a TOML rule file under `crates/orion-scan-core/rules/`, following the schema in [docs/RULES.md](docs/RULES.md). Every rule needs at least one positive and one negative test; run `orion rules test` to execute them.
+</details>
+
+<details>
+<summary>Do I need Argus?</summary>
+
+No. Orion is a complete standalone scanner with no license checks. Argus is optional and adds history, remediation planning and team-scale features.
+</details>
+
 ## Built in the open
 
 <!-- commit-graph:begin -->
 <a href="https://github.com/profm0r14rty/orion/commit/8db843955c1366befe7cec689c401d29e3ce5b6c" target="_blank" rel="noopener">
 <picture>
 <source media="(max-width: 600px)" srcset="docs/media/commit-graph-narrow.svg" width="390">
-<img src="docs/media/commit-graph.svg" alt="a graph" width="840">
+<img src="docs/media/commit-graph.svg" alt="Commit history of the Orion repository from the first ECDAT commit to today" width="840">
 </picture>
 </a>
 
@@ -142,12 +215,23 @@ cargo build --workspace
 cargo nextest run --workspace        # or: cargo test --workspace
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
+cargo xtask docs-check
 ```
 
-Contributions follow [CONTRIBUTING.md](CONTRIBUTING.md); the rule-pack schema and identifier policy live in [docs/RULES.md](docs/RULES.md).
+The rule-pack schema and identifier policy live in [docs/RULES.md](docs/RULES.md).
+
+## Contributing and security
+
+Contributions follow [CONTRIBUTING.md](CONTRIBUTING.md). Report vulnerabilities through [SECURITY.md](SECURITY.md), not a public issue.
 
 ## Credits and license
 
 Copyright 2026 Pratyay Mukherjee.
 
 Licensed under [MIT](LICENSE-MIT) OR [Apache-2.0](LICENSE-APACHE). Orion began as ECDAT, which placed first in the SIH 2026 internal round. Built by Meridian Labs.
+
+<p align="center">
+  <img src="docs/media/logo/orion-mark.png" alt="Orion mark" width="48">
+  <br>
+  Built by Meridian Labs
+</p>
