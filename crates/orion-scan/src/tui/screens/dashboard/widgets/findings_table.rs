@@ -203,12 +203,14 @@ fn row(scored: &ScoredFinding, widths: [u16; 5], layout: RowLayout, theme: &Them
 ///
 /// `safe` is the number of quantum-safe findings the scan recorded; a scan
 /// with no findings at all reads as clean, while a scan whose rows the active
-/// filter hid says how to clear it.
+/// filter hid says how to clear it. `filter_dimension` names an active
+/// `Enter`-jump column filter ("algorithm"/"path") when one is set.
 pub fn render_empty(
     frame: &mut Frame,
     area: Rect,
     total_findings: usize,
     safe: usize,
+    filter_dimension: Option<&str>,
     theme: &Theme,
 ) {
     if area.width == 0 || area.height == 0 {
@@ -226,10 +228,11 @@ pub fn render_empty(
             ),
         )
     } else {
-        (
-            "No findings match.".to_owned(),
-            "press f to cycle the risk filter".to_owned(),
-        )
+        let hint = match filter_dimension {
+            Some(dimension) => format!("press Esc to clear the {dimension} filter"),
+            None => "press f to cycle the risk filter".to_owned(),
+        };
+        ("No findings match.".to_owned(), hint)
     };
     let lines = vec![
         Line::from(Span::styled(title, theme.muted())),

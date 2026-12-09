@@ -3,7 +3,7 @@ source: crates/orion-scan/src/tui/screens/dashboard/mod.rs
 expression: snapshot(&buffer)
 ---
 {o}rion.  clean_repo  12 files  1.2s  light                                                                       ? help
- Findings   Algorithms soon   Files soon   Mosca soon   Rules soon                                                      
+ Findings   Algorithms   Files   Mosca   Rules                                                                          
  ━━━━━━━━                                                                                                               
 ✖ CRITICAL 0 ░░░░░░░░░░░░   ┌──────────────────────────────────────────────────────────────┐╭──────────────────────────╮
 ▲ HIGH 0 ░░░░░░░░░░░░░░░░   │           No quantum-vulnerable cryptography found.          ││     select a finding     │
@@ -41,10 +41,10 @@ expression: snapshot(&buffer)
 
 styles:
     6 fg=#15803D bg=#FDFAF0
- 2932 fg=#403D39 bg=#FDFAF0
+ 2952 fg=#403D39 bg=#FDFAF0
     5 fg=#4D7C0F bg=#FDFAF0
-   59 fg=#65615A bg=#FDFAF0
-  900 fg=#726D65 bg=#FDFAF0
+   84 fg=#65615A bg=#FDFAF0
+  855 fg=#726D65 bg=#FDFAF0
   383 fg=#8A847A bg=#FDFAF0
     8 fg=#A16207 bg=#FDFAF0
    10 fg=#B91C1C bg=#FDFAF0

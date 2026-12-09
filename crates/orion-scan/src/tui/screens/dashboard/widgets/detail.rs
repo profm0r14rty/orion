@@ -246,7 +246,12 @@ fn format_ratio(value: f64) -> String {
 }
 
 /// Two rows: the filled meter and the threshold labels underneath.
-fn meter_rows(ratio: f64, level: RiskLevel, cells: usize, theme: &Theme) -> [Line<'static>; 2] {
+pub(crate) fn meter_rows(
+    ratio: f64,
+    level: RiskLevel,
+    cells: usize,
+    theme: &Theme,
+) -> [Line<'static>; 2] {
     if cells == 0 {
         return [Line::from(""), Line::from("")];
     }

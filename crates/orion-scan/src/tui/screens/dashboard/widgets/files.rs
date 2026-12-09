@@ -1,0 +1,215 @@
+//! The Files tab: one row per file that carries findings.
+//!
+//! Columns: `PATH` (middle-truncated), `WORST`, `COUNT`, `LANGUAGE` and a
+//! heat bar scaled by the largest count in the table (eighth-block glyphs,
+//! ASCII falls back to `#`/`-`, exactly like the risk panel). Rows aggregate
+//! the whole active findings slice; `Enter` on a row jumps to Findings
+//! filtered to that path through the state machine.
+
+use ratatui::Frame;
+use ratatui::layout::Rect;
+
+use orion_scan_core::model::ScoredFinding;
+
+use crate::tui::screens::dashboard::aggregate;
+use crate::tui::screens::dashboard::widgets::summary::{
+    self, Column, ColumnWidth, SumCell, SumRow, risk_column,
+};
+use crate::ui::sanitize::safe_display;
+use crate::ui::theme::Theme;
+
+/// Cells of the heat bar column.
+const HEAT_CELLS: u16 = 12;
+
+/// Draw the per-file summary into `area`.
+pub fn render(
+    frame: &mut Frame,
+    area: Rect,
+    findings: &[ScoredFinding],
+    selected: Option<usize>,
+    theme: &Theme,
+) {
+    let rows_all = aggregate::file_rows(findings);
+    let max = rows_all.iter().map(|row| row.count).max().unwrap_or(0);
+    let rows: Vec<SumRow> = rows_all
+        .iter()
+        .map(|row| SumRow {
+            cells: vec![
+                SumCell::Path(safe_display(row.path)),
+                SumCell::Risk(row.worst),
+                SumCell::Text(row.count.to_string()),
+                SumCell::Muted(safe_display(row.language)),
+                SumCell::Bar {
+                    ratio: if max == 0 {
+                        0.0
+                    } else {
+                        f64::from(u32::try_from(row.count).unwrap_or(u32::MAX))
+                            / f64::from(u32::try_from(max).unwrap_or(1))
+                    },
+                    level: row.worst,
+                },
+            ],
+        })
+        .collect();
+    let columns = columns(theme);
+    summary::render(
+        frame,
+        area,
+        &columns,
+        &rows,
+        selected,
+        "nothing to summarise: the scan found no crypto usage",
+        theme,
+    );
+}
+
+/// Column layout: PATH stretches, the rest are fixed so all four designed
+/// columns plus the heat bar always fit (the dashboard floor is 60 columns).
+fn columns(theme: &Theme) -> Vec<Column> {
+    let risk = risk_column(theme.ascii);
+    vec![
+        Column {
+            header: "PATH",
+            width: ColumnWidth::Fill,
+        },
+        Column {
+            header: "WORST",
+            width: ColumnWidth::Fixed(risk),
+        },
+        Column {
+            header: "COUNT",
+            width: ColumnWidth::Fixed(6),
+        },
+        Column {
+            header: "LANGUAGE",
+            width: ColumnWidth::Fixed(10),
+        },
+        Column {
+            header: "HEAT",
+            width: ColumnWidth::Fixed(HEAT_CELLS),
+        },
+    ]
+}
+
+#[cfg(test)]
+mod tui_tabs_files {
+    use ratatui::Terminal;
+    use ratatui::backend::TestBackend;
+
+    use orion_scan_core::model::{RiskLevel, ScoredFinding};
+
+    use super::render;
+    use crate::tui::screens::dashboard::test_support;
+    use crate::ui::console::ColourDepth;
+    use crate::ui::theme::{Theme, ThemeId};
+
+    fn theme() -> Theme {
+        Theme::resolve(ThemeId::Dark, None, ColourDepth::TrueColor, false, false)
+    }
+
+    fn buffer(
+        width: u16,
+        height: u16,
+        findings: &[ScoredFinding],
+        selected: Option<usize>,
+    ) -> String {
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).expect("test terminal");
+        let theme = theme();
+        terminal
+            .draw(|frame| render(frame, frame.area(), findings, selected, &theme))
+            .expect("draw files");
+        let buffer = terminal.backend().buffer();
+        (0..height)
+            .map(|y| {
+                (0..width)
+                    .map(|x| buffer[(x, y)].symbol())
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    #[test]
+    fn one_row_per_file_with_headers_and_heat_bar() {
+        // Uneven counts so the heat bar has a scale to work with.
+        let mut findings = test_support::sample_findings();
+        findings.push(test_support::scored(
+            "legacy/rsa.py",
+            40,
+            "RSA-2048",
+            "asymmetric",
+            RiskLevel::Low,
+        ));
+        findings.push(test_support::scored(
+            "legacy/rsa.py",
+            55,
+            "RSA-2048",
+            "asymmetric",
+            RiskLevel::Medium,
+        ));
+        let text = buffer(90, 12, &findings, Some(0));
+        for header in ["PATH", "WORST", "COUNT", "LANGUAGE", "HEAT"] {
+            assert!(text.contains(header), "missing header {header}: {text}");
+        }
+        // Every distinct path appears exactly once as a row.
+        for path in [
+            "legacy/rsa.py",
+            "payments/card.py",
+            "tokens/signing.js",
+            "auth/session.py",
+            "quantum/pqc.py",
+        ] {
+            assert!(
+                text.matches(path).count() == 1,
+                "{path} not exactly one row: {text}"
+            );
+        }
+        // The busiest file leads the table with a full bar; others are thirded.
+        let first_row = text.lines().nth(1).unwrap_or_default();
+        assert!(
+            first_row.contains("legacy/rsa.py"),
+            "count desc first: {first_row}"
+        );
+        assert!(first_row.contains('3'), "count 3 missing: {first_row}");
+        assert!(
+            first_row.contains('\u{2588}'),
+            "heat fill missing: {first_row}"
+        );
+        let single = text
+            .lines()
+            .find(|line| line.contains("payments/card.py"))
+            .expect("payments row");
+        assert!(single.contains('\u{2591}'), "heat track missing: {single}");
+    }
+
+    #[test]
+    fn hostile_paths_render_as_visible_text() {
+        let findings = test_support::hostile_findings();
+        let mut terminal = Terminal::new(TestBackend::new(90, 12)).expect("test terminal");
+        let theme = theme();
+        terminal
+            .draw(|frame| render(frame, frame.area(), &findings, None, &theme))
+            .expect("draw files");
+        let buffer = terminal.backend().buffer();
+        for cell in buffer.content() {
+            for character in cell.symbol().chars() {
+                assert!(
+                    !character.is_control(),
+                    "raw control character {:?} reached the buffer",
+                    character as u32
+                );
+            }
+        }
+        let text = (0..12)
+            .map(|y| (0..90).map(|x| buffer[(x, y)].symbol()).collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(text.contains("esc^[[31m"), "esc not visible: {text}");
+    }
+
+    #[test]
+    fn empty_scan_shows_a_friendly_message() {
+        let text = buffer(90, 8, &[], None);
+        assert!(text.contains("nothing to summarise"), "{text}");
+    }
+}

@@ -1,9 +1,8 @@
-//! The tab bar: five tabs, one enabled until E9, gliding underline.
+//! The tab bar: five populated tabs since E9, gliding underline.
 //!
-//! Disabled tabs render dimmed with the word `soon` and are skipped by
-//! `Tab`/`Shift-Tab`; only the underline glide (120 ms, motion only) ever
-//! visits them. Layout is computed by the pure [`tab_slots`] so the screen
-//! and the glide animation agree on every label's columns.
+//! The underline glides over 120 ms (motion only). Layout is computed by the
+//! pure [`tab_slots`] so the screen and the glide animation agree on every
+//! label's columns.
 
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -15,8 +14,6 @@ use crate::ui::theme::Theme;
 
 /// Columns between the tab labels.
 const GAP: &str = "   ";
-/// The suffix that marks a tab as coming in a later phase.
-const SOON: &str = " soon";
 
 /// One tab's label area in the bar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,7 +22,7 @@ pub struct TabSlot {
     pub tab: Tab,
     /// First display column of the label.
     pub x: u16,
-    /// Display width of the label (including the `soon` suffix).
+    /// Display width of the label.
     pub width: u16,
 }
 
@@ -39,12 +36,7 @@ pub fn tab_slots() -> Vec<TabSlot> {
     let mut slots = Vec::with_capacity(Tab::ALL.len());
     let mut x = 1u16;
     for tab in Tab::ALL {
-        let label = if tab.enabled() {
-            tab.label().to_owned()
-        } else {
-            format!("{}{SOON}", tab.label())
-        };
-        let slot_width = u16::try_from(label.chars().count()).unwrap_or(u16::MAX);
+        let slot_width = u16::try_from(tab.label().chars().count()).unwrap_or(u16::MAX);
         slots.push(TabSlot {
             tab,
             x,
@@ -118,8 +110,7 @@ pub fn render(
     frame.render_widget(Paragraph::new(line).style(theme.panel()), clipped);
 }
 
-/// The label line: active is bold text, enabled-inactive muted, disabled
-/// subtle with the `soon` suffix.
+/// The label line: active is bold text, every other tab muted.
 fn label_line<'a>(slots: &[TabSlot], active: usize, theme: &'a Theme) -> Line<'a> {
     let mut spans = vec![Span::raw(" ")];
     for (index, slot) in slots.iter().enumerate() {
@@ -128,22 +119,17 @@ fn label_line<'a>(slots: &[TabSlot], active: usize, theme: &'a Theme) -> Line<'a
         }
         let style = if index == active {
             theme.text().bold()
-        } else if slot.tab.enabled() {
-            theme.muted()
         } else {
-            theme.subtle()
+            theme.muted()
         };
         spans.push(Span::styled(slot.tab.label().to_owned(), style));
-        if !slot.tab.enabled() {
-            spans.push(Span::styled(SOON.to_owned(), theme.subtle()));
-        }
     }
     Line::from(spans)
 }
 
 #[cfg(test)]
 mod tui_dashboard_tabs {
-    use super::{SOON, TabSlot, glide_x, tab_slots};
+    use super::{TabSlot, glide_x, tab_slots};
     use crate::tui::screens::dashboard::view::Tab;
 
     #[test]
@@ -158,12 +144,14 @@ mod tui_dashboard_tabs {
                 width: 8
             }
         );
-        // Disabled labels reserve the ` soon` suffix.
-        assert_eq!(
-            u16::try_from(Tab::Algorithms.label().chars().count()).unwrap_or(0)
-                + u16::try_from(SOON.chars().count()).unwrap_or(0),
-            slots[1].width
-        );
+        // Every slot is exactly its label: no `soon` suffix since E9.
+        for (index, tab) in Tab::ALL.iter().enumerate() {
+            assert_eq!(
+                u16::try_from(tab.label().chars().count()).unwrap_or(0),
+                slots[index].width,
+                "{tab:?} slot width"
+            );
+        }
         for pair in slots.windows(2) {
             assert!(pair[1].x > pair[0].x + pair[0].width, "overlapping slots");
         }
@@ -177,5 +165,32 @@ mod tui_dashboard_tabs {
         assert_eq!(glide_x(1, 31, 2.0), 31, "progress is clamped");
         assert_eq!(glide_x(31, 1, -1.0), 31, "reverse glide starts at `from`");
         assert_eq!(glide_x(31, 1, 1.0), 1);
+    }
+
+    #[test]
+    fn tui_tabs_render_paints_all_five_labels_no_soon() {
+        use ratatui::Terminal;
+        use ratatui::backend::TestBackend;
+
+        use crate::ui::console::ColourDepth;
+        use crate::ui::theme::{Theme, ThemeId};
+
+        let theme = Theme::resolve(ThemeId::Dark, None, ColourDepth::TrueColor, false, false);
+        let mut terminal = Terminal::new(TestBackend::new(90, 2)).expect("test terminal");
+        terminal
+            .draw(|frame| super::render(frame, frame.area(), 4, 0, 1.0, &theme))
+            .expect("draw tabs");
+        let text: String = (0..1)
+            .map(|y| {
+                (0..90)
+                    .map(|x| terminal.backend().buffer()[(x, y)].symbol())
+                    .collect::<String>()
+                    + "\n"
+            })
+            .collect();
+        for label in ["Findings", "Algorithms", "Files", "Mosca", "Rules"] {
+            assert!(text.contains(label), "missing {label}: {text:?}");
+        }
+        assert!(!text.contains("soon"), "`soon` leaked: {text:?}");
     }
 }

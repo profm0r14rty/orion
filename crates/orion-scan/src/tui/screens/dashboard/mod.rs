@@ -8,6 +8,11 @@
 //!   the detail pane opening full screen on `Enter`;
 //! * under 60x18: a centred resize message and nothing else.
 //!
+//! Since E9 all five tabs are live: the Findings tab keeps the layout above,
+//! while the Algorithms, Files, Mosca and Rules tabs use the whole body
+//! right of the risk panel (table ∪ detail) for their own content, reached
+//! with `Tab`, `Shift-Tab` or `1`..`5`.
+//!
 //! [`Dashboard`] is the screen's animation clock, advanced by the event loop
 //! exactly like [`crate::tui::splash::Splash`]: bars grow from zero over 400 ms
 //! on first show and re-animate over 150 ms when the risk filter or sort
@@ -16,6 +21,7 @@
 //! the drawn frame is the settled design. All row slicing happens through
 //! [`view::visible_window`], so a frame builds only the rows it can show.
 
+pub mod aggregate;
 pub mod view;
 pub mod widgets;
 
@@ -27,17 +33,23 @@ use ratatui::layout::{Alignment, Constraint, Direction, Layout, Rect};
 use ratatui::widgets::{Block, Paragraph};
 
 use orion_scan_core::model::{RiskLevel, ScoredFinding};
+use orion_scan_core::rules::RuleSet;
 
 use crate::ui::theme::Theme;
 
+use aggregate::WhatIf;
 use view::{
     LayoutMode, RiskFilter, SortMode, Tab, layout_mode, medium_detail_rows, visible_window,
 };
+use widgets::algorithms;
 use widgets::detail::{self, DetailData};
+use widgets::files;
 use widgets::findings_table::{self, RowLayout};
 use widgets::header::{self, HeaderInfo};
 use widgets::risk_panel;
+use widgets::rules;
 use widgets::tabs;
+use widgets::whatif;
 
 /// Bars grow from zero over this window on first show.
 pub const BAR_GROW: Duration = Duration::from_millis(400);
@@ -46,13 +58,26 @@ pub const BAR_REFILTER: Duration = Duration::from_millis(150);
 /// The tab underline glides for this long (motion only).
 pub const TAB_GLIDE: Duration = Duration::from_millis(120);
 
+/// The Mosca what-if inputs of one frame: slider state plus, when an
+/// override is active, the scan's original findings as the comparison
+/// baseline. `baseline` is `None` exactly when the active findings slice
+/// still carries the scan's original risk values.
+#[derive(Debug, Default)]
+pub struct WhatIfData<'a> {
+    /// The slider values and focus.
+    pub sliders: WhatIf,
+    /// The original (unadjusted) findings, present while an override is on.
+    pub baseline: Option<&'a [ScoredFinding]>,
+}
+
 /// Everything the dashboard paints for one frame, decided by the state
 /// machine. The strings are untrusted and sanitised by the widgets.
 #[derive(Debug)]
 pub struct DashboardData<'a> {
     /// Header inputs (target label, file count, duration, theme tag).
     pub header: HeaderInfo<'a>,
-    /// Every finding of the completed scan.
+    /// Findings of the completed scan — the what-if adjusted slice while
+    /// an override is active, the scan's own findings otherwise.
     pub findings: &'a [ScoredFinding],
     /// The derived view: filter, sort and row order.
     pub view: &'a view::View,
@@ -64,6 +89,13 @@ pub struct DashboardData<'a> {
     pub detail_open: bool,
     /// The active tab index.
     pub tab: usize,
+    /// The rules that produced the scan, for the Rules tab.
+    pub rules: Option<&'a RuleSet>,
+    /// The Mosca what-if tab inputs.
+    pub whatif: WhatIfData<'a>,
+    /// The selected row of the active summary tab (ignored by Findings,
+    /// whose selection is the finding id above).
+    pub summary_selected: usize,
 }
 
 /// The rectangles one size produces, computed once per frame and reused by
@@ -276,7 +308,7 @@ fn selected_finding<'a>(data: &'a DashboardData<'_>) -> Option<&'a ScoredFinding
     data.findings.iter().find(|scored| scored.finding.id == id)
 }
 
-/// Paint panel, table and the detail pane.
+/// Paint the active tab's body into the already-split areas.
 fn draw_body(
     frame: &mut Frame,
     areas: Areas,
@@ -285,6 +317,9 @@ fn draw_body(
     bar: f64,
     theme: &Theme,
 ) {
+    if mode == LayoutMode::TooSmall {
+        return;
+    }
     let findings: Vec<&ScoredFinding> = data
         .view
         .indices
@@ -296,46 +331,112 @@ fn draw_body(
         .and_then(|id| findings.iter().position(|scored| scored.finding.id == id));
 
     match mode {
-        LayoutMode::TooSmall => {}
         LayoutMode::Wide | LayoutMode::Medium => {
             risk_panel::render(frame, areas.panel, &findings, bar, theme);
-            draw_table(
-                frame,
-                areas.table,
-                data,
-                findings.len(),
-                selected,
-                true,
-                theme,
-            );
         }
         LayoutMode::Narrow => {
             risk_panel::render_strip(frame, areas.panel, &findings, bar, theme);
+        }
+        LayoutMode::TooSmall => {}
+    }
+
+    match Tab::from_index(data.tab) {
+        None | Some(Tab::Findings) => {
             draw_table(
                 frame,
                 areas.table,
                 data,
                 findings.len(),
                 selected,
-                false,
+                mode != LayoutMode::Narrow,
                 theme,
             );
+            if let Some(area) = areas.detail {
+                match selected.and_then(|row| findings.get(row)).copied() {
+                    Some(scored) => detail::render(
+                        frame,
+                        area,
+                        &DetailData {
+                            scored,
+                            root: data.root,
+                        },
+                        theme,
+                    ),
+                    None => detail::render_empty(frame, area, theme),
+                }
+            }
+        }
+        Some(tab) => {
+            // Summary tabs own the whole body right of the panel; the
+            // findings detail pane is Findings-tab furniture.
+            let body = summary_area(&areas);
+            match tab {
+                Tab::Algorithms => {
+                    let rows = aggregate::algorithm_rows(data.findings).len();
+                    algorithms::render(
+                        frame,
+                        body,
+                        data.findings,
+                        clamped(data.summary_selected, rows),
+                        theme,
+                    );
+                }
+                Tab::Files => {
+                    let rows = aggregate::file_rows(data.findings).len();
+                    files::render(
+                        frame,
+                        body,
+                        data.findings,
+                        clamped(data.summary_selected, rows),
+                        theme,
+                    );
+                }
+                Tab::Mosca => {
+                    whatif::render(
+                        frame,
+                        body,
+                        &whatif::WhatIfView {
+                            sliders: data.whatif.sliders,
+                            baseline: data.whatif.baseline.unwrap_or(data.findings),
+                            adjusted: data.findings,
+                            selected: selected_finding(data),
+                        },
+                        theme,
+                    );
+                }
+                Tab::Rules => {
+                    let rows = data.rules.map_or(0, RuleSet::len);
+                    rules::render(
+                        frame,
+                        body,
+                        data.rules,
+                        data.findings,
+                        clamped(data.summary_selected, rows),
+                        theme,
+                    );
+                }
+                Tab::Findings => {}
+            }
         }
     }
+}
 
-    if let Some(area) = areas.detail {
-        match selected.and_then(|row| findings.get(row)).copied() {
-            Some(scored) => detail::render(
-                frame,
-                area,
-                &DetailData {
-                    scored,
-                    root: data.root,
-                },
-                theme,
-            ),
-            None => detail::render_empty(frame, area, theme),
-        }
+/// The body rectangle a summary tab gets: table ∪ detail in the side-by-side
+/// modes, the table below the strip in the narrow one.
+fn summary_area(areas: &Areas) -> Rect {
+    match areas.detail {
+        Some(detail) => areas.table.union(detail),
+        None => areas.table,
+    }
+}
+
+/// Clamp a stored row index into a row set; `None` when there is nothing.
+#[must_use]
+fn clamped(row: usize, total: usize) -> Option<usize> {
+    if total == 0 {
+        None
+    } else {
+        Some(row.min(total - 1))
     }
 }
 
@@ -355,7 +456,14 @@ fn draw_table(
             .iter()
             .filter(|scored| scored.risk.level == RiskLevel::QuantumSafe)
             .count();
-        findings_table::render_empty(frame, area, data.findings.len(), safe, theme);
+        findings_table::render_empty(
+            frame,
+            area,
+            data.findings.len(),
+            safe,
+            data.view.filter.dimension(),
+            theme,
+        );
         return;
     }
     let rows = usize::from(area.height.saturating_sub(1));
@@ -535,6 +643,13 @@ pub(crate) mod test_support {
         ]
     }
 
+    /// The rule pack the embedded rules produce, once per process.
+    #[must_use]
+    pub(crate) fn rules() -> &'static RuleSet {
+        static RULES: std::sync::OnceLock<RuleSet> = std::sync::OnceLock::new();
+        RULES.get_or_init(|| RuleSet::embedded().expect("embedded rules must load"))
+    }
+
     /// The scanned `tests/fixtures/showcase_repo`, once per process.
     #[must_use]
     pub(crate) fn showcase_findings() -> &'static [ScoredFinding] {
@@ -628,7 +743,7 @@ mod tui_dashboard {
 
     use orion_scan_core::model::{RiskLevel, ScoredFinding};
 
-    use super::{Dashboard, DashboardData, test_support};
+    use super::{Dashboard, DashboardData, WhatIfData, test_support};
     use crate::tui::screens::dashboard::view::{RiskFilter, SortMode, Tab, View};
     use crate::tui::screens::dashboard::widgets::header::HeaderInfo;
     use crate::ui::console::ColourDepth;
@@ -676,6 +791,9 @@ mod tui_dashboard {
             selected,
             detail_open: false,
             tab: Tab::Findings.index(),
+            rules: Some(test_support::rules()),
+            whatif: WhatIfData::default(),
+            summary_selected: 0,
         }
     }
 
@@ -855,13 +973,14 @@ mod tui_dashboard {
         assert!(header.contains("dark"), "theme tag: {header:?}");
         assert!(header.ends_with("? help"), "help hint: {header:?}");
 
-        // Tabs: five labels, four dimmed with `soon`, plus the underline.
+        // Tabs: five live labels (E9 removed the `soon` dimming) plus underline.
         let tabs = text.lines().nth(1).unwrap_or_default();
         assert!(tabs.contains("Findings"), "tabs: {tabs:?}");
-        assert!(tabs.contains("Algorithms soon"), "tabs: {tabs:?}");
-        assert!(tabs.contains("Files soon"), "tabs: {tabs:?}");
-        assert!(tabs.contains("Mosca soon"), "tabs: {tabs:?}");
-        assert!(tabs.contains("Rules soon"), "tabs: {tabs:?}");
+        assert!(tabs.contains("Algorithms"), "tabs: {tabs:?}");
+        assert!(tabs.contains("Files"), "tabs: {tabs:?}");
+        assert!(tabs.contains("Mosca"), "tabs: {tabs:?}");
+        assert!(tabs.contains("Rules"), "tabs: {tabs:?}");
+        assert!(!tabs.contains("soon"), "stale `soon` marker: {tabs:?}");
         let rule = text.lines().nth(2).unwrap_or_default();
         assert!(rule.contains('\u{2501}'), "underline missing: {rule:?}");
 
@@ -936,6 +1055,9 @@ mod tui_dashboard {
             selected: None,
             detail_open: false,
             tab: 0,
+            rules: Some(test_support::rules()),
+            whatif: WhatIfData::default(),
+            summary_selected: 0,
         };
         let text = buffer_text(&render(ThemeId::Dark, 120, 36, &payload));
         assert!(text.contains("No findings match."), "filter state: {text}");
@@ -1047,6 +1169,9 @@ mod tui_dashboard {
             selected: Some(selected),
             detail_open: false,
             tab: 0,
+            rules: Some(test_support::rules()),
+            whatif: WhatIfData::default(),
+            summary_selected: 0,
         };
         // The selected row's accent background must be on screen at every
         // width (the window is computed from the selection, so resizing
@@ -1183,6 +1308,9 @@ mod tui_dashboard {
                 selected: None,
                 detail_open: false,
                 tab,
+                rules: Some(test_support::rules()),
+                whatif: WhatIfData::default(),
+                summary_selected: 0,
             };
             terminal
                 .draw(|frame| dashboard.frame(frame, &payload, &theme, dt))
@@ -1297,5 +1425,263 @@ mod tui_dashboard {
             !text.contains("Findings"),
             "chrome leaked below 60x18: {text}"
         );
+    }
+}
+
+#[cfg(test)]
+mod tui_tabs {
+    use std::time::Duration;
+
+    use ratatui::Terminal;
+    use ratatui::backend::TestBackend;
+    use ratatui::buffer::Buffer;
+
+    use orion_scan_core::model::ScoredFinding;
+    use orion_scan_core::risk::RiskOptions;
+
+    use super::{Dashboard, DashboardData, WhatIfData, summary_area, test_support};
+    use crate::tui::screens::dashboard::aggregate;
+    use crate::tui::screens::dashboard::view::{LayoutMode, Tab, View};
+    use crate::tui::screens::dashboard::widgets::header::HeaderInfo;
+    use crate::ui::console::ColourDepth;
+    use crate::ui::theme::{Theme, ThemeId};
+
+    fn theme(id: ThemeId) -> Theme {
+        Theme::resolve(id, None, ColourDepth::TrueColor, false, false)
+    }
+
+    /// One settled frame (motion off) of the dashboard at the given size.
+    fn render(id: ThemeId, width: u16, height: u16, data: &DashboardData<'_>) -> Buffer {
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).expect("test terminal");
+        let mut dashboard = Dashboard::new(false);
+        let theme = theme(id);
+        terminal
+            .draw(|frame| dashboard.frame(frame, data, &theme, Duration::ZERO))
+            .expect("draw dashboard");
+        terminal.backend().buffer().clone()
+    }
+
+    fn buffer_text(buffer: &Buffer) -> String {
+        let area = *buffer.area();
+        let mut out =
+            String::with_capacity((usize::from(area.width) + 1) * usize::from(area.height));
+        for y in 0..area.height {
+            for x in 0..area.width {
+                out.push_str(buffer[(x, y)].symbol());
+            }
+            out.push('\n');
+        }
+        out
+    }
+
+    /// The showcase scan through one tab, selected row first.
+    fn tab_data<'a>(
+        findings: &'a [ScoredFinding],
+        view: &'a View,
+        id: ThemeId,
+        tab: usize,
+        summary_selected: usize,
+        whatif: WhatIfData<'a>,
+    ) -> DashboardData<'a> {
+        let selected = view
+            .indices
+            .first()
+            .and_then(|&index| findings.get(index))
+            .map(|scored| scored.finding.id.as_str());
+        DashboardData {
+            header: HeaderInfo {
+                target: "showcase_repo",
+                files: 8,
+                duration: Duration::from_millis(1234),
+                theme_tag: id.label(),
+            },
+            findings,
+            view,
+            root: test_support::showcase_root(),
+            selected,
+            detail_open: false,
+            tab,
+            rules: Some(test_support::rules()),
+            whatif,
+            summary_selected,
+        }
+    }
+
+    fn view_all(findings: &[ScoredFinding]) -> View {
+        let mut view = View::new();
+        view.rebuild(findings);
+        view
+    }
+
+    fn snapshot_each_tab(id: ThemeId, tag: &str) {
+        let findings = test_support::showcase_findings();
+        let view = view_all(findings);
+        for tab in Tab::ALL {
+            // Sliders at default everywhere: baseline equals the active slice.
+            let whatif = WhatIfData::default();
+            let payload = tab_data(findings, &view, id, tab.index(), 0, whatif);
+            let buffer = render(id, 100, 30, &payload);
+            insta::assert_snapshot!(
+                format!("tui_tabs_{}_{}_100x30", tab.label().to_lowercase(), tag),
+                buffer_text(&buffer)
+            );
+        }
+    }
+
+    #[test]
+    fn tui_tabs_snapshot_dark() {
+        snapshot_each_tab(ThemeId::Dark, "dark");
+    }
+
+    #[test]
+    fn tui_tabs_snapshot_light() {
+        snapshot_each_tab(ThemeId::Light, "light");
+    }
+
+    #[test]
+    fn tui_tabs_mosca_with_override_shows_before_after_and_changes() {
+        let findings = test_support::showcase_findings();
+        let options = RiskOptions {
+            shelf_life: Some(18.0),
+            migration_time: None,
+        };
+        let adjusted = aggregate::rescore(findings, test_support::rules(), &options);
+        let mut view = View::new();
+        view.rebuild(&adjusted);
+        let payload = tab_data(
+            &adjusted,
+            &view,
+            ThemeId::Dark,
+            Tab::Mosca.index(),
+            0,
+            WhatIfData {
+                sliders: aggregate::WhatIf {
+                    shelf_life_years: 18,
+                    migration_time_years: 0,
+                    focus: aggregate::Slider::ShelfLife,
+                },
+                baseline: Some(findings),
+            },
+        );
+        let text = buffer_text(&render(ThemeId::Dark, 100, 30, &payload));
+        assert!(text.contains("MOSCA WHAT-IF"), "{text}");
+        assert!(text.contains("BEFORE"), "{text}");
+        assert!(text.contains("18 yr"), "{text}");
+        assert!(text.contains("LEVEL CHANGES"), "{text}");
+    }
+
+    #[test]
+    fn tui_tabs_algorithms_and_files_render_their_tables() {
+        let findings = test_support::showcase_findings();
+        let view = view_all(findings);
+        let algorithms = buffer_text(&render(
+            ThemeId::Dark,
+            100,
+            30,
+            &tab_data(
+                findings,
+                &view,
+                ThemeId::Dark,
+                Tab::Algorithms.index(),
+                0,
+                WhatIfData::default(),
+            ),
+        ));
+        for header in [
+            "ALGORITHM",
+            "FAMILY",
+            "COUNT",
+            "WORST RISK",
+            "QUANTUM-VU",
+            "NIST TARGET",
+        ] {
+            assert!(algorithms.contains(header), "algorithms: {algorithms}");
+        }
+        let files = buffer_text(&render(
+            ThemeId::Dark,
+            100,
+            30,
+            &tab_data(
+                findings,
+                &view,
+                ThemeId::Dark,
+                Tab::Files.index(),
+                0,
+                WhatIfData::default(),
+            ),
+        ));
+        for header in ["PATH", "WORST", "COUNT", "LANGUAGE", "HEAT"] {
+            assert!(files.contains(header), "files: {files}");
+        }
+        assert!(files.contains('█'), "heat bar missing: {files}");
+    }
+
+    #[test]
+    fn tui_tabs_rules_lists_the_loaded_pack_and_a_pane() {
+        let findings = test_support::showcase_findings();
+        let view = view_all(findings);
+        let text = buffer_text(&render(
+            ThemeId::Dark,
+            100,
+            30,
+            &tab_data(
+                findings,
+                &view,
+                ThemeId::Dark,
+                Tab::Rules.index(),
+                0,
+                WhatIfData::default(),
+            ),
+        ));
+        for header in ["ID", "NAME", "FAMILY", "PATTERNS", "HITS"] {
+            assert!(text.contains(header), "rules: {text}");
+        }
+        assert!(text.contains("RECOMMENDATION"), "pane missing: {text}");
+        assert!(text.contains("test snippet"), "test count missing: {text}");
+        assert!(text.contains("ORION-"), "rule ids missing: {text}");
+    }
+
+    #[test]
+    fn tui_tabs_summary_area_spans_the_whole_body() {
+        // Wide: table and detail sit side by side and merge into one body.
+        let areas = super::split(LayoutMode::Wide, ratatui::layout::Rect::new(0, 0, 120, 36));
+        let body = summary_area(&areas);
+        assert_eq!(body.x, areas.table.x);
+        assert_eq!(body.right(), areas.detail.expect("wide detail").right());
+        assert_eq!(body.height, areas.table.height);
+        // Medium: table above detail, merged vertically.
+        let areas = super::split(LayoutMode::Medium, ratatui::layout::Rect::new(0, 0, 90, 28));
+        let body = summary_area(&areas);
+        assert_eq!(body.y, areas.table.y);
+        assert_eq!(body.bottom(), areas.table.bottom() + 16);
+        // Narrow: no detail, the table alone.
+        let areas = super::split(LayoutMode::Narrow, ratatui::layout::Rect::new(0, 0, 60, 20));
+        assert_eq!(summary_area(&areas), areas.table);
+    }
+
+    #[test]
+    fn tui_tabs_hostile_content_stays_visible_text_on_every_tab() {
+        let findings = test_support::hostile_findings();
+        let view = view_all(&findings);
+        for tab in Tab::ALL {
+            let payload = tab_data(
+                &findings,
+                &view,
+                ThemeId::Dark,
+                tab.index(),
+                0,
+                WhatIfData::default(),
+            );
+            let buffer = render(ThemeId::Dark, 100, 30, &payload);
+            for cell in buffer.content() {
+                for character in cell.symbol().chars() {
+                    assert!(
+                        !character.is_control(),
+                        "{tab:?}: raw control {:?} reached the buffer",
+                        character as u32
+                    );
+                }
+            }
+        }
     }
 }

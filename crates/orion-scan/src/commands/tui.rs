@@ -168,6 +168,7 @@ fn draw_screen(
         Screen::Dashboard => {
             let handle = dashboard.get_or_insert_with(|| dashboard::Dashboard::new(state.motion));
             let outcome = state.outcome.as_deref();
+            let adjusted = state.whatif_findings.as_deref();
             let data = dashboard::DashboardData {
                 header: dashboard::widgets::header::HeaderInfo {
                     target: outcome.map_or(state.target.as_str(), |outcome| outcome.label.as_str()),
@@ -175,12 +176,24 @@ fn draw_screen(
                     duration: outcome.map_or(std::time::Duration::ZERO, |outcome| outcome.duration),
                     theme_tag: theme.id.label(),
                 },
-                findings: outcome.map_or(&[], |outcome| outcome.report.findings.as_slice()),
+                // While a what-if override is active the dashboard shows the
+                // rescored slice; the originals stay as the comparison base.
+                findings: state.findings_slice(),
                 view: &state.view,
                 root: outcome.map_or(std::path::Path::new("."), |outcome| outcome.root.as_path()),
                 selected: state.selected.as_deref(),
                 detail_open: state.detail_open,
                 tab: state.tab,
+                rules: outcome.map(|outcome| outcome.rules.as_ref()),
+                whatif: dashboard::WhatIfData {
+                    sliders: state.whatif,
+                    baseline: if adjusted.is_some() {
+                        outcome.map(|outcome| outcome.report.findings.as_slice())
+                    } else {
+                        None
+                    },
+                },
+                summary_selected: state.tab_rows.get(state.tab).copied().unwrap_or(0),
             };
             handle.frame(frame, &data, theme, dt);
         }
@@ -429,9 +442,10 @@ mod draw_tests {
         assert!(header.contains("? help"), "help hint missing: {header:?}");
         let tabs = line(buffer, 1, 120);
         assert!(tabs.contains("Findings"), "tabs missing: {tabs:?}");
+        assert!(tabs.contains("Rules"), "tabs missing: {tabs:?}");
         assert!(
-            tabs.contains("Rules soon"),
-            "disabled tabs missing: {tabs:?}"
+            !tabs.contains("soon"),
+            "stale disabled-tab marker: {tabs:?}"
         );
         let table_header = line(buffer, 3, 120);
         assert!(

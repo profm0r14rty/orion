@@ -3,7 +3,7 @@ source: crates/orion-scan/src/tui/screens/dashboard/mod.rs
 expression: snapshot(&buffer)
 ---
 {o}rion.  showcase_repo  8 files  1.2s  dark                                                                      ? help
- Findings   Algorithms soon   Files soon   Mosca soon   Rules soon                                                      
+ Findings   Algorithms   Files   Mosca   Rules                                                                          
  ━━━━━━━━                                                                                                               
 ✖ CRITICAL 16 ████████████  RISK       ALGORITHM        WHERE       KEY  NIST TARGET        ╭──────────────────────────╮
 ▲ HIGH 0 ░░░░░░░░░░░░░░░░   ✖ CRITICAL RSA              auth….py:24 1024 ML-KEM (FIPS 203)  │RSA · 1024 bits           │
@@ -44,10 +44,10 @@ styles:
     6 fg=#4ADE80 bg=#2C2A28
     5 fg=#4CC3FF bg=#2C2A28
   188 fg=#979187 bg=#2C2A28
-  151 fg=#B2ABA0 bg=#2C2A28
-  425 fg=#CCC5B9 bg=#2C2A28
+  106 fg=#B2ABA0 bg=#2C2A28
+  450 fg=#CCC5B9 bg=#2C2A28
    51 fg=#EB5E28 bg=#2C2A28
   205 fg=#FF5D5D bg=#2C2A28
     6 fg=#FF9A3C bg=#2C2A28
     8 fg=#FFD23F bg=#2C2A28
- 3212 fg=#FFFCF2 bg=#2C2A28
+ 3232 fg=#FFFCF2 bg=#2C2A28

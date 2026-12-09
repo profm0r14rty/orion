@@ -1,0 +1,20 @@
+---
+source: crates/orion-scan/src/tui/screens/dashboard/mod.rs
+expression: buffer_text(&buffer)
+---
+{o}rion.  showcase_repo  8 files  1.2s  light                                                 ? help
+ Findings   Algorithms   Files   Mosca   Rules                                                      
+            ━━━━━━━━━━                                                                              
+✖ CRITICAL 16 █████░░░░░░░  ALGORITHM    FAMILY     COUNT WORST RISK QUANTUM-VUL… NIST TARGET       
+▲ HIGH 0 ░░░░░░░░░░░░░░░░   MD5          hash       10    ✖ CRITICAL no           SHA-256 / SHA-3   
+● MEDIUM 8 ██▉░░░░░░░░░░░   SHA-1        hash       4     ✖ CRITICAL no           SHA-256 / SHA-3   
+◆ LOW 8 ███▌░░░░░░░░░░░░░   RSA          asymmetri… 2     ✖ CRITICAL yes          ML-KEM (FIPS 203) 
+✔ SAFE 38 ████████████████  3DES         symmetric… 1     ✖ CRITICAL no           AES-256-GCM       
+                            AES          symmetric… 7     ● MEDIUM   yes          AES-256.          
+• pqc-signature 22          DH           asymmetri… 5     ● MEDIUM   yes          ML-KEM (FIPS 203) 
+• hash 14                   ECDSA        signature  6     ◆ LOW      yes          ML-DSA (FIPS 204) 
+• pqc-kem 11                ECC generic… asymmetri… 1     ◆ LOW      yes          ML-KEM (FIPS 203… 
+• asymmetric-encryption 9   ECDH         asymmetri… 1     ◆ LOW      yes          ML-KEM (FIPS 203) 
+• symmetric-encryption 8    ML-DSA       pqc-signa… 14    ✔ SAFE     no           ML-DSA            
+• signature 6               ML-KEM       pqc-kem    11    ✔ SAFE     no           ML-KEM            
+                            SLH-DSA      pqc-signa… 8     ✔ SAFE     no           SLH-DSA

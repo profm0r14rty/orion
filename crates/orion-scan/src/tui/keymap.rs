@@ -37,8 +37,7 @@ pub enum Action {
     CloseOverlay,
     /// Cycle the theme auto → dark → light (`t`).
     CycleTheme,
-    /// Jump to a dashboard tab, zero-based (`1`..`5`; disabled tabs are inert
-    /// until E9 gives them content).
+    /// Jump to a dashboard tab, zero-based (`1`..`5`).
     SelectTab(u8),
     /// Move to the next enabled tab (`Tab`); disabled tabs are skipped.
     NextTab,
@@ -60,9 +59,17 @@ pub enum Action {
     CycleRiskFilter,
     /// Cycle the findings sort risk → path → algorithm (`s`).
     CycleSort,
-    /// Open or close the full-screen detail pane in the narrow layout
-    /// (`Enter` on the dashboard).
-    ToggleDetail,
+    /// Open or activate the current row (`Enter` on the dashboard): toggle
+    /// the narrow detail pane on Findings, jump to Findings filtered by the
+    /// row's algorithm/path on Algorithms and Files, inert on Mosca/Rules.
+    Activate,
+    /// Move the focused Mosca what-if slider one year down (`Left`, `Shift`
+    /// moves by [`aggregate::SLIDER_STEP_FAST`]).
+    WhatIfDecrease,
+    /// Move the focused Mosca what-if slider one year up (`Right`).
+    WhatIfIncrease,
+    /// Reset both Mosca what-if sliders to `auto` (`0` on the dashboard).
+    WhatIfReset,
     /// Open the scan history screen (`h` on the splash).
     ShowHistory,
     /// Open the folder picker (`Ctrl-O` on the splash).
@@ -228,8 +235,26 @@ pub const KEYMAP: &[KeyBinding] = &[
     KeyBinding {
         scope: Scope::Dashboard,
         key: KeySpec::named(KeyCode::Enter),
-        label: "Open/close the detail pane",
-        action: Action::ToggleDetail,
+        label: "Open row / detail pane",
+        action: Action::Activate,
+    },
+    KeyBinding {
+        scope: Scope::Dashboard,
+        key: KeySpec::named(KeyCode::Left),
+        label: "Slider: minus one year (Mosca)",
+        action: Action::WhatIfDecrease,
+    },
+    KeyBinding {
+        scope: Scope::Dashboard,
+        key: KeySpec::named(KeyCode::Right),
+        label: "Slider: plus one year (Mosca)",
+        action: Action::WhatIfIncrease,
+    },
+    KeyBinding {
+        scope: Scope::Dashboard,
+        key: KeySpec::char('0'),
+        label: "Reset the what-if sliders (Mosca)",
+        action: Action::WhatIfReset,
     },
     KeyBinding {
         scope: Scope::Dashboard,
@@ -536,7 +561,10 @@ mod tests {
             (KeyCode::BackTab, Action::PrevTab),
             (KeyCode::Char('f'), Action::CycleRiskFilter),
             (KeyCode::Char('s'), Action::CycleSort),
-            (KeyCode::Enter, Action::ToggleDetail),
+            (KeyCode::Enter, Action::Activate),
+            (KeyCode::Left, Action::WhatIfDecrease),
+            (KeyCode::Right, Action::WhatIfIncrease),
+            (KeyCode::Char('0'), Action::WhatIfReset),
         ];
         for (code, action) in cases {
             assert_eq!(

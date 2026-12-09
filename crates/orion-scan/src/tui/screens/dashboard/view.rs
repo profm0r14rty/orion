@@ -162,18 +162,20 @@ impl Tab {
         }
     }
 
-    /// Whether this tab has content. Only Findings is implemented until E9
-    /// lands the others; disabled tabs stay dimmed with the word `soon` and
-    /// are skipped by `Tab`/`Shift-Tab`.
+    /// Whether this tab has content. Since E9 every tab is populated, so
+    /// `Tab`/`Shift-Tab` visit all five and `1`..`5` reach any of them.
     #[must_use]
     pub const fn enabled(self) -> bool {
-        matches!(self, Self::Findings)
+        matches!(
+            self,
+            Self::Findings | Self::Algorithms | Self::Files | Self::Mosca | Self::Rules
+        )
     }
 
     /// Indices of the tabs `Tab`/`Shift-Tab` may land on.
     #[must_use]
     pub fn enabled_indices() -> Vec<usize> {
-        // One allocation on key-press paths only; provably {0} until E9,
+        // One allocation on key-press paths only; provably all five since E9,
         // which is also what `enabled` says.
         Self::ALL
             .iter()
@@ -208,6 +210,42 @@ impl Tab {
     }
 }
 
+/// A column filter applied to the findings table by `Enter` from a summary
+/// tab. It is a row predicate on top of [`RiskFilter`]: both must accept a
+/// finding for it to show. `Esc` clears it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum ColumnFilter {
+    /// No column filter: every finding is visible (subject to `f`).
+    #[default]
+    None,
+    /// Only findings with this algorithm (case-insensitive exact match).
+    Algorithm(String),
+    /// Only findings from this scan-root-relative path (exact match).
+    Path(String),
+}
+
+impl ColumnFilter {
+    /// Whether one finding passes this filter.
+    #[must_use]
+    pub fn matches(&self, finding: &orion_scan_core::model::Finding) -> bool {
+        match self {
+            Self::None => true,
+            Self::Algorithm(algorithm) => algorithm.eq_ignore_ascii_case(&finding.algorithm),
+            Self::Path(path) => *path == finding.path,
+        }
+    }
+
+    /// The lower-case dimension name shown in the table's empty hint.
+    #[must_use]
+    pub fn dimension(&self) -> Option<&'static str> {
+        match self {
+            Self::None => None,
+            Self::Algorithm(_) => Some("algorithm"),
+            Self::Path(_) => Some("path"),
+        }
+    }
+}
+
 /// The derived row order for one set of view inputs.
 #[derive(Debug, Clone, Default)]
 pub struct View {
@@ -217,6 +255,8 @@ pub struct View {
     pub sort: SortMode,
     /// The active risk filter.
     pub risk_filter: RiskFilter,
+    /// The active column filter, set by `Enter` on the Algorithms/Files tabs.
+    pub filter: ColumnFilter,
     /// The `/` search text (E10); empty until that phase wires it.
     pub text: String,
 }
@@ -236,6 +276,7 @@ impl View {
     pub fn rebuild(&mut self, findings: &[ScoredFinding]) {
         self.indices = (0..findings.len())
             .filter(|&index| self.risk_filter.shows(findings[index].risk.level))
+            .filter(|&index| self.filter.matches(&findings[index].finding))
             // E10 will match `text` against algorithm/path here; until then
             // the text never filters, and nothing outside E10 can set it.
             .collect();
@@ -284,7 +325,7 @@ fn cmp_location(
 }
 
 /// Case-insensitive string compare without allocating.
-fn cmp_ci(left: &str, right: &str) -> Ordering {
+pub(crate) fn cmp_ci(left: &str, right: &str) -> Ordering {
     left.chars()
         .map(|character| character.to_ascii_lowercase())
         .cmp(
@@ -412,8 +453,8 @@ mod tui_dashboard_view {
     };
 
     use super::{
-        LayoutMode, RiskFilter, SortMode, Tab, View, cmp_ci, findings_rows, layout_mode,
-        visible_window,
+        ColumnFilter, LayoutMode, RiskFilter, SortMode, Tab, View, cmp_ci, findings_rows,
+        layout_mode, visible_window,
     };
 
     fn finding(path: &str, line: u32, rule_id: &str, algorithm: &str, family: &str) -> Finding {
@@ -713,16 +754,68 @@ mod tui_dashboard_view {
     }
 
     #[test]
-    fn only_findings_is_enabled_until_e9() {
-        assert_eq!(Tab::enabled_indices(), vec![Tab::Findings.index()]);
+    fn tui_tabs_all_five_enabled() {
+        assert_eq!(
+            Tab::enabled_indices(),
+            vec![
+                Tab::Findings.index(),
+                Tab::Algorithms.index(),
+                Tab::Files.index(),
+                Tab::Mosca.index(),
+                Tab::Rules.index(),
+            ]
+        );
         for tab in Tab::ALL {
-            assert_eq!(tab.enabled(), tab == Tab::Findings);
+            assert!(tab.enabled(), "{tab:?} must be enabled");
         }
-        // With a single enabled tab, cycling lands back on it from anywhere.
-        assert_eq!(Tab::next_enabled(0), 0);
-        assert_eq!(Tab::previous_enabled(0), 0);
-        assert_eq!(Tab::next_enabled(4), 0);
-        assert_eq!(Tab::previous_enabled(4), 0);
+        // Cycling visits every tab and wraps.
+        let mut cursor = Tab::Findings.index();
+        for expected in [1, 2, 3, 4, 0] {
+            cursor = Tab::next_enabled(cursor);
+            assert_eq!(cursor, expected);
+        }
+        let mut cursor = Tab::Findings.index();
+        for expected in [4, 3, 2, 1, 0] {
+            cursor = Tab::previous_enabled(cursor);
+            assert_eq!(cursor, expected);
+        }
+    }
+
+    #[test]
+    fn tui_tabs_column_filters_match_and_filter_rebuild() {
+        let findings = sample();
+        let filter = ColumnFilter::Algorithm("rsa-1024".to_owned());
+        assert!(filter.matches(&findings[1].finding), "case-insensitive");
+        assert!(!filter.matches(&findings[0].finding));
+        let filter = ColumnFilter::Path("src/low.py".to_owned());
+        assert!(filter.matches(&findings[0].finding));
+        assert!(!filter.matches(&findings[1].finding));
+        assert!(ColumnFilter::None.matches(&findings[0].finding));
+        assert_eq!(ColumnFilter::None.dimension(), None);
+        assert_eq!(
+            ColumnFilter::Algorithm("x".to_owned()).dimension(),
+            Some("algorithm")
+        );
+        assert_eq!(ColumnFilter::Path("x".to_owned()).dimension(), Some("path"));
+
+        let mut view = View {
+            filter: ColumnFilter::Algorithm("RSA-1024".to_owned()),
+            ..View::new()
+        };
+        view.rebuild(&findings);
+        assert_eq!(view.indices.len(), 1);
+        assert_eq!(
+            findings[view.indices[0]].finding.algorithm,
+            "RSA-1024".to_owned()
+        );
+
+        let mut view = View {
+            filter: ColumnFilter::Path("src/low.py".to_owned()),
+            ..View::new()
+        };
+        view.rebuild(&findings);
+        assert_eq!(view.indices.len(), 1);
+        assert_eq!(findings[view.indices[0]].finding.path, "src/low.py");
     }
 
     #[test]

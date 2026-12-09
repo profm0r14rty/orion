@@ -16,7 +16,10 @@ use orion_scan_core::model::ScoredFinding;
 use crate::tui::event::{AppEvent, TICK_INTERVAL};
 use crate::tui::keymap::{self, Action};
 use crate::tui::runner::Outcome;
-use crate::tui::screens::dashboard::view::{LayoutMode, Tab, View, findings_rows, layout_mode};
+use crate::tui::screens::dashboard::aggregate::{self, WhatIf};
+use crate::tui::screens::dashboard::view::{
+    ColumnFilter, LayoutMode, Tab, View, findings_rows, layout_mode,
+};
 use crate::ui::sanitize::safe_display;
 
 /// The screens of the foundation state machine.
@@ -104,6 +107,14 @@ pub struct AppState {
     pub view: View,
     /// The selected finding, stored by id so filtering can't corrupt it.
     pub selected: Option<String>,
+    /// The selected row of each summary tab, indexed by [`Tab::index`].
+    /// The Findings tab keeps its selection in `selected` (a finding id).
+    pub tab_rows: [usize; 5],
+    /// The Mosca what-if sliders (global risk-option overrides).
+    pub whatif: WhatIf,
+    /// The findings re-scored under [`AppState::whatif`], present only while
+    /// an override is active. Same length and order as the outcome's own.
+    pub whatif_findings: Option<Vec<ScoredFinding>>,
     /// Whether the narrow layout is showing the full-screen detail pane.
     pub detail_open: bool,
     /// The modal covering the screen, if any.
@@ -155,6 +166,9 @@ impl AppState {
             tab: 0,
             view: View::default(),
             selected: None,
+            tab_rows: [0; 5],
+            whatif: WhatIf::default(),
+            whatif_findings: None,
             detail_open: false,
             overlay: None,
             scan_done: 0,
@@ -163,6 +177,18 @@ impl AppState {
             outcome: None,
             error: None,
             interrupted: false,
+        }
+    }
+
+    /// The findings the dashboard currently shows: the what-if adjusted
+    /// slice while an override is active, the scan's own findings otherwise.
+    /// Same length and order either way, so `view.indices` stays valid.
+    #[must_use]
+    pub fn findings_slice(&self) -> &[ScoredFinding] {
+        match (&self.whatif_findings, self.outcome.as_deref()) {
+            (Some(adjusted), _) => adjusted,
+            (None, Some(outcome)) => outcome.report.findings.as_slice(),
+            (None, None) => &[],
         }
     }
 
@@ -245,10 +271,14 @@ pub fn update(state: &mut AppState, event: AppEvent) -> Vec<Command> {
                 state.error = None;
                 state.tab = 0;
                 state.view = View::default();
+                state.tab_rows = [0; 5];
+                state.whatif = WhatIf::default();
+                state.whatif_findings = None;
                 state.detail_open = false;
-                if let Some(outcome) = state.outcome.as_ref() {
-                    state.view.rebuild(&outcome.report.findings);
-                }
+                state.view.rebuild(active_findings(
+                    state.whatif_findings.as_ref(),
+                    state.outcome.as_deref(),
+                ));
                 // Anchor a visible selection on the first finding so the
                 // table opens highlighted; the id survives later filtering.
                 set_selected_row(state, 0);
@@ -329,8 +359,12 @@ fn apply_action(state: &mut AppState, action: Action, key: &KeyEvent) -> Vec<Com
         Action::CloseOverlay => {
             if state.overlay.is_some() {
                 state.overlay = None;
-            } else {
+            } else if state.detail_open {
                 state.detail_open = false;
+            } else if state.view.filter != ColumnFilter::None {
+                // `Enter`-jump filters are the last thing Esc unwinds.
+                state.view.filter = ColumnFilter::None;
+                refresh_view(state);
             }
             Vec::new()
         }
@@ -360,26 +394,47 @@ fn apply_action(state: &mut AppState, action: Action, key: &KeyEvent) -> Vec<Com
         }
         Action::MoveDown => {
             if state.screen == Screen::Dashboard {
-                move_selection(state, 1);
+                move_down(state);
             }
             Vec::new()
         }
         Action::MoveUp => {
             if state.screen == Screen::Dashboard {
-                move_selection(state, -1);
+                move_up(state);
             }
             Vec::new()
         }
         Action::MoveTop => {
-            if state.screen == Screen::Dashboard && !state.view.indices.is_empty() {
-                set_selected_row(state, 0);
+            if state.screen == Screen::Dashboard {
+                match current_tab(state) {
+                    Some(Tab::Findings) | None => {
+                        if !state.view.indices.is_empty() {
+                            set_selected_row(state, 0);
+                        }
+                    }
+                    Some(tab @ (Tab::Algorithms | Tab::Files | Tab::Rules)) => {
+                        set_summary_row(state, tab, 0);
+                    }
+                    Some(Tab::Mosca) => {}
+                }
             }
             Vec::new()
         }
         Action::MoveBottom => {
-            if state.screen == Screen::Dashboard && !state.view.indices.is_empty() {
-                let last = state.view.indices.len() - 1;
-                set_selected_row(state, last);
+            if state.screen == Screen::Dashboard {
+                match current_tab(state) {
+                    Some(Tab::Findings) | None => {
+                        if !state.view.indices.is_empty() {
+                            let last = state.view.indices.len() - 1;
+                            set_selected_row(state, last);
+                        }
+                    }
+                    Some(tab @ (Tab::Algorithms | Tab::Files | Tab::Rules)) => {
+                        let last = summary_row_count(state, tab).saturating_sub(1);
+                        set_summary_row(state, tab, last);
+                    }
+                    Some(Tab::Mosca) => {}
+                }
             }
             Vec::new()
         }
@@ -409,12 +464,40 @@ fn apply_action(state: &mut AppState, action: Action, key: &KeyEvent) -> Vec<Com
             }
             Vec::new()
         }
-        Action::ToggleDetail => {
-            if state.screen == Screen::Dashboard
-                && layout_mode(state.width, state.height) == LayoutMode::Narrow
-                && state.selected.is_some()
-            {
-                state.detail_open = !state.detail_open;
+        Action::Activate => {
+            if state.screen == Screen::Dashboard {
+                activate(state);
+            }
+            Vec::new()
+        }
+        Action::WhatIfDecrease => {
+            if state.screen == Screen::Dashboard && current_tab(state) == Some(Tab::Mosca) {
+                let step = if key.modifiers.contains(KeyModifiers::SHIFT) {
+                    aggregate::SLIDER_STEP_FAST
+                } else {
+                    aggregate::SLIDER_STEP
+                };
+                state.whatif.adjust(state.whatif.focus, -step);
+                apply_sliders(state);
+            }
+            Vec::new()
+        }
+        Action::WhatIfIncrease => {
+            if state.screen == Screen::Dashboard && current_tab(state) == Some(Tab::Mosca) {
+                let step = if key.modifiers.contains(KeyModifiers::SHIFT) {
+                    aggregate::SLIDER_STEP_FAST
+                } else {
+                    aggregate::SLIDER_STEP
+                };
+                state.whatif.adjust(state.whatif.focus, step);
+                apply_sliders(state);
+            }
+            Vec::new()
+        }
+        Action::WhatIfReset => {
+            if state.screen == Screen::Dashboard && current_tab(state) == Some(Tab::Mosca) {
+                state.whatif.reset();
+                apply_sliders(state);
             }
             Vec::new()
         }
@@ -449,18 +532,36 @@ fn reset_scan(state: &mut AppState) {
     state.overlay = None;
     state.view = View::default();
     state.selected = None;
+    state.tab_rows = [0; 5];
+    state.whatif = WhatIf::default();
+    state.whatif_findings = None;
     state.detail_open = false;
 }
 
+/// The findings the dashboard shows: the what-if adjusted slice while an
+/// override is active, the scan's own findings otherwise. Split into fields
+/// so callers can mutate `state.view` while reading it (disjoint fields).
+#[must_use]
+fn active_findings<'a>(
+    adjusted: Option<&'a Vec<ScoredFinding>>,
+    outcome: Option<&'a Outcome>,
+) -> &'a [ScoredFinding] {
+    match (adjusted, outcome) {
+        (Some(adjusted), _) => adjusted.as_slice(),
+        (None, Some(outcome)) => outcome.report.findings.as_slice(),
+        (None, None) => &[],
+    }
+}
+
 /// The findings of the completed scan, or an empty slice before one arrives.
-fn findings_of(outcome: Option<&Outcome>) -> &[ScoredFinding] {
-    outcome.map_or(&[], |outcome| outcome.report.findings.as_slice())
+fn findings_of(state: &AppState) -> &[ScoredFinding] {
+    active_findings(state.whatif_findings.as_ref(), state.outcome.as_deref())
 }
 
 /// The display row of the selected finding, if it is currently visible.
 fn selected_row(state: &AppState) -> Option<usize> {
     let id = state.selected.as_deref()?;
-    let findings = findings_of(state.outcome.as_deref());
+    let findings = findings_of(state);
     state.view.indices.iter().position(|&index| {
         findings
             .get(index)
@@ -474,7 +575,7 @@ fn set_selected_row(state: &mut AppState, row: usize) {
         .view
         .indices
         .get(row)
-        .and_then(|&index| findings_of(state.outcome.as_deref()).get(index))
+        .and_then(|&index| findings_of(state).get(index))
         .map(|scored| scored.finding.id.clone());
     state.selected = next;
 }
@@ -496,7 +597,141 @@ fn move_selection(state: &mut AppState, delta: isize) {
 fn move_page(state: &mut AppState, direction: isize) {
     let page =
         isize::try_from(findings_rows(state.width, state.height).max(1)).unwrap_or(isize::MAX / 2);
-    move_selection(state, direction.saturating_mul(page));
+    match current_tab(state) {
+        Some(Tab::Findings) | None => move_selection(state, direction.saturating_mul(page)),
+        Some(tab @ (Tab::Algorithms | Tab::Files | Tab::Rules)) => {
+            let current = i64::try_from(summary_row(state, tab)).unwrap_or(i64::MAX);
+            let step = i64::try_from(direction.saturating_mul(page)).unwrap_or(i64::MAX);
+            let target = current.saturating_add(step).max(0);
+            set_summary_row(state, tab, usize::try_from(target).unwrap_or(usize::MAX));
+        }
+        Some(Tab::Mosca) => {}
+    }
+}
+
+/// The active tab; an out-of-range index behaves like Findings.
+fn current_tab(state: &AppState) -> Option<Tab> {
+    if state.screen == Screen::Dashboard {
+        Tab::from_index(state.tab)
+    } else {
+        None
+    }
+}
+
+/// One row down: findings rows on Findings, summary rows on the summary
+/// tabs, slider focus on Mosca.
+fn move_down(state: &mut AppState) {
+    match current_tab(state) {
+        Some(Tab::Findings) | None => move_selection(state, 1),
+        Some(Tab::Mosca) => state.whatif.focus = state.whatif.focus.toggled(),
+        Some(tab @ (Tab::Algorithms | Tab::Files | Tab::Rules)) => move_summary(state, tab, 1),
+    }
+}
+
+/// One row up, mirroring [`move_down`].
+fn move_up(state: &mut AppState) {
+    match current_tab(state) {
+        Some(Tab::Findings) | None => move_selection(state, -1),
+        Some(Tab::Mosca) => state.whatif.focus = state.whatif.focus.toggled(),
+        Some(tab @ (Tab::Algorithms | Tab::Files | Tab::Rules)) => move_summary(state, tab, -1),
+    }
+}
+
+/// The stored row of one summary tab.
+fn summary_row(state: &AppState, tab: Tab) -> usize {
+    state.tab_rows.get(tab.index()).copied().unwrap_or(0)
+}
+
+/// Rows the summary tab currently has, from the active findings slice.
+fn summary_row_count(state: &AppState, tab: Tab) -> usize {
+    match tab {
+        Tab::Findings => state.view.indices.len(),
+        Tab::Algorithms => aggregate::algorithm_rows(findings_of(state)).len(),
+        Tab::Files => aggregate::file_rows(findings_of(state)).len(),
+        Tab::Mosca => 0,
+        Tab::Rules => state
+            .outcome
+            .as_deref()
+            .map_or(0, |outcome| outcome.rules.len()),
+    }
+}
+
+/// Store a summary row, clamped into the tab's row set.
+fn set_summary_row(state: &mut AppState, tab: Tab, row: usize) {
+    let last = summary_row_count(state, tab).saturating_sub(1);
+    if let Some(slot) = state.tab_rows.get_mut(tab.index()) {
+        *slot = row.min(last);
+    }
+}
+
+/// Move a summary tab's selection by `delta`, clamped. Empty tabs do nothing.
+fn move_summary(state: &mut AppState, tab: Tab, delta: isize) {
+    let total = summary_row_count(state, tab);
+    if total == 0 {
+        return;
+    }
+    let current = i64::try_from(summary_row(state, tab)).unwrap_or(0);
+    let last = i64::try_from(total - 1).unwrap_or(i64::MAX);
+    let step = i64::try_from(delta).unwrap_or(i64::MAX);
+    let target = current.saturating_add(step).clamp(0, last);
+    set_summary_row(state, tab, usize::try_from(target).unwrap_or(0));
+}
+
+/// `Enter` on the active tab: toggle the narrow detail pane on Findings,
+/// jump to Findings with the row's algorithm/path as the column filter from
+/// Algorithms/Files, and do nothing on Mosca and Rules (their rows have no
+/// findings-table equivalent to jump with).
+fn activate(state: &mut AppState) {
+    match current_tab(state) {
+        Some(Tab::Findings) | None => {
+            if layout_mode(state.width, state.height) == LayoutMode::Narrow
+                && state.selected.is_some()
+            {
+                state.detail_open = !state.detail_open;
+            }
+        }
+        Some(Tab::Algorithms) => {
+            let row = summary_row(state, Tab::Algorithms);
+            let algorithm = aggregate::algorithm_rows(findings_of(state))
+                .get(row)
+                .map(|row| row.algorithm.to_owned());
+            if let Some(algorithm) = algorithm {
+                state.view.filter = ColumnFilter::Algorithm(algorithm);
+                state.tab = Tab::Findings.index();
+                refresh_view(state);
+                set_selected_row(state, 0);
+            }
+        }
+        Some(Tab::Files) => {
+            let row = summary_row(state, Tab::Files);
+            let path = aggregate::file_rows(findings_of(state))
+                .get(row)
+                .map(|row| row.path.to_owned());
+            if let Some(path) = path {
+                state.view.filter = ColumnFilter::Path(path);
+                state.tab = Tab::Findings.index();
+                refresh_view(state);
+                set_selected_row(state, 0);
+            }
+        }
+        Some(Tab::Mosca | Tab::Rules) => {}
+    }
+}
+
+/// Re-score every finding under the current sliders (or drop the adjusted
+/// slice when both are at `auto`) and rebuild the view against the result.
+/// This is the inline what-if recompute; [`aggregate::rescore`] is linear.
+fn apply_sliders(state: &mut AppState) {
+    state.whatif_findings = if state.whatif.is_active() {
+        let options = state.whatif.to_options();
+        state
+            .outcome
+            .as_deref()
+            .map(|outcome| aggregate::rescore(&outcome.report.findings, &outcome.rules, &options))
+    } else {
+        None
+    };
+    refresh_view(state);
 }
 
 /// Rebuild the view rows after a filter or sort change. A selected finding
@@ -505,12 +740,13 @@ fn move_page(state: &mut AppState, direction: isize) {
 fn refresh_view(state: &mut AppState) {
     let previous_row = selected_row(state);
     let selected_id = state.selected.clone();
-    if let Some(outcome) = state.outcome.as_ref() {
-        state.view.rebuild(&outcome.report.findings);
-    }
+    state.view.rebuild(active_findings(
+        state.whatif_findings.as_ref(),
+        state.outcome.as_deref(),
+    ));
     let still_visible = selected_id.as_deref().is_some_and(|id| {
         state.view.indices.iter().any(|&index| {
-            findings_of(state.outcome.as_deref())
+            findings_of(state)
                 .get(index)
                 .is_some_and(|scored| scored.finding.id == id)
         })
@@ -537,6 +773,7 @@ mod tests {
     };
 
     use crate::tui::runner::outcome_for_test;
+    use crate::tui::screens::dashboard::aggregate::Slider;
     use crate::tui::screens::dashboard::view::{RiskFilter, SortMode};
 
     fn state_at(screen: Screen) -> AppState {
@@ -551,7 +788,7 @@ mod tests {
         }
 
         fn findings(&self) -> &[ScoredFinding] {
-            findings_of(self.outcome.as_deref())
+            findings_of(self)
         }
     }
 
@@ -795,27 +1032,379 @@ mod tests {
     }
 
     #[test]
-    fn disabled_tabs_are_unreachable_until_e9() {
-        // The five tabs exist and bind, but only Findings has content, so
-        // every other way in must keep the dashboard on tab 0.
-        for code in ['2', '3', '4', '5'] {
-            let mut state = state_at(Screen::Dashboard);
-            let _ = update(&mut state, press(KeyCode::Char(code)));
-            assert_eq!(state.tab, 0, "'{code}' must not reach a disabled tab");
+    fn tui_tabs_all_five_reachable_by_keys() {
+        // E9: 1..5, Tab and Shift-Tab all reach every tab.
+        for (digit, index) in [('1', 0usize), ('2', 1), ('3', 2), ('4', 3), ('5', 4)] {
+            let mut state = dashboard_state();
+            let _ = update(&mut state, press(KeyCode::Char(digit)));
+            assert_eq!(state.tab, index, "'{digit}' must select tab {index}");
         }
-        for code in [KeyCode::Tab, KeyCode::BackTab] {
-            let mut state = state_at(Screen::Dashboard);
-            assert!(
-                update(
-                    &mut state,
-                    AppEvent::Key(KeyEvent::new(code, KeyModifiers::NONE))
-                )
-                .is_empty()
+        let mut state = dashboard_state();
+        for expected in [1, 2, 3, 4, 0] {
+            let _ = update(
+                &mut state,
+                AppEvent::Key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE)),
             );
-            assert_eq!(state.tab, 0, "{code:?} must stay on the enabled tab");
+            assert_eq!(state.tab, expected, "Tab cycle");
         }
-        let state = state_at(Screen::Dashboard);
-        assert_eq!(state.screen, Screen::Dashboard);
+        let mut state = dashboard_state();
+        for expected in [4, 3, 2, 1, 0] {
+            let _ = update(
+                &mut state,
+                AppEvent::Key(KeyEvent::new(KeyCode::BackTab, KeyModifiers::NONE)),
+            );
+            assert_eq!(state.tab, expected, "Shift-Tab cycle");
+        }
+    }
+
+    /// Move to a tab through its number key so tests exercise the real path.
+    fn go_to_tab(state: &mut AppState, index: usize) {
+        let digit = char::from_digit(u32::try_from(index + 1).expect("tab index fits u32"), 10)
+            .expect("tab digits are 1..5");
+        let _ = update(state, press(KeyCode::Char(digit)));
+        assert_eq!(state.tab, index, "go to tab {index}");
+    }
+
+    #[test]
+    fn tui_tabs_algorithms_row_keys_move_the_summary_selection() {
+        let mut state = dashboard_state();
+        go_to_tab(&mut state, Tab::Algorithms.index());
+
+        let _ = update(&mut state, press(KeyCode::Char('j')));
+        assert_eq!(state.tab_rows[Tab::Algorithms.index()], 1);
+        let _ = update(&mut state, press(KeyCode::Char('G')));
+        assert_eq!(state.tab_rows[Tab::Algorithms.index()], 4);
+        let _ = update(&mut state, press(KeyCode::Char('j')));
+        assert_eq!(
+            state.tab_rows[Tab::Algorithms.index()],
+            4,
+            "clamps at the last row"
+        );
+        let _ = update(&mut state, press(KeyCode::Char('g')));
+        assert_eq!(state.tab_rows[Tab::Algorithms.index()], 0);
+    }
+
+    #[test]
+    fn tui_tabs_summary_selection_survives_tab_switches() {
+        let mut state = dashboard_state();
+        go_to_tab(&mut state, Tab::Algorithms.index());
+        for _ in 0..2 {
+            let _ = update(&mut state, press(KeyCode::Char('j')));
+        }
+        go_to_tab(&mut state, Tab::Files.index());
+        let _ = update(&mut state, press(KeyCode::Char('k')));
+        let _ = update(&mut state, press(KeyCode::Char('j')));
+        go_to_tab(&mut state, Tab::Algorithms.index());
+        assert_eq!(state.tab_rows[Tab::Algorithms.index()], 2, "kept per tab");
+        go_to_tab(&mut state, Tab::Files.index());
+        assert_eq!(state.tab_rows[Tab::Files.index()], 1, "kept per tab");
+    }
+
+    #[test]
+    fn tui_tabs_enter_from_algorithms_jumps_to_filtered_findings() {
+        let mut state = dashboard_state();
+        go_to_tab(&mut state, Tab::Algorithms.index());
+        // Row 0 is the critical group (aggregate sorts worst risk first).
+        let _ = update(&mut state, press(KeyCode::Enter));
+        assert_eq!(state.tab, Tab::Findings.index(), "Enter jumps to Findings");
+        assert_eq!(
+            state.view.filter,
+            ColumnFilter::Algorithm("RSA-1024".to_owned()),
+            "algorithm applied as filter"
+        );
+        assert_eq!(
+            state.view.indices.len(),
+            1,
+            "only the RSA-1024 finding remains"
+        );
+        assert_eq!(
+            state.selected.as_deref(),
+            Some(state.findings()[state.view.indices[0]].finding.id.as_str()),
+            "selection anchors on the filtered row"
+        );
+
+        // Esc unwinds the filter and the table is whole again.
+        let _ = update(&mut state, press(KeyCode::Esc));
+        assert_eq!(state.view.filter, ColumnFilter::None);
+        assert_eq!(state.view.indices.len(), 5);
+    }
+
+    #[test]
+    fn tui_tabs_enter_from_files_filters_to_the_path() {
+        let mut state = dashboard_state();
+        go_to_tab(&mut state, Tab::Files.index());
+        let _ = update(&mut state, press(KeyCode::Char('j')));
+        let _ = update(&mut state, press(KeyCode::Enter));
+        assert_eq!(state.tab, Tab::Findings.index());
+        assert_eq!(
+            state.view.filter,
+            ColumnFilter::Path("src/high.py".to_owned())
+        );
+        assert_eq!(state.view.indices.len(), 1);
+        // The row selection and the column filter combine.
+        let _ = update(&mut state, press(KeyCode::Char('f')));
+        assert_eq!(state.view.risk_filter, RiskFilter::HighPlus);
+        assert_eq!(state.view.indices.len(), 1, "the high row passes both");
+    }
+
+    #[test]
+    fn tui_tabs_enter_is_inert_on_mosca_and_rules() {
+        for tab in [Tab::Mosca, Tab::Rules] {
+            let mut state = dashboard_state();
+            go_to_tab(&mut state, tab.index());
+            let (before_tab, before_filter) = (state.tab, state.view.filter.clone());
+            let _ = update(&mut state, press(KeyCode::Enter));
+            assert_eq!(
+                (state.tab, &state.view.filter),
+                (before_tab, &before_filter),
+                "{tab:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn tui_tabs_esc_prefers_overlays_then_the_filter() {
+        let mut state = dashboard_state();
+        go_to_tab(&mut state, Tab::Algorithms.index());
+        let _ = update(&mut state, press(KeyCode::Enter));
+        assert_ne!(state.view.filter, ColumnFilter::None);
+        // Help overlay first, then the filter survives that Esc.
+        let _ = update(&mut state, press(KeyCode::Char('?')));
+        let _ = update(&mut state, press(KeyCode::Esc));
+        assert_eq!(state.overlay, None, "overlay closed first");
+        assert_ne!(state.view.filter, ColumnFilter::None, "filter still set");
+        let _ = update(&mut state, press(KeyCode::Esc));
+        assert_eq!(
+            state.view.filter,
+            ColumnFilter::None,
+            "then the filter cleared"
+        );
+        let _ = update(&mut state, press(KeyCode::Esc));
+        assert_eq!(
+            state.screen,
+            Screen::Dashboard,
+            "a free Esc changes nothing"
+        );
+    }
+
+    #[test]
+    fn tui_tabs_mosca_j_k_toggle_slider_focus_not_rows() {
+        let mut state = dashboard_state();
+        go_to_tab(&mut state, Tab::Mosca.index());
+        assert_eq!(state.whatif.focus, Slider::ShelfLife);
+        let selected_before = state.selected.clone();
+        let _ = update(&mut state, press(KeyCode::Char('j')));
+        assert_eq!(state.whatif.focus, Slider::MigrationTime);
+        let _ = update(&mut state, press(KeyCode::Char('k')));
+        assert_eq!(state.whatif.focus, Slider::ShelfLife);
+        assert_eq!(
+            state.selected, selected_before,
+            "finding selection untouched"
+        );
+    }
+
+    #[test]
+    fn tui_tabs_slider_keys_step_clamp_and_reset() {
+        let mut state = dashboard_state();
+        go_to_tab(&mut state, Tab::Mosca.index());
+
+        let _ = update(&mut state, press(KeyCode::Right));
+        assert_eq!(state.whatif.shelf_life_years, 1);
+        let _ = update(&mut state, press(KeyCode::Left));
+        let _ = update(&mut state, press(KeyCode::Left));
+        assert_eq!(state.whatif.shelf_life_years, 0, "clamps at auto");
+        assert_eq!(state.whatif_findings, None, "back at default: no slice");
+
+        let _ = update(
+            &mut state,
+            AppEvent::Key(KeyEvent::new(KeyCode::Right, KeyModifiers::SHIFT)),
+        );
+        assert_eq!(state.whatif.shelf_life_years, 5, "shift steps by five");
+        for _ in 0..40 {
+            let _ = update(&mut state, press(KeyCode::Right));
+        }
+        assert_eq!(
+            state.whatif.shelf_life_years,
+            aggregate::MAX_SLIDER_YEARS,
+            "clamps at the top"
+        );
+
+        let _ = update(&mut state, press(KeyCode::Char('0')));
+        assert_eq!(state.whatif.shelf_life_years, 0);
+        assert_eq!(
+            state.whatif_findings, None,
+            "reset drops the adjusted slice"
+        );
+
+        // The focused slider moves; the other one stays.
+        let _ = update(&mut state, press(KeyCode::Char('j'))); // focus X
+        let _ = update(&mut state, press(KeyCode::Right));
+        assert_eq!(state.whatif.migration_time_years, 1);
+        assert_eq!(state.whatif.shelf_life_years, 0);
+        assert!(state.whatif_findings.is_some(), "override active");
+
+        // The keys are inert off the Mosca tab.
+        go_to_tab(&mut state, Tab::Findings.index());
+        let _ = update(&mut state, press(KeyCode::Right));
+        let _ = update(&mut state, press(KeyCode::Char('0')));
+        assert_eq!(
+            state.whatif.migration_time_years, 1,
+            "unchanged on Findings"
+        );
+    }
+
+    #[test]
+    fn tui_tabs_slider_change_rescores_inline() {
+        let mut state = dashboard_state();
+        go_to_tab(&mut state, Tab::Mosca.index());
+        assert_eq!(state.whatif_findings, None, "starts at the scan's numbers");
+
+        let _ = update(&mut state, press(KeyCode::Right));
+        let adjusted = state.whatif_findings.as_ref().expect("rescored slice");
+        assert_eq!(
+            adjusted.len(),
+            state.findings().len(),
+            "slice stays aligned"
+        );
+        for scored in adjusted {
+            if scored.finding.quantum_vulnerable {
+                assert_eq!(scored.risk.shelf_life_years, 1.0, "Y override applied");
+            } else {
+                // The quantum-safe short-circuit ignores overrides, exactly
+                // as in the risk engine.
+                assert_eq!(scored.risk.shelf_life_years, 0.0, "short-circuit kept");
+                assert_eq!(
+                    scored.risk.level,
+                    orion_scan_core::model::RiskLevel::QuantumSafe
+                );
+            }
+        }
+        assert_eq!(
+            adjusted[0].finding.id,
+            state.findings()[0].finding.id,
+            "ids survive the rescore (selection is by id)"
+        );
+    }
+
+    #[test]
+    fn tui_tabs_whatif_recompute_equals_a_direct_score() {
+        use orion_scan_core::model::ScanReport;
+        use orion_scan_core::risk::{RiskOptions, score};
+        use orion_scan_core::rules::RuleSet;
+
+        let rules = RuleSet::embedded().expect("embedded rules");
+        let raw: Vec<orion_scan_core::model::Finding> = (0..50u32)
+            .map(|n| raw_finding(&format!("src/f{n}.py"), n + 1, "RSA", Some(2048)))
+            .collect();
+        let baseline = score(&raw, &rules, &RiskOptions::default());
+
+        let mut report = ScanReport::new("test", "repo");
+        report.files_scanned = 50;
+        report.findings = baseline;
+        let mut state = state_at(Screen::Scanning);
+        let _ = update(
+            &mut state,
+            AppEvent::ScanDone(Box::new(outcome_for_test(report))),
+        );
+        go_to_tab(&mut state, Tab::Mosca.index());
+
+        // Y = 4 on the shelf-life slider, X = 9 on the migration slider.
+        for _ in 0..4 {
+            let _ = update(&mut state, press(KeyCode::Right));
+        }
+        let _ = update(&mut state, press(KeyCode::Char('j')));
+        for _ in 0..9 {
+            let _ = update(&mut state, press(KeyCode::Right));
+        }
+        let expected = score(
+            &raw,
+            &rules,
+            &RiskOptions {
+                shelf_life: Some(4.0),
+                migration_time: Some(9.0),
+            },
+        );
+        let adjusted = state.whatif_findings.as_ref().expect("adjusted slice");
+        assert_eq!(adjusted.len(), expected.len());
+        for (got, want) in adjusted.iter().zip(&expected) {
+            assert_eq!(got.finding.id, want.finding.id);
+            assert_eq!(got.recommendation, want.recommendation);
+            assert_eq!(
+                got.risk.migration_time_years,
+                want.risk.migration_time_years
+            );
+            assert_eq!(got.risk.shelf_life_years, want.risk.shelf_life_years);
+            assert_eq!(
+                got.risk.threat_horizon_years,
+                want.risk.threat_horizon_years
+            );
+            assert_eq!(got.risk.urgency_ratio, want.risk.urgency_ratio);
+            assert_eq!(got.risk.level, want.risk.level);
+        }
+    }
+
+    #[test]
+    fn tui_tabs_whatif_rescores_ten_thousand_findings_fast() {
+        use orion_scan_core::model::ScanReport;
+        use orion_scan_core::risk::{RiskOptions, score};
+        use orion_scan_core::rules::RuleSet;
+        use std::time::Instant;
+
+        let rules = RuleSet::embedded().expect("embedded rules");
+        let raw: Vec<orion_scan_core::model::Finding> = (0..10_000u32)
+            .map(|n| raw_finding(&format!("src/f{n}.py"), n + 1, "RSA", Some(2048)))
+            .collect();
+        let mut report = ScanReport::new("test", "repo");
+        report.findings = score(&raw, &rules, &RiskOptions::default());
+        let mut state = state_at(Screen::Scanning);
+        let _ = update(
+            &mut state,
+            AppEvent::ScanDone(Box::new(outcome_for_test(report))),
+        );
+        go_to_tab(&mut state, Tab::Mosca.index());
+
+        // One slider press re-scores the whole slice inline. Generous bound:
+        // the key must feel instantaneous, a debug build may be much slower.
+        let start = Instant::now();
+        let _ = update(&mut state, press(KeyCode::Right));
+        let elapsed = start.elapsed();
+        assert!(
+            state
+                .whatif_findings
+                .as_ref()
+                .is_some_and(|slice| slice.len() == 10_000)
+        );
+        assert!(
+            elapsed < std::time::Duration::from_millis(500),
+            "10k inline rescore took {elapsed:?}"
+        );
+    }
+
+    #[must_use]
+    fn raw_finding(
+        path: &str,
+        line: u32,
+        algorithm: &str,
+        key_size_bits: Option<u32>,
+    ) -> orion_scan_core::model::Finding {
+        orion_scan_core::model::Finding::new(orion_scan_core::model::FindingSpec {
+            rule_id: "ORION-ASYM-001".to_owned(),
+            path: path.to_owned(),
+            line,
+            column: 1,
+            matched_text: format!("{algorithm} call"),
+            asset_type: AssetType::Algorithm,
+            algorithm: algorithm.to_owned(),
+            family: "asymmetric".to_owned(),
+            key_size_bits,
+            quantum_vulnerable: true,
+            classically_broken: false,
+            confidence: 1.0,
+            language: "python".to_owned(),
+            method: Method::Regex,
+            context: Context::Code,
+        })
+        .expect("test finding must be valid")
     }
 
     #[test]

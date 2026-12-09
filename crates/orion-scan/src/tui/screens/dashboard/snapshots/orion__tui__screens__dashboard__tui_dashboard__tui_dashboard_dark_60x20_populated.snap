@@ -3,7 +3,7 @@ source: crates/orion-scan/src/tui/screens/dashboard/mod.rs
 expression: snapshot(&buffer)
 ---
 {o}rion.  showcase_repo  8 files  1.2s  dark          ? help
- Findings   Algorithms soon   Files soon   Mosca soon   Rule
+ Findings   Algorithms   Files   Mosca   Rules              
  ━━━━━━━━                                                   
 ✖ 16  ▲ 0  ● 8  ◆ 8  ✔ 38                                   
 RISK       ALGORITHM        WHERE                          ┃
@@ -28,10 +28,10 @@ styles:
     1 fg=#4ADE80 bg=#2C2A28
     1 fg=#4CC3FF bg=#2C2A28
    13 fg=#979187 bg=#2C2A28
-   65 fg=#B2ABA0 bg=#2C2A28
-  344 fg=#CCC5B9 bg=#2C2A28
+   26 fg=#B2ABA0 bg=#2C2A28
+  369 fg=#CCC5B9 bg=#2C2A28
    14 fg=#EB5E28 bg=#2C2A28
   127 fg=#FF5D5D bg=#2C2A28
     1 fg=#FF9A3C bg=#2C2A28
     1 fg=#FFD23F bg=#2C2A28
-  574 fg=#FFFCF2 bg=#2C2A28
+  588 fg=#FFFCF2 bg=#2C2A28
