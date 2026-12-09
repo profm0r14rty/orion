@@ -18,7 +18,7 @@ Finds the cryptography quantum computers will break and exports a CycloneDX 1.6 
 <!-- badges:end -->
 
 <!-- commit-graph-strip:begin -->
-<a href="https://github.com/profm0r14rty/orion/commit/c3644afefbcd858e5cdff9f7a2555f6791153673" target="_blank" rel="noopener">
+<a href="https://github.com/profm0r14rty/orion/commit/8db843955c1366befe7cec689c401d29e3ce5b6c" target="_blank" rel="noopener">
 <picture>
 <source media="(max-width: 600px)" srcset="docs/media/commit-graph-compact-narrow.svg" width="390">
 <img src="docs/media/commit-graph-compact.svg" alt="the graph so far" width="840">
@@ -118,7 +118,7 @@ Orion is the free, open-source tier of [Argus](https://meridian-lab-argus.vercel
 ## Built in the open
 
 <!-- commit-graph:begin -->
-<a href="https://github.com/profm0r14rty/orion/commit/c3644afefbcd858e5cdff9f7a2555f6791153673" target="_blank" rel="noopener">
+<a href="https://github.com/profm0r14rty/orion/commit/8db843955c1366befe7cec689c401d29e3ce5b6c" target="_blank" rel="noopener">
 <picture>
 <source media="(max-width: 600px)" srcset="docs/media/commit-graph-narrow.svg" width="390">
 <img src="docs/media/commit-graph.svg" alt="a graph" width="840">
