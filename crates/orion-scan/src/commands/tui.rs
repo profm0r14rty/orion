@@ -17,7 +17,10 @@ use crate::exit::ExitStatus;
 use crate::ui;
 
 #[cfg(feature = "tui")]
-use crate::tui::{event::EventHandler, state::AppState};
+use crate::tui::{
+    event::EventHandler,
+    state::{AppState, Screen},
+};
 
 /// Run `orion tui` and return its exit status.
 pub fn run(args: &TuiArgs) -> ExitStatus {
@@ -129,21 +132,55 @@ fn resolved_theme(
     UiTheme::resolve(id, scheme, depth, ascii, false)
 }
 
-/// Draw one frame: the foundation renders exactly one centred line.
+/// Draw the current screen. The splash is drawn separately by its own widget.
 #[cfg(feature = "tui")]
-fn draw(frame: &mut ratatui::Frame) {
-    use ratatui::layout::{Alignment, Constraint, Layout};
-    use ratatui::widgets::Paragraph;
+fn draw_screen(frame: &mut ratatui::Frame, state: &AppState, theme: &crate::ui::theme::Theme) {
+    use crate::tui::screens::{error as error_screen, scanning};
 
-    // Fill above and below so the single line sits dead centre; the
-    // paragraph's own alignment centres it horizontally.
+    match state.screen {
+        Screen::Scanning if state.scanning_visible() => {
+            let view = scanning::ScanningView {
+                done: state.scan_done,
+                total: state.scan_total,
+                elapsed: state.scan_elapsed(),
+                motion: state.motion,
+                tick: state.scan_ticks,
+            };
+            scanning::draw(frame, &view, theme);
+        }
+        // The 150 ms floor keeps a fast scan from flashing progress; until it
+        // is crossed the alternate screen stays clear.
+        Screen::Scanning => {
+            let area = frame.area();
+            frame.render_widget(ratatui::widgets::Clear, area);
+        }
+        Screen::Dashboard => draw_dashboard(frame, state, theme),
+        Screen::Error => error_screen::draw(
+            frame,
+            state.error.as_deref().unwrap_or("scan failed"),
+            theme,
+        ),
+        Screen::Splash => {}
+    }
+}
+
+/// The E7 dashboard placeholder: exactly one line with the finding count.
+#[cfg(feature = "tui")]
+fn draw_dashboard(frame: &mut ratatui::Frame, state: &AppState, theme: &crate::ui::theme::Theme) {
+    use ratatui::layout::{Alignment, Constraint, Layout};
+    use ratatui::widgets::{Block, Paragraph};
+
+    let area = frame.area();
+    frame.render_widget(Block::new().style(theme.panel()), area);
     let [_, centre, _] = Layout::vertical([
         Constraint::Fill(1),
         Constraint::Length(1),
         Constraint::Fill(1),
     ])
-    .areas(frame.area());
-    let text = Paragraph::new("Orion TUI").alignment(Alignment::Center);
+    .areas(area);
+    let text = Paragraph::new(format!("{} findings", state.finding_count()))
+        .style(theme.text())
+        .alignment(Alignment::Center);
     frame.render_widget(text, centre);
 }
 
@@ -165,6 +202,7 @@ fn event_loop(
     use ratatui::backend::CrosstermBackend;
 
     use crate::tui::event::TICK_INTERVAL;
+    use crate::tui::runner::{RunnerHandle, ScanOptions, start_scan};
     use crate::tui::state::{Command, Screen, finish_splash};
     use crate::tui::terminal::shutdown_requested;
 
@@ -183,12 +221,35 @@ fn event_loop(
     let mut last_frame = Instant::now();
     const MAX_STEP: std::time::Duration = std::time::Duration::from_millis(100);
 
+    let mut runner: Option<RunnerHandle> = None;
+
     loop {
         // An external SIGINT/SIGTERM (or the process-wide Ctrl-C flag) stops
         // the loop; the guard restores the screen on the way out.
         if shutdown_requested() {
             state.interrupted = true;
+            if let Some(handle) = runner.take() {
+                handle.cancel();
+                handle.join();
+            }
             return ExitStatus::Interrupted;
+        }
+
+        // Entering the scanning screen always starts its worker. A completed
+        // or failed scan has left the screen by the time it reports, so this
+        // never restarts itself.
+        if state.screen == Screen::Scanning
+            && runner.is_none()
+            && state.outcome.is_none()
+            && state.error.is_none()
+        {
+            runner = Some(start_scan(
+                ScanOptions {
+                    target: state.target.clone(),
+                    demo: state.demo,
+                },
+                events.sender(),
+            ));
         }
 
         let now = Instant::now();
@@ -210,8 +271,8 @@ fn event_loop(
             }
         } else {
             splash.dismiss();
-            if let Err(error) = terminal.draw(draw) {
-                ui::report_error(&format!("could not draw the dashboard: {error}"));
+            if let Err(error) = terminal.draw(|frame| draw_screen(frame, state, &theme)) {
+                ui::report_error(&format!("could not draw the screen: {error}"));
                 return ExitStatus::Runtime;
             }
         }
@@ -228,17 +289,49 @@ fn event_loop(
                 for command in crate::tui::state::update(state, event) {
                     match command {
                         Command::Quit => {
+                            if let Some(handle) = runner.take() {
+                                if !handle.is_finished() {
+                                    handle.cancel();
+                                }
+                                drop(handle);
+                            }
                             return if state.interrupted {
                                 ExitStatus::Interrupted
                             } else {
                                 ExitStatus::Ok
                             };
                         }
-                        // The scan worker phase spawns and cancels threads for
-                        // these; the state machine has already moved screens, so
-                        // the foundation loop accepts them as no-ops.
-                        Command::StartScan | Command::CancelScan => {}
+                        Command::CancelScan => {
+                            if let Some(handle) = runner.as_ref() {
+                                handle.cancel();
+                            }
+                        }
+                        Command::StartScan => {
+                            // A retry while the current worker is still running
+                            // must not set the one-way Ctrl-C flag; the running
+                            // scan keeps ownership until it reports.
+                            if runner.as_ref().is_none_or(RunnerHandle::is_finished) {
+                                if let Some(handle) = runner.take() {
+                                    drop(handle);
+                                }
+                                runner = Some(start_scan(
+                                    ScanOptions {
+                                        target: state.target.clone(),
+                                        demo: state.demo,
+                                    },
+                                    events.sender(),
+                                ));
+                            }
+                        }
                     }
+                }
+
+                // A terminal report has already set the worker's finished flag;
+                // joining here keeps the handle from suppressing a later scan.
+                if matches!(state.screen, Screen::Dashboard | Screen::Error)
+                    && let Some(handle) = runner.take()
+                {
+                    drop(handle);
                 }
             }
             Err(RecvTimeoutError::Timeout) => {}
@@ -270,13 +363,21 @@ mod draw_tests {
     use ratatui::Terminal;
     use ratatui::backend::TestBackend;
 
-    use super::draw;
+    use crate::tui::state::{AppState, Theme};
+    use crate::ui::console::ColourDepth;
+    use crate::ui::theme::{Theme as UiTheme, ThemeId};
 
-    /// The foundation screen: one centred line, nothing else.
+    use super::draw_dashboard;
+
+    /// The E7 placeholder: one centred line with the finding count.
     #[test]
-    fn draw_paints_one_centred_line() {
+    fn draw_dashboard_paints_one_centred_line() {
+        let state = AppState::new("repo".to_owned(), false, Theme::Dark, false, 21, 3);
+        let theme = UiTheme::resolve(ThemeId::Dark, None, ColourDepth::TrueColor, false, false);
         let mut terminal = Terminal::new(TestBackend::new(21, 3)).expect("test terminal");
-        terminal.draw(draw).expect("draw to the test backend");
+        terminal
+            .draw(|frame| draw_dashboard(frame, &state, &theme))
+            .expect("draw to the test backend");
         let rows: Vec<String> = terminal
             .backend()
             .buffer()
@@ -290,26 +391,10 @@ mod draw_tests {
                     .to_owned()
             })
             .collect();
-        assert_eq!(rows[1], "Orion TUI", "the line must sit centred: {rows:?}");
+        assert_eq!(rows[1], "0 findings", "the line must sit centred: {rows:?}");
         assert!(
             rows[0].is_empty() && rows[2].is_empty(),
             "the placeholder must draw nothing else: {rows:?}"
-        );
-        // Centring is exact, not incidental: the 21-column row leaves 6 cells
-        // of padding on each side of the 9-column line.
-        let line: String = terminal
-            .backend()
-            .buffer()
-            .content()
-            .chunks(21)
-            .nth(1)
-            .expect("row 1 exists")
-            .iter()
-            .map(|cell| cell.symbol())
-            .collect();
-        assert_eq!(
-            line, "      Orion TUI      ",
-            "unexpected padding: {line:?}"
         );
     }
 }

@@ -54,20 +54,20 @@ pub fn run(args: &ScanArgs, quiet: bool) -> ExitStatus {
 
 /// A scan failure plus the exit status it maps to.
 #[derive(Debug)]
-struct Failure {
+pub(crate) struct Failure {
     status: ExitStatus,
     message: String,
 }
 
 impl Failure {
-    fn usage(message: impl Into<String>) -> Self {
+    pub(crate) fn usage(message: impl Into<String>) -> Self {
         Self {
             status: ExitStatus::Usage,
             message: message.into(),
         }
     }
 
-    fn runtime(message: impl Into<String>) -> Self {
+    pub(crate) fn runtime(message: impl Into<String>) -> Self {
         Self {
             status: ExitStatus::Runtime,
             message: message.into(),
@@ -75,7 +75,7 @@ impl Failure {
     }
 
     /// Classify a core error into the CLI exit-code contract.
-    fn from_core(error: &OrionError) -> Self {
+    pub(crate) fn from_core(error: &OrionError) -> Self {
         let status = match &error {
             OrionError::InvalidInput(_) => ExitStatus::Usage,
             OrionError::Io { source, .. } if source.kind() == std::io::ErrorKind::NotFound => {
@@ -88,6 +88,111 @@ impl Failure {
             message: error.to_string(),
         }
     }
+
+    /// The one-line, already printable message. Used by the TUI worker.
+    #[cfg(feature = "tui")]
+    pub(crate) fn message(&self) -> &str {
+        &self.message
+    }
+}
+
+/// Inputs shared by `orion scan` and the TUI before `.orion.toml` is merged.
+///
+/// `exclude` is the command-line value: an empty list means "use the file's
+/// default", matching the CLI precedence. The remaining optional fields follow
+/// the same rule.
+pub(crate) struct ScanInputs {
+    pub(crate) root: PathBuf,
+    pub(crate) label: String,
+    pub(crate) exclude: Vec<String>,
+    pub(crate) max_file_size_mb: Option<u64>,
+    pub(crate) shelf_life: Option<f64>,
+    pub(crate) migration_years: Option<f64>,
+    pub(crate) no_ast: bool,
+    pub(crate) fail_on: Option<FailOn>,
+    pub(crate) compat: Option<Compat>,
+}
+
+/// A prepared scan: the request plus everything later stages need.
+pub(crate) struct ScanSetup {
+    pub(crate) request: ScanRequest,
+    pub(crate) rules: Arc<RuleSet>,
+    pub(crate) risk: RiskOptions,
+    pub(crate) disable: Vec<String>,
+    pub(crate) fail_on: Option<FailOn>,
+    pub(crate) compat: Compat,
+    pub(crate) label: String,
+    pub(crate) rule_count: usize,
+}
+
+/// Merge CLI options with `.orion.toml` and build the scan request.
+///
+/// This is the single place both the `scan` command and the TUI turn options
+/// into a [`ScanRequest`], so the two paths cannot drift. The progress callback
+/// is attached by the caller after this returns.
+pub(crate) fn build_scan(input: ScanInputs) -> Result<ScanSetup, Failure> {
+    let config = config::load(&input.root).map_err(Failure::usage)?;
+    let fail_on = input.fail_on.or(config.fail_on);
+    let compat = input.compat.or(config.compat).unwrap_or(Compat::Ecdat);
+
+    let exclude = if input.exclude.is_empty() {
+        config.exclude
+    } else {
+        input.exclude
+    };
+    let disable = config.disable;
+
+    let max_file_size_mb = input
+        .max_file_size_mb
+        .or(config.max_file_size_mb)
+        .unwrap_or(DEFAULT_MAX_FILE_SIZE_MB);
+    if max_file_size_mb == 0 {
+        return Err(Failure::usage("--max-file-size must be greater than zero"));
+    }
+    let max_file_size = max_file_size_mb
+        .checked_mul(1024 * 1024)
+        .ok_or_else(|| Failure::usage("--max-file-size is too large"))?;
+
+    let shelf_life = years("--shelf-life", input.shelf_life)?;
+    let migration_time = years("--migration-years", input.migration_years)?;
+    let risk = RiskOptions {
+        shelf_life,
+        migration_time,
+    };
+
+    let rules = Arc::new(RuleSet::embedded().map_err(|error| Failure::from_core(&error))?);
+    let scanners: Vec<Arc<dyn Scanner>> = vec![
+        interruptible(Arc::new(RegexScanner::new((*rules).clone()))),
+        interruptible(Arc::new(
+            ManifestScanner::embedded().map_err(|error| Failure::from_core(&error))?,
+        )),
+        interruptible(Arc::new(CertScanner::new())),
+    ];
+    let rule_count = rules
+        .rules()
+        .iter()
+        .filter(|rule| !disable.iter().any(|id| id == &rule.id))
+        .count();
+
+    let request = ScanRequest {
+        root: input.root,
+        walk: WalkOptions::default().with_max_file_size(max_file_size),
+        scanners,
+        ast: !input.no_ast,
+        exclude,
+        progress: None,
+    };
+
+    Ok(ScanSetup {
+        request,
+        rules,
+        risk,
+        disable,
+        fail_on,
+        compat,
+        label: input.label,
+        rule_count,
+    })
 }
 
 fn execute(args: &ScanArgs, quiet: bool) -> Result<ExitStatus, Failure> {
@@ -112,61 +217,23 @@ fn execute(args: &ScanArgs, quiet: bool) -> Result<ExitStatus, Failure> {
         (root, args.target.clone(), None)
     };
 
-    let config = config::load(&root).map_err(Failure::usage)?;
-    let fail_on = args.fail_on.or(config.fail_on);
-    let compat = args.compat.or(config.compat).unwrap_or(Compat::Ecdat);
-
-    let exclude = if args.exclude.is_empty() {
-        config.exclude
-    } else {
-        args.exclude.clone()
-    };
-    let disable = config.disable;
-
-    let max_file_size_mb = args
-        .max_file_size
-        .or(config.max_file_size_mb)
-        .unwrap_or(DEFAULT_MAX_FILE_SIZE_MB);
-    if max_file_size_mb == 0 {
-        return Err(Failure::usage("--max-file-size must be greater than zero"));
-    }
-    let max_file_size = max_file_size_mb
-        .checked_mul(1024 * 1024)
-        .ok_or_else(|| Failure::usage("--max-file-size is too large"))?;
-
-    let shelf_life = years("--shelf-life", args.shelf_life)?;
-    let migration_time = years("--migration-years", args.migration_years)?;
-    let risk_options = RiskOptions {
-        shelf_life,
-        migration_time,
-    };
-
-    let rules = RuleSet::embedded().map_err(|error| Failure::from_core(&error))?;
-    let scanners: Vec<Arc<dyn Scanner>> = vec![
-        interruptible(Arc::new(RegexScanner::new(rules.clone()))),
-        interruptible(Arc::new(
-            ManifestScanner::embedded().map_err(|error| Failure::from_core(&error))?,
-        )),
-        interruptible(Arc::new(CertScanner::new())),
-    ];
-    let rule_count = rules
-        .rules()
-        .iter()
-        .filter(|rule| !disable.iter().any(|id| id == &rule.id))
-        .count();
-
-    let progress = ProgressReporter::start(quiet, args.no_progress, &label);
-    let request = ScanRequest {
+    let mut setup = build_scan(ScanInputs {
         root,
-        walk: WalkOptions::default().with_max_file_size(max_file_size),
-        scanners,
-        ast: !args.no_ast,
-        exclude,
-        progress: Some(progress.callback()),
-    };
+        label,
+        exclude: args.exclude.clone(),
+        max_file_size_mb: args.max_file_size,
+        shelf_life: args.shelf_life,
+        migration_years: args.migration_years,
+        no_ast: args.no_ast,
+        fail_on: args.fail_on,
+        compat: args.compat,
+    })?;
+
+    let progress = ProgressReporter::start(quiet, args.no_progress, &setup.label);
+    setup.request.progress = Some(progress.callback());
 
     let started = Instant::now();
-    let scanned = match scan(&request) {
+    let scanned = match scan(&setup.request) {
         Ok(scanned) => scanned,
         Err(error) => {
             progress.abort();
@@ -195,12 +262,12 @@ fn execute(args: &ScanArgs, quiet: bool) -> Result<ExitStatus, Failure> {
     }
 
     let mut findings = scanned.findings;
-    if !disable.is_empty() {
-        findings.retain(|finding| !disable.iter().any(|id| id == &finding.rule_id));
+    if !setup.disable.is_empty() {
+        findings.retain(|finding| !setup.disable.iter().any(|id| id == &finding.rule_id));
     }
-    let mut scored = score(&findings, &rules, &risk_options);
+    let mut scored = score(&findings, &setup.rules, &setup.risk);
 
-    let mut report = ScanReport::new(orion_scan_core::VERSION, label);
+    let mut report = ScanReport::new(orion_scan_core::VERSION, &setup.label);
     report.files_scanned = scanned.files_scanned;
     report.findings = std::mem::take(&mut scored);
     sort_findings(&mut report);
@@ -211,7 +278,7 @@ fn execute(args: &ScanArgs, quiet: bool) -> Result<ExitStatus, Failure> {
         ascii: env.ascii || !cfg!(unix),
         detail: args.detail,
         limit: args.limit,
-        fail_on,
+        fail_on: setup.fail_on,
         hints: ui::footer::should_print_hint(
             args.format,
             std::io::stderr().is_terminal(),
@@ -219,10 +286,10 @@ fn execute(args: &ScanArgs, quiet: bool) -> Result<ExitStatus, Failure> {
             &env,
         ),
         duration,
-        rule_count,
+        rule_count: setup.rule_count,
     };
 
-    let payload = render(args.format, &report, &options, compat)?;
+    let payload = render(args.format, &report, &options, setup.compat)?;
     if crate::exit::interrupted() {
         return Ok(ExitStatus::Interrupted);
     }
@@ -233,11 +300,11 @@ fn execute(args: &ScanArgs, quiet: bool) -> Result<ExitStatus, Failure> {
         Out::status(&line);
     }
 
-    Ok(exit_status(&report, fail_on))
+    Ok(exit_status(&report, setup.fail_on))
 }
 
 /// Confirm a local target exists, mapping a missing path to a usage error.
-fn check_local_target(root: &Path) -> Result<(), Failure> {
+pub(crate) fn check_local_target(root: &Path) -> Result<(), Failure> {
     match fs::metadata(root) {
         Ok(_) => Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(Failure::usage(format!(

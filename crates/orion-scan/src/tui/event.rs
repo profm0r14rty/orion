@@ -2,8 +2,8 @@
 //!
 //! Deliberately not async: one thread polls crossterm with the tick interval
 //! as its timeout, translating terminal input into [`AppEvent`]s and sending a
-//! [`AppEvent::Tick`] whenever it wakes with nothing to read. Workers (the scan
-//! thread in a later phase) push [`AppEvent::ScanProgress`],
+//! [`AppEvent::Tick`] whenever it wakes with nothing to read. The scan worker
+//! ([`crate::tui::runner`]) pushes [`AppEvent::ScanProgress`],
 //! [`AppEvent::ScanDone`] or [`AppEvent::ScanFailed`] through the cloneable
 //! [`std::sync::mpsc::SyncSender`] from [`EventHandler::sender`]. The queue is
 //! bounded: a flooded producer drops events instead of growing memory, and
@@ -45,8 +45,8 @@ pub enum AppEvent {
     Tick,
     /// A running scan counted `done` files of `total`.
     ScanProgress { done: u64, total: u64 },
-    /// The scan worker finished successfully.
-    ScanDone,
+    /// The scan worker finished successfully, carrying the scored outcome.
+    ScanDone(Box<crate::tui::runner::Outcome>),
     /// The scan worker stopped with a one-line, already printable message.
     ScanFailed(String),
 }
@@ -246,7 +246,7 @@ mod tests {
         let handler = EventHandler::channel_only(2);
         let sender = handler.sender();
         sender
-            .try_send(AppEvent::ScanDone)
+            .try_send(AppEvent::ScanProgress { done: 1, total: 2 })
             .expect("the first event fits");
         sender
             .try_send(AppEvent::Tick)

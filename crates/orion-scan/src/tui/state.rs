@@ -7,10 +7,14 @@
 //! Rendering and worker plumbing consume the state and commands; they never
 //! branch on input themselves.
 
+use std::time::Duration;
+
 use crossterm::event::{KeyEvent, KeyModifiers};
 
-use crate::tui::event::AppEvent;
+use crate::tui::event::{AppEvent, TICK_INTERVAL};
 use crate::tui::keymap::{self, Action};
+use crate::tui::runner::Outcome;
+use crate::ui::sanitize::safe_display;
 
 /// The screens of the foundation state machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,7 +25,13 @@ pub enum Screen {
     Scanning,
     /// The results dashboard: tabs, filters, export.
     Dashboard,
+    /// The scan failed and the error panel owns the screen.
+    Error,
 }
+
+/// How long a scan must run before the progress screen replaces the launch
+/// frame. Counted in ticks, never by reading a clock from this module.
+pub const SCAN_REVEAL_AFTER: Duration = Duration::from_millis(150);
 
 /// A modal drawn on top of the current screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,6 +103,10 @@ pub struct AppState {
     pub scan_done: u64,
     /// Files the running scan expects, when known.
     pub scan_total: u64,
+    /// Ticks elapsed since the current scan began.
+    pub scan_ticks: u64,
+    /// The completed scan, retained for the dashboard.
+    pub outcome: Option<Box<Outcome>>,
     /// The last scan failure message, shown by the error panel.
     pub error: Option<String>,
     /// Set when the session ends by interrupt (Ctrl-C or signal) rather than
@@ -133,9 +147,35 @@ impl AppState {
             overlay: None,
             scan_done: 0,
             scan_total: 0,
+            scan_ticks: 0,
+            outcome: None,
             error: None,
             interrupted: false,
         }
+    }
+
+    /// Whether the progress view has been on screen long enough to show.
+    ///
+    /// Time is measured by the tick counter, not a wall clock, so the rule is
+    /// deterministic in tests: four 33 ms ticks are still below 150 ms and the
+    /// fifth crosses it.
+    #[must_use]
+    pub fn scanning_visible(&self) -> bool {
+        self.screen == Screen::Scanning && self.scan_elapsed() > SCAN_REVEAL_AFTER
+    }
+
+    /// Elapsed time of the current scan, derived from the tick counter.
+    #[must_use]
+    pub fn scan_elapsed(&self) -> Duration {
+        TICK_INTERVAL.saturating_mul(u32::try_from(self.scan_ticks).unwrap_or(u32::MAX))
+    }
+
+    /// Findings in the completed scan, or zero before one arrives.
+    #[must_use]
+    pub fn finding_count(&self) -> usize {
+        self.outcome
+            .as_ref()
+            .map_or(0, |outcome| outcome.finding_count())
     }
 }
 
@@ -173,7 +213,12 @@ pub fn update(state: &mut AppState, event: AppEvent) -> Vec<Command> {
             state.height = rows;
             Vec::new()
         }
-        AppEvent::Tick => Vec::new(),
+        AppEvent::Tick => {
+            if state.screen == Screen::Scanning {
+                state.scan_ticks = state.scan_ticks.saturating_add(1);
+            }
+            Vec::new()
+        }
         AppEvent::ScanProgress { done, total } => {
             if state.screen == Screen::Scanning {
                 state.scan_done = done;
@@ -181,8 +226,9 @@ pub fn update(state: &mut AppState, event: AppEvent) -> Vec<Command> {
             }
             Vec::new()
         }
-        AppEvent::ScanDone => {
+        AppEvent::ScanDone(outcome) => {
             if state.screen == Screen::Scanning {
+                state.outcome = Some(outcome);
                 state.screen = Screen::Dashboard;
                 state.error = None;
                 state.tab = 0;
@@ -191,7 +237,8 @@ pub fn update(state: &mut AppState, event: AppEvent) -> Vec<Command> {
         }
         AppEvent::ScanFailed(message) => {
             if state.screen == Screen::Scanning {
-                state.error = Some(message);
+                state.screen = Screen::Error;
+                state.error = Some(safe_display(&message));
             }
             Vec::new()
         }
@@ -215,7 +262,9 @@ pub fn finish_splash(state: &mut AppState) {
 fn apply_action(state: &mut AppState, action: Action, key: &KeyEvent) -> Vec<Command> {
     match action {
         Action::Quit => {
-            if key.modifiers.contains(KeyModifiers::CONTROL) {
+            // Ctrl-C always interrupts; leaving a live scan, even with `q`,
+            // has the same meaning so the process reports 130.
+            if key.modifiers.contains(KeyModifiers::CONTROL) || state.screen == Screen::Scanning {
                 state.interrupted = true;
             }
             vec![Command::Quit]
@@ -232,10 +281,10 @@ fn apply_action(state: &mut AppState, action: Action, key: &KeyEvent) -> Vec<Com
         }
         Action::CancelScan => {
             if state.screen == Screen::Scanning {
-                state.screen = Screen::Splash;
-                reset_scan(state);
+                state.interrupted = true;
+                return vec![Command::CancelScan, Command::Quit];
             }
-            vec![Command::CancelScan]
+            Vec::new()
         }
         Action::RetryScan => {
             if state.screen == Screen::Scanning {
@@ -298,6 +347,8 @@ fn begin_scan(state: &mut AppState) {
 fn reset_scan(state: &mut AppState) {
     state.scan_done = 0;
     state.scan_total = 0;
+    state.scan_ticks = 0;
+    state.outcome = None;
     state.error = None;
     state.overlay = None;
 }
@@ -306,7 +357,9 @@ fn reset_scan(state: &mut AppState) {
 mod tests {
     use super::*;
     use crossterm::event::KeyCode;
-    use orion_scan_core::model::RiskLevel;
+    use orion_scan_core::model::{RiskLevel, ScanReport};
+
+    use crate::tui::runner::outcome_for_test;
 
     fn state_at(screen: Screen) -> AppState {
         AppState::new("repo".to_string(), false, Theme::Auto, true, 100, 30).with_screen(screen)
@@ -330,14 +383,23 @@ mod tests {
 
     #[test]
     fn q_quits_from_every_screen() {
-        for screen in [Screen::Splash, Screen::Scanning, Screen::Dashboard] {
+        for screen in [
+            Screen::Splash,
+            Screen::Scanning,
+            Screen::Dashboard,
+            Screen::Error,
+        ] {
             let mut state = state_at(screen);
             assert_eq!(
                 update(&mut state, press(KeyCode::Char('q'))),
                 vec![Command::Quit],
                 "q must quit on {screen:?}"
             );
-            assert!(!state.interrupted, "q is a plain quit, not an interrupt");
+            assert_eq!(
+                state.interrupted,
+                screen == Screen::Scanning,
+                "only quitting a live scan is an interrupt"
+            );
         }
     }
 
@@ -447,15 +509,37 @@ mod tests {
     }
 
     #[test]
-    fn esc_while_scanning_cancels_and_returns_to_the_splash() {
+    fn esc_while_scanning_cancels_and_quits_with_an_interrupt() {
         let mut state = state_at(Screen::Scanning);
         let _ = update(&mut state, AppEvent::ScanProgress { done: 3, total: 10 });
         assert_eq!(
             update(&mut state, press(KeyCode::Esc)),
-            vec![Command::CancelScan]
+            vec![Command::CancelScan, Command::Quit]
         );
-        assert_eq!(state.screen, Screen::Splash);
-        assert_eq!(state.scan_done, 0, "cancelling clears the counters");
+        assert!(state.interrupted, "cancelling exits 130 like Ctrl-C");
+    }
+
+    #[test]
+    fn scanning_view_waits_for_more_than_150_ms_of_ticks() {
+        let mut state = state_at(Screen::Scanning);
+        assert!(!state.scanning_visible(), "nothing is shown before a tick");
+
+        for _ in 0..4 {
+            let _ = update(&mut state, AppEvent::Tick);
+        }
+        assert_eq!(state.scan_elapsed(), Duration::from_millis(132));
+        assert!(!state.scanning_visible(), "132 ms is still below the floor");
+
+        let _ = update(&mut state, AppEvent::Tick);
+        assert_eq!(state.scan_elapsed(), Duration::from_millis(165));
+        assert!(state.scanning_visible(), "165 ms crosses the 150 ms floor");
+
+        let mut idle = state_at(Screen::Dashboard);
+        for _ in 0..10 {
+            let _ = update(&mut idle, AppEvent::Tick);
+        }
+        assert_eq!(idle.scan_ticks, 0, "ticks only count while scanning");
+        assert!(!idle.scanning_visible());
     }
 
     #[test]
@@ -470,10 +554,12 @@ mod tests {
     }
 
     #[test]
-    fn scan_done_lands_on_the_dashboard_and_failed_keeps_the_error() {
+    fn scan_done_lands_on_the_dashboard_and_failed_opens_the_error_screen() {
         let mut state = state_at(Screen::Scanning);
-        let _ = update(&mut state, AppEvent::ScanDone);
+        let outcome = outcome_for_test(ScanReport::new("test", "repo"));
+        let _ = update(&mut state, AppEvent::ScanDone(Box::new(outcome)));
         assert_eq!(state.screen, Screen::Dashboard);
+        assert_eq!(state.finding_count(), 0);
 
         let mut failed = state_at(Screen::Scanning);
         let _ = update(
@@ -481,27 +567,29 @@ mod tests {
             AppEvent::ScanFailed("permission denied".to_string()),
         );
         assert_eq!(failed.error.as_deref(), Some("permission denied"));
-        assert_eq!(
-            failed.screen,
-            Screen::Scanning,
-            "the error panel lives on the scan screen"
-        );
+        assert_eq!(failed.screen, Screen::Error);
 
-        // r retries from the error panel.
-        assert_eq!(
-            update(&mut failed, press(KeyCode::Char('r'))),
-            vec![Command::StartScan]
+        let mut hostile = state_at(Screen::Scanning);
+        let _ = update(
+            &mut hostile,
+            AppEvent::ScanFailed("bad \u{1b}[31mpath".to_string()),
         );
-        assert_eq!(failed.error, None);
-        // b goes back to the splash.
-        assert!(update(&mut failed, press(KeyCode::Char('b'))).is_empty());
-        assert_eq!(failed.screen, Screen::Splash);
+        let message = hostile.error.as_deref().expect("error message");
+        assert!(
+            !message.contains('\u{1b}'),
+            "raw escape survived: {message:?}"
+        );
+        assert!(
+            message.contains("^["),
+            "escape must be visible: {message:?}"
+        );
     }
 
     #[test]
     fn scan_events_on_other_screens_are_inert() {
         let mut state = state_at(Screen::Splash);
-        let _ = update(&mut state, AppEvent::ScanDone);
+        let outcome = outcome_for_test(ScanReport::new("test", "repo"));
+        let _ = update(&mut state, AppEvent::ScanDone(Box::new(outcome)));
         assert_eq!(state.screen, Screen::Splash);
         assert_eq!(state.error, None);
     }

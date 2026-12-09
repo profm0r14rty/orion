@@ -70,6 +70,8 @@ pub enum Scope {
     Scanning,
     /// The results dashboard.
     Dashboard,
+    /// The scan error panel. Only the global bindings apply.
+    Error,
 }
 
 /// One physical key plus the modifiers it must be pressed with (Shift is
@@ -298,6 +300,7 @@ pub fn action_for(screen: Screen, key: &KeyEvent) -> Option<Action> {
         Screen::Splash => Scope::Splash,
         Screen::Scanning => Scope::Scanning,
         Screen::Dashboard => Scope::Dashboard,
+        Screen::Error => Scope::Error,
     };
     let modifiers = key.modifiers - KeyModifiers::SHIFT;
     let matches =
@@ -323,7 +326,12 @@ mod tests {
 
     #[test]
     fn quit_and_help_are_bound_on_every_screen() {
-        for screen in [Screen::Splash, Screen::Scanning, Screen::Dashboard] {
+        for screen in [
+            Screen::Splash,
+            Screen::Scanning,
+            Screen::Dashboard,
+            Screen::Error,
+        ] {
             assert_eq!(
                 action_for(screen, &press(KeyCode::Char('q'), KeyModifiers::NONE)),
                 Some(Action::Quit),
@@ -426,7 +434,12 @@ mod tests {
 
     #[test]
     fn unbound_keys_are_ignored() {
-        for screen in [Screen::Splash, Screen::Scanning, Screen::Dashboard] {
+        for screen in [
+            Screen::Splash,
+            Screen::Scanning,
+            Screen::Dashboard,
+            Screen::Error,
+        ] {
             for code in [
                 KeyCode::Char('z'),
                 KeyCode::Char('x'),

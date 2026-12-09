@@ -51,15 +51,31 @@ static INTERRUPTED: AtomicBool = AtomicBool::new(false);
 ///
 /// Returns the platform handler error when a handler cannot be installed.
 pub fn install_ctrl_c() -> Result<(), ctrlc::Error> {
-    ctrlc::set_handler(|| {
-        INTERRUPTED.store(true, Ordering::SeqCst);
-    })
+    ctrlc::set_handler(request_interrupt)
+}
+
+/// Set the cooperative interrupt flag.
+///
+/// The Ctrl-C handler calls this, and so does the TUI's cancel action, so both
+/// paths stop long-running work through exactly the same flag and the process
+/// exits with [`ExitStatus::Interrupted`] either way.
+pub fn request_interrupt() {
+    INTERRUPTED.store(true, Ordering::SeqCst);
 }
 
 /// Whether Ctrl-C has been received since the process started.
 #[must_use]
 pub fn interrupted() -> bool {
     INTERRUPTED.load(Ordering::SeqCst)
+}
+
+/// Clear the interrupt flag for an isolated unit test.
+///
+/// The flag is process-wide by design; nextest runs every test in its own
+/// process, so only the in-process `cargo test` fallback needs this.
+#[cfg(all(test, feature = "tui"))]
+pub(crate) fn reset_interrupt() {
+    INTERRUPTED.store(false, Ordering::SeqCst);
 }
 
 #[cfg(test)]

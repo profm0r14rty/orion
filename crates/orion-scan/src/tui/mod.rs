@@ -5,14 +5,17 @@
 //! [`terminal`] enters and restores the alternate screen, [`event`] pumps input
 //! and ticks, [`keymap`] holds the binding table, [`logo`] renders the embedded
 //! lockup, [`fx`] wraps the animation effects, [`splash`] plays the launch
-//! timeline, and [`state`] is the pure behaviour everything flows through.
-//! Everything that is not the rendered screen still goes through
+//! timeline, [`runner`] scans on a worker thread, [`screens`] draws the
+//! non-splash views, and [`state`] is the pure behaviour everything flows
+//! through. Everything that is not the rendered screen still goes through
 //! [`crate::ui`].
 
 pub mod event;
 pub mod fx;
 pub mod keymap;
 pub mod logo;
+pub mod runner;
+pub mod screens;
 pub mod splash;
 pub mod state;
 pub mod terminal;
