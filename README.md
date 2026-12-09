@@ -33,7 +33,7 @@
 <!-- badges:end -->
 
 <!-- commit-graph-strip:begin -->
-<a href="https://github.com/profm0r14rty/orion/commit/994f9d83eb686df7d0501984d733e30a8ae82cb8" target="_blank" rel="noopener">
+<a href="https://github.com/profm0r14rty/orion/commit/426936bf03c99190b7b0e7a3b32ebf9c39ada7cb" target="_blank" rel="noopener">
 <picture>
 <source media="(max-width: 600px)" srcset="docs/media/commit-graph-compact-narrow.svg" width="390">
 <img src="docs/media/commit-graph-compact.svg" alt="the graph so far" width="840">
@@ -251,7 +251,7 @@ No. Orion is a complete standalone scanner with no license checks. Argus is opti
 ## Built in the open
 
 <!-- commit-graph:begin -->
-<a href="https://github.com/profm0r14rty/orion/commit/994f9d83eb686df7d0501984d733e30a8ae82cb8" target="_blank" rel="noopener">
+<a href="https://github.com/profm0r14rty/orion/commit/426936bf03c99190b7b0e7a3b32ebf9c39ada7cb" target="_blank" rel="noopener">
 <picture>
 <source media="(max-width: 600px)" srcset="docs/media/commit-graph-narrow.svg" width="390">
 <img src="docs/media/commit-graph.svg" alt="Commit history of the Orion repository from the first ECDAT commit to today" width="840">
