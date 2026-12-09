@@ -21,6 +21,16 @@ Detection rules are data, one TOML file per algorithm family under
 identifier policy are in [docs/RULES.md](docs/RULES.md). Every rule needs at
 least one positive and one negative test snippet.
 
+## Changing the README graph or its configuration
+
+The README embeds a generated commit-graph card whose configuration lives in
+`docs/readme-config.toml`, and the rules that keep the card, its configuration
+and the committed history consistent are in
+[docs/dev/commit-graph.md](docs/dev/commit-graph.md). Read that file before
+editing `[commit_graph]` or publishing a rewritten history. It names the
+command that satisfies each invariant, from regenerating the card to publishing
+it.
+
 ## Pull requests
 
 Keep one logical change per pull request, run the commands above, and describe
