@@ -1,0 +1,46 @@
+[build-system]
+requires = ["maturin>=1.16,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "orion-scan"
+# The version comes from the Cargo workspace through maturin, which normalises
+# a Cargo version such as 0.1.0-dev to the PEP 440 form 0.1.0.dev0. A release
+# therefore only bumps [workspace.package].version in the root Cargo.toml.
+dynamic = ["version"]
+description = "Offline scanner for quantum-vulnerable cryptography with CycloneDX 1.6 CBOM output"
+readme = { text = """
+Orion finds quantum-vulnerable cryptography in source code and configuration,
+scores every finding with Mosca's inequality, and emits a CycloneDX 1.6 CBOM.
+It runs fully offline and ships as a single native binary.
+
+This package installs the `orion` command. Run `orion --help`, `orion demo`,
+`orion scan <path>` or `orion tui`.
+""", content-type = "text/markdown" }
+license = "MIT OR Apache-2.0"
+authors = [{ name = "Pratyay Mukherjee" }]
+keywords = ["post-quantum", "cbom", "cryptography", "security", "scanner"]
+classifiers = [
+    "Environment :: Console",
+    "Topic :: Security :: Cryptography",
+    "Topic :: Software Development :: Quality Assurance",
+    "Programming Language :: Rust",
+]
+requires-python = ">=3.8"
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/profm0r14rty/orion"
+Repository = "https://github.com/profm0r14rty/orion"
+Documentation = "https://github.com/profm0r14rty/orion/wiki"
+Changelog = "https://github.com/profm0r14rty/orion/blob/main/docs/CHANGELOG.md"
+
+[tool.maturin]
+# A pure Rust binary: the wheel carries the `orion` executable, and installing
+# the wheel puts it on PATH. No Python extension module is built.
+bindings = "bin"
+manifest-path = "../../crates/orion-scan/Cargo.toml"
+strip = true
+# The Cargo workspace, not this directory, is the root of the sdist, so copy
+# the build configuration next to the workspace manifest.
+include = [{ path = "pyproject.toml", format = "sdist" }]

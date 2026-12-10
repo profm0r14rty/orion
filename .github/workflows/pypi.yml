@@ -1,0 +1,236 @@
+# Build the `orion-scan` Python wheels from the Rust binary and publish them to
+# PyPI with trusted publishing (OIDC): there is no API token anywhere.
+#
+# The workflow runs only for a version tag. Every job checks out the same tag,
+# maturin reads the version from the Cargo workspace, and the tag is refused
+# unless it is vMAJOR.MINOR.PATCH and matches [workspace.package].version, so a
+# wheel can never carry a version that differs from `orion --version`.
+name: PyPI
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pypi-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # Must stay in step with the lower bound in packaging/pypi/pyproject.toml.
+  MATURIN_VERSION: v1.16.0
+  PYTHON_VERSION: "3.x"
+
+jobs:
+  version:
+    name: validate version tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7 # pinact: pin to commit SHA
+      - name: Require vMAJOR.MINOR.PATCH and a matching Cargo version
+        id: check
+        run: |
+          set -eu
+          tag="${GITHUB_REF_NAME}"
+          version="${tag#v}"
+          if ! grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' <<<"$version"; then
+            printf 'error: %s is not a version tag (expected vMAJOR.MINOR.PATCH)\n' "$tag" >&2
+            exit 1
+          fi
+          cargo_version=$(
+            awk '
+              /^\[workspace\.package\]/ { section = 1; next }
+              /^\[/ { section = 0 }
+              section && /^[[:space:]]*version[[:space:]]*=/ {
+                line = $0
+                sub(/^[^"]*"/, "", line)
+                sub(/".*$/, "", line)
+                print line
+                exit
+              }
+            ' Cargo.toml
+          )
+          if [ "$cargo_version" != "$version" ]; then
+            printf 'error: tag %s does not match [workspace.package].version %s\n' \
+              "$tag" "$cargo_version" >&2
+            exit 1
+          fi
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+
+  linux:
+    name: manylinux (${{ matrix.target }})
+    needs: version
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - x86_64-unknown-linux-gnu
+          - aarch64-unknown-linux-gnu
+    steps:
+      - uses: actions/checkout@v7 # pinact: pin to commit SHA
+      - uses: actions/setup-python@v6 # pinact: pin to commit SHA
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Build wheel
+        uses: PyO3/maturin-action@v1 # pinact: pin to commit SHA
+        with:
+          maturin-version: ${{ env.MATURIN_VERSION }}
+          rust-toolchain: "1.99.1"
+          target: ${{ matrix.target }}
+          manylinux: "2_28"
+          working-directory: packaging/pypi
+          args: --release --locked --out dist --compatibility pypi
+      - uses: actions/upload-artifact@v7 # pinact: pin to commit SHA
+        with:
+          name: wheel-linux-${{ matrix.target }}
+          path: packaging/pypi/dist/*.whl
+          if-no-files-found: error
+
+  musllinux:
+    name: musllinux (${{ matrix.target }})
+    needs: version
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - x86_64-unknown-linux-musl
+          - aarch64-unknown-linux-musl
+    steps:
+      - uses: actions/checkout@v7 # pinact: pin to commit SHA
+      - uses: actions/setup-python@v6 # pinact: pin to commit SHA
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Build wheel
+        uses: PyO3/maturin-action@v1 # pinact: pin to commit SHA
+        with:
+          maturin-version: ${{ env.MATURIN_VERSION }}
+          rust-toolchain: "1.99.1"
+          target: ${{ matrix.target }}
+          manylinux: musllinux_1_2
+          working-directory: packaging/pypi
+          args: --release --locked --out dist --compatibility pypi
+      - uses: actions/upload-artifact@v7 # pinact: pin to commit SHA
+        with:
+          name: wheel-musllinux-${{ matrix.target }}
+          path: packaging/pypi/dist/*.whl
+          if-no-files-found: error
+
+  macos:
+    name: macOS (${{ matrix.target }})
+    needs: version
+    runs-on: macos-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - x86_64-apple-darwin
+          - aarch64-apple-darwin
+    steps:
+      - uses: actions/checkout@v7 # pinact: pin to commit SHA
+      - uses: actions/setup-python@v6 # pinact: pin to commit SHA
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Build wheel
+        uses: PyO3/maturin-action@v1 # pinact: pin to commit SHA
+        with:
+          maturin-version: ${{ env.MATURIN_VERSION }}
+          rust-toolchain: "1.99.1"
+          target: ${{ matrix.target }}
+          working-directory: packaging/pypi
+          args: --release --locked --out dist --compatibility pypi
+      - uses: actions/upload-artifact@v7 # pinact: pin to commit SHA
+        with:
+          name: wheel-macos-${{ matrix.target }}
+          path: packaging/pypi/dist/*.whl
+          if-no-files-found: error
+
+  windows:
+    name: Windows (x86_64)
+    needs: version
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7 # pinact: pin to commit SHA
+      - uses: actions/setup-python@v6 # pinact: pin to commit SHA
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Build wheel
+        uses: PyO3/maturin-action@v1 # pinact: pin to commit SHA
+        with:
+          maturin-version: ${{ env.MATURIN_VERSION }}
+          rust-toolchain: "1.99.1"
+          target: x86_64-pc-windows-msvc
+          working-directory: packaging/pypi
+          args: --release --locked --out dist --compatibility pypi
+      - uses: actions/upload-artifact@v7 # pinact: pin to commit SHA
+        with:
+          name: wheel-windows-x86_64
+          path: packaging/pypi/dist/*.whl
+          if-no-files-found: error
+
+  sdist:
+    name: sdist
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7 # pinact: pin to commit SHA
+      - uses: actions/setup-python@v6 # pinact: pin to commit SHA
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Build sdist
+        uses: PyO3/maturin-action@v1 # pinact: pin to commit SHA
+        with:
+          maturin-version: ${{ env.MATURIN_VERSION }}
+          rust-toolchain: "1.99.1"
+          command: sdist
+          working-directory: packaging/pypi
+          args: --out dist
+      - uses: actions/upload-artifact@v7 # pinact: pin to commit SHA
+        with:
+          name: sdist
+          path: packaging/pypi/dist/*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    name: publish to PyPI
+    needs:
+      - version
+      - linux
+      - musllinux
+      - macos
+      - windows
+      - sdist
+    # Trusted publishing only: the job exchanges a short-lived OIDC token for
+    # upload rights, so no password or API token exists in this repository.
+    # The environment name must match the trusted publisher configured on PyPI.
+    environment: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8 # pinact: pin to commit SHA
+        with:
+          pattern: wheel-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@v8 # pinact: pin to commit SHA
+        with:
+          name: sdist
+          path: dist
+      - name: Publish
+        uses: pypa/gh-action-pypi-publish@release/v1 # pinact: pin to commit SHA
+        with:
+          packages-dir: dist

@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ecdat"
+version = "0.4.0"
+description = "Compatibility shim: ECDAT is now Orion"
+readme = { text = """
+`ecdat` is a compatibility shim. The Enterprise Cryptographic Discovery and
+Analysis Tool is now **Orion**, a native offline scanner. Running this command
+prints a migration notice and exits with status 2; it never scans anything.
+""", content-type = "text/markdown" }
+license = "MIT OR Apache-2.0"
+authors = [{ name = "Pratyay Mukherjee" }]
+requires-python = ">=3.8"
+dependencies = []
+classifiers = [
+    "Environment :: Console",
+    "Topic :: Security :: Cryptography",
+    "Programming Language :: Python :: 3",
+]
+
+[project.urls]
+Homepage = "https://github.com/profm0r14rty/orion"
+Repository = "https://github.com/profm0r14rty/orion"
+Documentation = "https://github.com/profm0r14rty/orion/wiki"
+
+[project.scripts]
+ecdat = "ecdat:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
