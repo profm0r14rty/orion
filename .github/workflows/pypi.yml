@@ -3,8 +3,15 @@
 #
 # The workflow runs only for a version tag. Every job checks out the same tag,
 # maturin reads the version from the Cargo workspace, and the tag is refused
-# unless it is vMAJOR.MINOR.PATCH and matches [workspace.package].version, so a
+# unless it is vMAJOR.MINOR.PATCH, optionally followed by a prerelease suffix,
+# and matches [workspace.package].version, so a
 # wheel can never carry a version that differs from `orion --version`.
+#
+# Rule: a tag with a prerelease suffix (v0.1.0-rc.1) still builds every wheel
+# and the sdist so the candidate can be installed and tested, but it never
+# publishes. PyPI refuses to reuse a version number, so publishing a candidate
+# would permanently burn the final version. Only a final tag, whose name has no
+# "-", runs the publish job.
 name: PyPI
 
 on:
@@ -33,14 +40,16 @@ jobs:
       version: ${{ steps.check.outputs.version }}
     steps:
       - uses: actions/checkout@v7 # pinact: pin to commit SHA
-      - name: Require vMAJOR.MINOR.PATCH and a matching Cargo version
+      - name: Require a version tag and a matching Cargo version
         id: check
         run: |
           set -eu
           tag="${GITHUB_REF_NAME}"
           version="${tag#v}"
-          if ! grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' <<<"$version"; then
-            printf 'error: %s is not a version tag (expected vMAJOR.MINOR.PATCH)\n' "$tag" >&2
+          # An optional prerelease suffix is allowed so a release candidate
+          # builds; the publish job refuses it.
+          if ! grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' <<<"$version"; then
+            printf 'error: %s is not a version tag (expected vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH-SUFFIX)\n' "$tag" >&2
             exit 1
           fi
           cargo_version=$(
@@ -93,6 +102,7 @@ jobs:
           name: wheel-linux-${{ matrix.target }}
           path: packaging/pypi/dist/*.whl
           if-no-files-found: error
+          retention-days: 14
 
   musllinux:
     name: musllinux (${{ matrix.target }})
@@ -124,6 +134,7 @@ jobs:
           name: wheel-musllinux-${{ matrix.target }}
           path: packaging/pypi/dist/*.whl
           if-no-files-found: error
+          retention-days: 14
 
   macos:
     name: macOS (${{ matrix.target }})
@@ -154,6 +165,7 @@ jobs:
           name: wheel-macos-${{ matrix.target }}
           path: packaging/pypi/dist/*.whl
           if-no-files-found: error
+          retention-days: 14
 
   windows:
     name: Windows (x86_64)
@@ -178,6 +190,7 @@ jobs:
           name: wheel-windows-x86_64
           path: packaging/pypi/dist/*.whl
           if-no-files-found: error
+          retention-days: 14
 
   sdist:
     name: sdist
@@ -202,6 +215,35 @@ jobs:
           name: sdist
           path: packaging/pypi/dist/*.tar.gz
           if-no-files-found: error
+          retention-days: 14
+
+  summary:
+    name: build summary
+    needs:
+      - version
+      - linux
+      - musllinux
+      - macos
+      - windows
+      - sdist
+    # Build side: runs for every matching tag and even when a build failed, so
+    # the run summary always states whether this tag can reach PyPI.
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: State whether this tag publishes
+        run: |
+          set -eu
+          # A tag name is attacker-controlled input. Keep only characters that
+          # are inert in Markdown and cannot start a new line before writing it
+          # into the rendered summary.
+          tag="$(tr -cd '0-9A-Za-z._+-' <<<"${GITHUB_REF_NAME}")"
+          if [[ "${GITHUB_REF_NAME}" == *-* ]]; then
+            printf 'Release candidate **%s**: built wheels and sdist only, nothing published to PyPI.\n' "${tag:-unnamed}" >> "$GITHUB_STEP_SUMMARY"
+          else
+            printf 'Final release **%s**: built wheels and sdist and published them to PyPI.\n' "${tag:-unnamed}" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   publish:
     name: publish to PyPI
@@ -212,6 +254,10 @@ jobs:
       - macos
       - windows
       - sdist
+    # Any "-" in the tag means a prerelease suffix such as -rc.1. PyPI never
+    # lets a version be reused, so a candidate is built and tested but never
+    # uploaded; only a final tag publishes.
+    if: ${{ !contains(github.ref_name, '-') }}
     # Trusted publishing only: the job exchanges a short-lived OIDC token for
     # upload rights, so no password or API token exists in this repository.
     # The environment name must match the trusted publisher configured on PyPI.
