@@ -67,6 +67,10 @@ struct BadgeConfigFile {
     commit_graph: Option<CommitGraphSource>,
     #[serde(default)]
     badges: Option<BadgesConfig>,
+    /// The `[wiki]` table is consumed by `cargo xtask gen-wiki`; the badge
+    /// renderer only has to tolerate it.
+    #[serde(default)]
+    wiki: Option<toml::Value>,
 }
 
 fn default_source_ref() -> String {
@@ -92,9 +96,13 @@ fn load_badge_settings(root: &Path) -> Result<BadgeSettings> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => BadgeConfigFile {
             commit_graph: None,
             badges: None,
+            wiki: None,
         },
         Err(error) => bail!("cannot read {}: {error}", path.display()),
     };
+    // `[wiki]` belongs to `cargo xtask gen-wiki`; accepting it here keeps a
+    // single configuration file without making the badge renderer read it.
+    let _ = parsed.wiki.is_some();
 
     let source_ref = parsed
         .commit_graph

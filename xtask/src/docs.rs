@@ -39,7 +39,7 @@ const MIN_GIF_FRAMES: usize = 60;
 const MIN_PNG_BYTES: u64 = 20 * 1024;
 
 /// Marketing phrases the project blueprint forbids in public documentation.
-const BANNED_PHRASES: &[&str] = &[
+pub(crate) const BANNED_PHRASES: &[&str] = &[
     "Private Limited",
     "Pvt Ltd",
     "SOC 2",
@@ -179,7 +179,7 @@ pub(crate) fn check(root: &Path) -> Result<CheckReport> {
     check_env_vars(root, &documents, &mut report.violations);
 
     let help = HelpIndex::from_cli();
-    check_commands(readme, &help, &mut report.violations);
+    check_commands("README.md", readme, &help, &mut report.violations);
     check_keymap(root, readme, &mut report.violations);
 
     let package = match read_package_section(root) {
@@ -695,9 +695,45 @@ fn check_png(path: &Path, label: &str, violations: &mut Vec<String>) {
     }
 }
 
-fn link_targets(text: &str) -> Vec<String> {
+pub(crate) fn link_targets(text: &str) -> Vec<String> {
     let mut targets = markdown_targets(text);
     targets.extend(html_targets(text));
+    targets
+}
+
+/// Targets of Markdown images (`![alt](target)`).
+pub(crate) fn markdown_image_targets(text: &str) -> Vec<String> {
+    let mut targets = Vec::new();
+    let mut search = 0;
+    while let Some(relative) = text[search..].find("![") {
+        let open = search + relative + 2;
+        let Some(close_relative) = text[open..].find(']') else {
+            break;
+        };
+        let after_label = open + close_relative + 1;
+        if !text[after_label..].starts_with('(') {
+            search = after_label;
+            continue;
+        }
+        let value_start = after_label + 1;
+        let Some(close) = text[value_start..].find(')') else {
+            break;
+        };
+        if let Some(target) = markdown_target(&text[value_start..value_start + close]) {
+            targets.push(target);
+        }
+        search = value_start + close + 1;
+    }
+    targets
+}
+
+/// Targets of HTML `<img>` tags.
+pub(crate) fn html_image_targets(text: &str) -> Vec<String> {
+    let mut targets = Vec::new();
+    for tag in text.split("<img").skip(1) {
+        let tag = tag.split('>').next().unwrap_or("");
+        targets.extend(html_targets(&format!("<img {tag}")));
+    }
     targets
 }
 
@@ -782,7 +818,7 @@ fn html_targets(text: &str) -> Vec<String> {
     targets
 }
 
-fn is_external(target: &str) -> bool {
+pub(crate) fn is_external(target: &str) -> bool {
     let target = target.trim();
     if target.is_empty() || target.starts_with('#') || target.starts_with("//") {
         return true;
@@ -798,7 +834,7 @@ fn is_external(target: &str) -> bool {
     false
 }
 
-fn percent_decode(value: &str) -> String {
+pub(crate) fn percent_decode(value: &str) -> String {
     let bytes = value.as_bytes();
     let mut decoded = Vec::with_capacity(bytes.len());
     let mut index = 0;
@@ -827,7 +863,7 @@ fn hex_value(byte: u8) -> Option<u8> {
     }
 }
 
-fn check_banned_phrases(label: &str, text: &str, violations: &mut Vec<String>) {
+pub(crate) fn check_banned_phrases(label: &str, text: &str, violations: &mut Vec<String>) {
     let lower = text.to_ascii_lowercase();
     for phrase in BANNED_PHRASES {
         if lower.contains(&phrase.to_ascii_lowercase()) {
@@ -989,14 +1025,14 @@ fn canonical_github_repository(url: &str) -> Option<String> {
 }
 
 #[derive(Debug, Default)]
-struct HelpIndex {
+pub(crate) struct HelpIndex {
     subcommands: BTreeSet<String>,
     top_flags: BTreeSet<String>,
     flags: BTreeMap<String, BTreeSet<String>>,
 }
 
 impl HelpIndex {
-    fn from_cli() -> Self {
+    pub(crate) fn from_cli() -> Self {
         let command = Cli::command();
         let top_flags = flags_from_help(&command.clone().render_long_help().to_string());
         let mut index = Self {
@@ -1145,21 +1181,73 @@ fn keymap_table_keys(section: &str) -> Vec<String> {
     keys
 }
 
+/// One row of the TUI keymap, parsed from `tui/keymap.rs`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct KeymapRow {
+    /// The screen the row applies on, as shown in the help overlay.
+    pub(crate) scope: String,
+    /// The human key label (`q`, `Ctrl-C`, `Shift-Tab`, …).
+    pub(crate) key: String,
+    /// The short human description.
+    pub(crate) label: String,
+}
+
+/// Every key binding in the keymap source, in declaration order.
+///
+/// The parser reads the `KeyBinding { ... }` literals directly so no TUI code
+/// has to live in the xtask crate.
+pub(crate) fn keymap_rows(source: &str) -> Vec<KeymapRow> {
+    let mut rows = Vec::new();
+    let mut rest = source;
+    const MARKER: &str = "KeyBinding {";
+    while let Some(index) = rest.find(MARKER) {
+        let after = &rest[index + MARKER.len()..];
+        let Some(end) = after.find('}') else {
+            break;
+        };
+        if let Some(row) = keymap_row(&after[..end]) {
+            rows.push(row);
+        }
+        rest = &after[end + 1..];
+    }
+    rows
+}
+
+fn keymap_row(block: &str) -> Option<KeymapRow> {
+    const SCOPE: &str = "scope: Scope::";
+    let scope_start = block.find(SCOPE)? + SCOPE.len();
+    let scope: String = block[scope_start..]
+        .chars()
+        .take_while(char::is_ascii_alphanumeric)
+        .collect();
+    let scope = match scope.as_str() {
+        "Global" => "Everywhere",
+        "Splash" => "Splash",
+        "Scanning" => "Scanning",
+        "Dashboard" => "Dashboard",
+        "Error" => "Error",
+        _ => return None,
+    };
+
+    const KEY: &str = "KeySpec::";
+    let key_start = block.find(KEY)? + KEY.len();
+    let key = key_spec_label(&block[key_start..])?;
+
+    const LABEL: &str = "label: \"";
+    let label_start = block.find(LABEL)? + LABEL.len();
+    let label = block[label_start..].split('"').next()?.to_owned();
+
+    Some(KeymapRow {
+        scope: scope.to_owned(),
+        key,
+        label,
+    })
+}
+
 /// Labels the keymap source binds, parsed from `KeySpec::char`, `ctrl` and
 /// `named` constructors so no TUI code has to live in the xtask crate.
 fn keymap_labels(source: &str) -> BTreeSet<String> {
-    let mut labels = BTreeSet::new();
-    let mut rest = source;
-    const MARKER: &str = "KeySpec::";
-    while let Some(index) = rest.find(MARKER) {
-        let after = &rest[index + MARKER.len()..];
-        let end = after.find('\n').unwrap_or(after.len());
-        if let Some(label) = key_spec_label(&after[..end]) {
-            labels.insert(label);
-        }
-        rest = &after[end..];
-    }
-    labels
+    keymap_rows(source).into_iter().map(|row| row.key).collect()
 }
 
 /// One label from a `KeySpec::...` constructor, mirroring `KeySpec::label`.
@@ -1207,14 +1295,19 @@ fn key_spec_label(snippet: &str) -> Option<String> {
     None
 }
 
-fn check_commands(readme: &str, help: &HelpIndex, violations: &mut Vec<String>) {
-    for block in bash_blocks(readme) {
+pub(crate) fn check_commands(
+    label: &str,
+    text: &str,
+    help: &HelpIndex,
+    violations: &mut Vec<String>,
+) {
+    for block in bash_blocks(text) {
         for line in shell_logical_lines(&block) {
             let tokens = shell_tokens(&line);
             let mut index = 0;
             while index < tokens.len() {
                 if tokens[index] == "orion" {
-                    index = check_orion_invocation(&tokens, index + 1, help, violations);
+                    index = check_orion_invocation(label, &tokens, index + 1, help, violations);
                 } else {
                     index += 1;
                 }
@@ -1224,6 +1317,7 @@ fn check_commands(readme: &str, help: &HelpIndex, violations: &mut Vec<String>) 
 }
 
 fn check_orion_invocation(
+    label: &str,
     tokens: &[String],
     start: usize,
     help: &HelpIndex,
@@ -1252,7 +1346,7 @@ fn check_orion_invocation(
                         let context = subcommand
                             .map_or_else(|| "orion".to_owned(), |name| format!("orion {name}"));
                         violations.push(format!(
-                            "README.md: `{context}` has no flag `{flag}` (seen in `{token}`)"
+                            "{label}: `{context}` has no flag `{flag}` (seen in `{token}`)"
                         ));
                     }
                 }
@@ -1261,9 +1355,7 @@ fn check_orion_invocation(
             if help.subcommands.contains(token) {
                 subcommand = Some(token.as_str());
             } else {
-                violations.push(format!(
-                    "README.md: `orion {token}` is not a real subcommand"
-                ));
+                violations.push(format!("{label}: `orion {token}` is not a real subcommand"));
                 subcommand = Some(token.as_str());
             }
         }

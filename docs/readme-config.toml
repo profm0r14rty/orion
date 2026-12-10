@@ -25,3 +25,9 @@ short = "ECDAT"
 crates_published = false
 sih_label = "SIH 2026 internal round"
 sih_message = "1st place"
+
+# Wiki asset links. Regenerate with `cargo xtask gen-wiki`.
+# `asset_ref` is the branch or tag raw.githubusercontent.com serves from:
+# `rust` while the rewrite lands, `main` at cutover.
+[wiki]
+asset_ref = "rust"

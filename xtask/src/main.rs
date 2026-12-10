@@ -16,6 +16,7 @@ mod commit_graph;
 mod docs;
 mod proc;
 mod ribbon;
+mod wiki;
 
 /// The vendored `commit_graph` submodules reach the repository probe through
 /// `crate::sample_check::git_repository_present`, so that path must exist at
@@ -34,6 +35,7 @@ fn main() -> ExitCode {
         Some("readme-badges") if args.next().is_none() => run_readme_badges(),
         Some("readme-ribbon") if args.next().is_none() => run_readme_ribbon(),
         Some("docs-check") if args.next().is_none() => run_docs_check(),
+        Some("gen-wiki") => run_gen_wiki(args.collect()),
         Some("bench") => run_bench(args.collect()),
         Some("commit-graph") => run_commit_graph(args.collect()),
         Some(command) => {
@@ -228,6 +230,11 @@ fn run_docs_check() -> ExitCode {
         Err(error) => violations.push(format!("commit graph: {error:#}")),
     }
 
+    match wiki::check(&root) {
+        Ok(items) => violations.extend(items),
+        Err(error) => violations.push(format!("wiki: {error:#}")),
+    }
+
     if violations.is_empty() {
         out_line(format_args!("docs-check: ok"));
         ExitCode::SUCCESS
@@ -237,6 +244,62 @@ fn run_docs_check() -> ExitCode {
             err_line(format_args!("  - {violation}"));
         }
         ExitCode::from(1)
+    }
+}
+
+/// Generate the wiki pages, or check the sources when `--check` is given.
+fn run_gen_wiki(rest: Vec<String>) -> ExitCode {
+    let mut check = false;
+    for argument in rest {
+        match argument.as_str() {
+            "--check" => check = true,
+            other => {
+                err_line(format_args!("{USAGE}"));
+                err_line(format_args!("unknown gen-wiki option: {other}"));
+                return ExitCode::from(2);
+            }
+        }
+    }
+
+    let Some(root) = repo_root() else {
+        err_line(format_args!("cannot locate the repository root"));
+        return ExitCode::from(3);
+    };
+
+    if check {
+        match wiki::check(&root) {
+            Ok(violations) if violations.is_empty() => {
+                out_line(format_args!("gen-wiki --check: ok"));
+                ExitCode::SUCCESS
+            }
+            Ok(violations) => {
+                err_line(format_args!(
+                    "gen-wiki --check: {} failure(s)",
+                    violations.len()
+                ));
+                for violation in &violations {
+                    err_line(format_args!("  - {violation}"));
+                }
+                ExitCode::from(1)
+            }
+            Err(error) => {
+                err_line(format_args!("gen-wiki --check failed: {error:#}"));
+                ExitCode::from(3)
+            }
+        }
+    } else {
+        match wiki::generate(&root) {
+            Ok(paths) => {
+                for path in paths {
+                    out_line(format_args!("wrote {}", path.display()));
+                }
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                err_line(format_args!("gen-wiki failed: {error:#}"));
+                ExitCode::from(3)
+            }
+        }
     }
 }
 
