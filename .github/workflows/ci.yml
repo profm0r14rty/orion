@@ -26,9 +26,13 @@ env:
 
 jobs:
   lint:
-    name: lint
-    runs-on: ubuntu-latest
+    name: lint (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
     steps:
       # Third-party actions are pinned by version tag; run `pinact run` to
       # rewrite them to full commit SHAs.
@@ -37,6 +41,7 @@ jobs:
         run: rustup show
       - uses: Swatinem/rust-cache@v2 # pinact: pin to commit SHA
       - name: Format check
+        if: runner.os == 'Linux'
         run: cargo fmt --all --check
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
@@ -79,6 +84,7 @@ jobs:
         with:
           name: test-results-${{ matrix.os }}
           path: target/nextest/ci/junit.xml
+          if-no-files-found: ignore
 
   deny:
     name: deny

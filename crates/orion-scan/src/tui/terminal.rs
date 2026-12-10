@@ -12,6 +12,7 @@
 use std::fmt;
 use std::io::{self, Stdout, Write, stdout};
 use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(unix)]
 use std::sync::{Arc, OnceLock};
 
 use crossterm::Command;
