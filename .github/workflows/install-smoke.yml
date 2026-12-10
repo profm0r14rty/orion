@@ -1,0 +1,307 @@
+# Exercise every install channel advertised in README.md on a clean runner.
+#
+# The tag under test comes from workflow_dispatch, or from the tag of a
+# successful Release workflow run. Every job installs through the public
+# channel and then asserts:
+#
+#   * `orion --version` is exactly `orion <tag without the leading v>`
+#   * `orion demo --format summary` exits 0
+#   * `orion tui --help` exits 0
+#
+# A channel that fails here must be removed from the README install table: the
+# table only advertises what this workflow proves.
+name: Install smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to test, for example v0.1.0-rc.1"
+        required: true
+        type: string
+  workflow_run:
+    workflows: ["Release"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: install-smoke-${{ github.event.workflow_run.head_branch || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: resolve tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      version: ${{ steps.resolve.outputs.version }}
+    steps:
+      - name: Resolve and validate the release tag
+        id: resolve
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          RUN_TAG: ${{ github.event.workflow_run.head_branch }}
+          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+        run: |
+          set -eu
+          tag=""
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            tag="$INPUT_TAG"
+          elif [ "$RUN_CONCLUSION" = "success" ]; then
+            tag="$RUN_TAG"
+          fi
+
+          if [ -z "$tag" ]; then
+            printf 'nothing to test (event=%s conclusion=%s)\n' \
+              "$EVENT" "${RUN_CONCLUSION:-none}"
+            printf 'tag=\nversion=\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if ! grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$' <<<"$tag"; then
+            # A successful Release run can also come from a pull request.
+            if [ "$EVENT" = "workflow_run" ]; then
+              printf '%s is not a release tag; skipping\n' "$tag"
+              printf 'tag=\nversion=\n' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            printf 'error: %s is not a release tag (expected vMAJOR.MINOR.PATCH[-PRE])\n' \
+              "$tag" >&2
+            exit 1
+          fi
+
+          printf 'tag=%s\nversion=%s\n' "$tag" "${tag#v}" >> "$GITHUB_OUTPUT"
+
+  shell:
+    name: shell installer (${{ matrix.os }})
+    needs: tag
+    if: ${{ needs.tag.outputs.tag != '' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - macos-latest
+    steps:
+      - name: Install with the documented one-liner
+        shell: bash
+        env:
+          TAG: ${{ needs.tag.outputs.tag }}
+          VERSION: ${{ needs.tag.outputs.version }}
+        run: |
+          set -eu
+          curl --proto '=https' --tlsv1.2 -LsSf \
+            "https://github.com/profm0r14rty/orion/releases/download/${TAG}/orion-scan-installer.sh" | sh
+
+          export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
+          installed="$(orion --version)"
+          expected="orion ${VERSION}"
+          if [ "$installed" != "$expected" ]; then
+            printf 'error: orion --version printed %s, expected %s\n' \
+              "$installed" "$expected" >&2
+            exit 1
+          fi
+          orion demo --format summary >/dev/null
+          orion tui --help >/dev/null
+
+  powershell:
+    name: PowerShell installer (windows)
+    needs: tag
+    if: ${{ needs.tag.outputs.tag != '' }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Install with the documented one-liner
+        shell: pwsh
+        env:
+          TAG: ${{ needs.tag.outputs.tag }}
+          VERSION: ${{ needs.tag.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          powershell -ExecutionPolicy Bypass -c "irm https://github.com/profm0r14rty/orion/releases/download/$env:TAG/orion-scan-installer.ps1 | iex"
+          if ($LASTEXITCODE -ne 0) {
+            throw "the PowerShell installer exited with $LASTEXITCODE"
+          }
+
+          # The installer updates the user Path, which an existing process does
+          # not see; put its default location on this process's Path.
+          $cargoBin = if ($env:CARGO_HOME) {
+            Join-Path $env:CARGO_HOME 'bin'
+          } else {
+            Join-Path $env:USERPROFILE '.cargo\bin'
+          }
+          $env:Path = "$cargoBin;$env:Path"
+
+          $installed = (orion --version | Out-String).Trim()
+          $expected = "orion $env:VERSION"
+          if ($installed -ne $expected) {
+            throw "orion --version printed '$installed', expected '$expected'"
+          }
+          orion demo --format summary | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            throw "orion demo exited with $LASTEXITCODE"
+          }
+          orion tui --help | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            throw "orion tui --help exited with $LASTEXITCODE"
+          }
+
+  npm:
+    name: npm (ubuntu)
+    needs: tag
+    if: ${{ needs.tag.outputs.tag != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/setup-node@v6 # pinact: pin to commit SHA
+        with:
+          node-version: "20.x"
+      - name: Install with npm
+        env:
+          VERSION: ${{ needs.tag.outputs.version }}
+        run: |
+          set -eu
+          npm install -g orion-scan
+          npm_bin="$(npm prefix -g)"
+          export PATH="$npm_bin/bin:$PATH"
+          installed="$(orion --version)"
+          expected="orion ${VERSION}"
+          if [ "$installed" != "$expected" ]; then
+            printf 'error: orion --version printed %s, expected %s\n' \
+              "$installed" "$expected" >&2
+            exit 1
+          fi
+          orion demo --format summary >/dev/null
+          orion tui --help >/dev/null
+
+  pipx:
+    name: pipx (ubuntu)
+    needs: tag
+    if: ${{ needs.tag.outputs.tag != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/setup-python@v6 # pinact: pin to commit SHA
+        with:
+          python-version: "3.x"
+      - name: Install with pipx
+        env:
+          VERSION: ${{ needs.tag.outputs.version }}
+        run: |
+          set -eu
+          python -m pip install --user pipx
+          export PATH="$HOME/.local/bin:$PATH"
+          pipx install orion-scan
+          installed="$(orion --version)"
+          expected="orion ${VERSION}"
+          if [ "$installed" != "$expected" ]; then
+            printf 'error: orion --version printed %s, expected %s\n' \
+              "$installed" "$expected" >&2
+            exit 1
+          fi
+          orion demo --format summary >/dev/null
+          orion tui --help >/dev/null
+
+  cargo-binstall:
+    name: cargo-binstall (ubuntu)
+    needs: tag
+    if: ${{ needs.tag.outputs.tag != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Install cargo-binstall
+        uses: taiki-e/install-action@v2 # pinact: pin to commit SHA
+        with:
+          tool: cargo-binstall
+      - name: Install with cargo-binstall
+        env:
+          VERSION: ${{ needs.tag.outputs.version }}
+        run: |
+          set -eu
+          # Non-interactive: a CI run has no terminal to accept the fallback
+          # prompt if no prebuilt binary exists.
+          cargo binstall --no-confirm orion-scan
+          export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
+          installed="$(orion --version)"
+          expected="orion ${VERSION}"
+          if [ "$installed" != "$expected" ]; then
+            printf 'error: orion --version printed %s, expected %s\n' \
+              "$installed" "$expected" >&2
+            exit 1
+          fi
+          orion demo --format summary >/dev/null
+          orion tui --help >/dev/null
+
+  homebrew:
+    name: Homebrew (macos)
+    needs: tag
+    if: ${{ needs.tag.outputs.tag != '' }}
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - name: Install with Homebrew
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          VERSION: ${{ needs.tag.outputs.version }}
+        run: |
+          set -eu
+          brew install profm0r14rty/orion/orion-scan
+          installed="$(orion --version)"
+          expected="orion ${VERSION}"
+          if [ "$installed" != "$expected" ]; then
+            printf 'error: orion --version printed %s, expected %s\n' \
+              "$installed" "$expected" >&2
+            exit 1
+          fi
+          orion demo --format summary >/dev/null
+          orion tui --help >/dev/null
+
+  docker:
+    name: Docker image (ubuntu)
+    needs: tag
+    if: ${{ needs.tag.outputs.tag != '' }}
+    runs-on: ubuntu-latest
+    # The image is built by docker.yml after the release is published, so this
+    # job may wait while the Release workflow finishes.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7 # pinact: pin to commit SHA
+      - name: Pull and exercise the image
+        env:
+          TAG: ${{ needs.tag.outputs.tag }}
+          VERSION: ${{ needs.tag.outputs.version }}
+        run: |
+          set -eu
+          image="ghcr.io/profm0r14rty/orion:${VERSION}"
+          ready=0
+          for attempt in $(seq 1 80); do
+            if docker manifest inspect "$image" >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            printf 'waiting for %s (%s/80)\n' "$image" "$attempt"
+            sleep 30
+          done
+          if [ "$ready" -ne 1 ]; then
+            printf 'error: %s was not published within 40 minutes\n' "$image" >&2
+            exit 1
+          fi
+
+          docker pull "$image"
+          installed="$(docker run --rm "$image" --version)"
+          expected="orion ${VERSION}"
+          if [ "$installed" != "$expected" ]; then
+            printf 'error: orion --version printed %s, expected %s\n' \
+              "$installed" "$expected" >&2
+            exit 1
+          fi
+          docker run --rm "$image" demo --format summary >/dev/null
+          docker run --rm "$image" tui --help >/dev/null
+          # The exact command in the README table (implicit :latest).
+          docker run --rm -v "$PWD:/src:ro" ghcr.io/profm0r14rty/orion scan /src >/dev/null

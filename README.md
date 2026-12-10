@@ -60,12 +60,18 @@
 
 ## Install
 
-Prebuilt installers are being prepared for v0.1.0; until then build from source.
-
 <!-- install:begin -->
-```bash
-cargo install --git https://github.com/profm0r14rty/orion orion-scan
-```
+| Channel | One-liner |
+| :--- | :--- |
+| Shell (Linux, macOS) | `curl --proto '=https' --tlsv1.2 -LsSf https://github.com/profm0r14rty/orion/releases/latest/download/orion-scan-installer.sh \| sh` |
+| PowerShell (Windows) | `powershell -ExecutionPolicy Bypass -c "irm https://github.com/profm0r14rty/orion/releases/latest/download/orion-scan-installer.ps1 \| iex"` |
+| Homebrew (macOS) | `brew install profm0r14rty/orion/orion-scan` |
+| npm | `npm install -g orion-scan` |
+| pipx | `pipx install orion-scan` |
+| cargo-binstall | `cargo binstall orion-scan` |
+| Docker | `docker run --rm -v "$PWD:/src:ro" ghcr.io/profm0r14rty/orion scan /src` |
+
+[`install-smoke.yml`](.github/workflows/install-smoke.yml) runs every row on a clean runner for the release tag under test; a channel is listed only while its job passes. Each archive ships with a `.sha256` file and a GitHub artifact attestation: verify a download with `sha256sum -c <archive>.sha256` (or `shasum -a 256 -c` on macOS) and `gh attestation verify <archive> --repo profm0r14rty/orion`.
 <!-- install:end -->
 
 ## Quick start
@@ -197,8 +203,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - run: cargo install --git https://github.com/profm0r14rty/orion orion-scan
+      - run: curl --proto '=https' --tlsv1.2 -LsSf https://github.com/profm0r14rty/orion/releases/latest/download/orion-scan-installer.sh | sh
       - run: orion scan . --fail-on high -f cbom -o orion.cbom.json
       - uses: actions/upload-artifact@v4
         with:
