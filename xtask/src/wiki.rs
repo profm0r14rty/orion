@@ -67,7 +67,9 @@ impl WikiContext {
     fn load(root: &Path) -> Result<Self> {
         Ok(Self {
             root: root.to_path_buf(),
-            binary: root.join("target/release/orion"),
+            binary: root
+                .join("target/release")
+                .join(format!("orion{}", std::env::consts::EXE_SUFFIX)),
             version: workspace_version(root)?,
             asset_ref: read_asset_ref(root)?,
             readme: fs::read_to_string(root.join("README.md")).context("cannot read README.md")?,
@@ -705,6 +707,7 @@ fn relative_label(root: &Path, path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use std::fs;
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -758,6 +761,7 @@ mod tests {
             WikiContext::load(&self.root).expect("load context")
         }
 
+        #[cfg(unix)]
         fn fake_binary(&self, body: &str) -> PathBuf {
             let path = self.root.join("target/release/orion");
             fs::create_dir_all(path.parent().expect("binary parent"))
@@ -988,6 +992,7 @@ expect_none = true
         assert!(format!("{error:#}").contains("cannot read"), "{error:#}");
     }
 
+    #[cfg(unix)]
     #[test]
     fn cli_reference_directive_runs_help_and_adds_exit_codes() {
         let fixture = Fixture::new("cli-reference");
@@ -1002,6 +1007,7 @@ expect_none = true
         );
     }
 
+    #[cfg(unix)]
     #[test]
     fn run_directive_renders_the_command_and_its_output() {
         let fixture = Fixture::new("run");
@@ -1047,12 +1053,23 @@ expect_none = true
         assert!(block.contains("… (42 more lines)"), "{block}");
     }
 
+    #[cfg(unix)]
     #[test]
     fn rendering_twice_produces_identical_bytes() {
         let fixture = Fixture::new("deterministic");
         let context = context(&fixture);
         fixture.fake_binary("printf 'stable\\n'");
         let source = "{{version}}\n\n{{keymap}}\n\n{{rules}}\n\n{{run: orion version}}\n";
+        let first = render_text(&context, source).expect("first render");
+        let second = render_text(&context, source).expect("second render");
+        assert_eq!(first, second);
+    }
+
+    #[test]
+    fn directive_expansion_is_deterministic() {
+        let fixture = Fixture::new("deterministic-directives");
+        let context = context(&fixture);
+        let source = "{{version}}\n\n{{keymap}}\n\n{{rules}}\n";
         let first = render_text(&context, source).expect("first render");
         let second = render_text(&context, source).expect("second render");
         assert_eq!(first, second);
