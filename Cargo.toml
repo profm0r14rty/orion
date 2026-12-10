@@ -9,6 +9,7 @@ rust-version = "1.99"
 authors = ["Pratyay Mukherjee"]
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/profm0r14rty/orion"
+homepage = "https://github.com/profm0r14rty/orion"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
