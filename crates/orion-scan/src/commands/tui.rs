@@ -62,6 +62,12 @@ fn run_tui(args: &TuiArgs) -> ExitStatus {
     // path restores the terminal through its `Drop`.
     let guard = match TerminalGuard::enter() {
         Ok(guard) => guard,
+        // The console cannot interpret ANSI: a usage problem the user fixes by
+        // switching terminals, not an internal runtime failure.
+        Err(error) if error.kind() == std::io::ErrorKind::Unsupported => {
+            ui::report_error(&error.to_string());
+            return ExitStatus::Usage;
+        }
         Err(error) => {
             ui::report_error(&format!("could not take over the terminal: {error}"));
             return ExitStatus::Runtime;

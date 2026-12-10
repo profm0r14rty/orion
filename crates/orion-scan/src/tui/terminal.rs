@@ -9,13 +9,14 @@
 //! watches SIGINT and SIGTERM on Unix so an external `kill` cannot leave the
 //! shell in a broken alternate screen.
 
+use std::fmt;
 use std::io::{self, Stdout, Write, stdout};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
+use crossterm::Command;
 use crossterm::cursor::{Hide, Show};
 use crossterm::event::{DisableMouseCapture, EnableMouseCapture};
-use crossterm::execute;
 use crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
 };
@@ -45,10 +46,12 @@ impl TerminalGuard<Stdout> {
     ///
     /// # Errors
     ///
-    /// Returns the underlying I/O or terminal error. A failure at any step
-    /// rolls back raw mode, so a failed entry never leaves the terminal in a
-    /// half-owned state.
+    /// Returns [`io::ErrorKind::Unsupported`] when the console cannot accept
+    /// ANSI escape sequences, or the underlying I/O or terminal error. A
+    /// failure at any step rolls back raw mode, so a failed entry never leaves
+    /// the terminal in a half-owned state.
     pub fn enter() -> io::Result<Self> {
+        prepare_console()?;
         enable_raw_mode()?;
         let mut writer = stdout();
         if let Err(error) = write_enter_sequences(&mut writer) {
@@ -59,6 +62,36 @@ impl TerminalGuard<Stdout> {
             writer,
             active: true,
         })
+    }
+}
+
+/// Make the console accept the ANSI escape sequences the guard writes.
+///
+/// On Windows, crossterm's command API falls back to the console API unless
+/// virtual-terminal processing is enabled. The guard deliberately writes plain
+/// ANSI bytes on every platform, so it enables VT processing through crossterm's
+/// own check before touching the terminal. On other platforms this is a no-op.
+///
+/// # Errors
+///
+/// Returns [`io::ErrorKind::Unsupported`] on Windows when the console cannot
+/// enable virtual-terminal processing; the message tells the user to switch to
+/// Windows Terminal.
+pub fn prepare_console() -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        if crossterm::ansi_support::supports_ansi() {
+            Ok(())
+        } else {
+            Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                "this console does not support ANSI escapes; use Windows Terminal",
+            ))
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        Ok(())
     }
 }
 
@@ -101,13 +134,31 @@ impl<W: Write> Drop for TerminalGuard<W> {
     }
 }
 
+/// Render commands with their ANSI representation and write the bytes out.
+///
+/// Rendering is separate from execution so the written bytes never depend on
+/// whether the process has a console that reports virtual-terminal support.
+fn write_commands<W: Write>(
+    writer: &mut W,
+    render: impl FnOnce(&mut String) -> fmt::Result,
+) -> io::Result<()> {
+    let mut ansi = String::new();
+    render(&mut ansi).map_err(|_| io::Error::other("could not render terminal sequences"))?;
+    writer.write_all(ansi.as_bytes())?;
+    writer.flush()
+}
+
 /// Write the take-over sequences: alternate screen, mouse capture, cursor hidden.
 ///
 /// # Errors
 ///
 /// Propagates writer errors.
 pub fn write_enter_sequences<W: Write>(writer: &mut W) -> io::Result<()> {
-    execute!(writer, EnterAlternateScreen, EnableMouseCapture, Hide)
+    write_commands(writer, |ansi| {
+        EnterAlternateScreen.write_ansi(ansi)?;
+        EnableMouseCapture.write_ansi(ansi)?;
+        Hide.write_ansi(ansi)
+    })
 }
 
 /// Write the leave sequences, in the inverse order of [`write_enter_sequences`]:
@@ -117,7 +168,11 @@ pub fn write_enter_sequences<W: Write>(writer: &mut W) -> io::Result<()> {
 ///
 /// Propagates writer errors.
 pub fn write_restore_sequences<W: Write>(writer: &mut W) -> io::Result<()> {
-    execute!(writer, DisableMouseCapture, LeaveAlternateScreen, Show)
+    write_commands(writer, |ansi| {
+        DisableMouseCapture.write_ansi(ansi)?;
+        LeaveAlternateScreen.write_ansi(ansi)?;
+        Show.write_ansi(ansi)
+    })
 }
 
 /// Restore the terminal unconditionally on the process standard output.
@@ -302,5 +357,31 @@ mod tests {
         assert!(contains(&restore, LEAVE_ALT_SCREEN));
         assert!(contains(&restore, SHOW_CURSOR));
         assert!(contains(&restore, DISABLE_MOUSE));
+    }
+
+    #[test]
+    fn enter_sequences_open_the_alternate_screen_and_hide_the_cursor() {
+        let mut enter = Vec::new();
+        write_enter_sequences(&mut enter).expect("writing to a Vec cannot fail");
+
+        assert!(
+            enter.starts_with(ENTER_ALT_SCREEN),
+            "enter did not start with the alternate-screen sequence: {enter:?}"
+        );
+        assert!(
+            enter.ends_with(HIDE_CURSOR),
+            "enter did not end with the hide-cursor sequence: {enter:?}"
+        );
+    }
+
+    #[test]
+    fn restore_sequences_show_the_cursor_last() {
+        let mut restore = Vec::new();
+        write_restore_sequences(&mut restore).expect("writing to a Vec cannot fail");
+
+        assert!(
+            restore.ends_with(SHOW_CURSOR),
+            "restore did not end with the show-cursor sequence: {restore:?}"
+        );
     }
 }
