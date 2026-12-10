@@ -64,10 +64,12 @@ pub struct CodeLine {
 /// Read up to [`MAX_SOURCE_BYTES`] of `rel_path` and return the window of
 /// `radius` lines either side of `line`.
 ///
-/// The scan root and the joined path are canonicalised and the result must
-/// start with the canonical root; a `..` component is rejected before the
-/// filesystem is touched. CR LF and LF both delimit lines, tabs become four
-/// spaces, and invalid UTF-8 is replaced rather than failing the read.
+/// Any `..`, root or drive/UNC prefix component, and any absolute path, is
+/// rejected before the filesystem is touched. The scan root and the joined
+/// path are then canonicalised and the result must start with the canonical
+/// root, which also catches a symlink that escapes. CR LF and LF both delimit
+/// lines, tabs become four spaces, and invalid UTF-8 is replaced rather than
+/// failing the read.
 ///
 /// # Errors
 ///
@@ -81,10 +83,7 @@ pub fn read_context(
     radius: u32,
 ) -> Result<Vec<CodeLine>, SourceError> {
     let relative = Path::new(rel_path);
-    if relative
-        .components()
-        .any(|component| matches!(component, Component::ParentDir))
-    {
+    if is_rooted(relative) {
         return Err(SourceError::OutsideRoot);
     }
 
@@ -106,6 +105,21 @@ pub fn read_context(
 
     let text = String::from_utf8_lossy(&bytes);
     Ok(window(&text, line, radius))
+}
+
+/// Whether `path` is absolute or carries any component that can point outside
+/// a scan root: a parent, a root, or a drive/UNC prefix.
+///
+/// This is a purely lexical check so it works the same on every platform,
+/// including a Windows target reading a path written with forward slashes.
+fn is_rooted(path: &Path) -> bool {
+    path.is_absolute()
+        || path.components().any(|component| {
+            matches!(
+                component,
+                Component::ParentDir | Component::RootDir | Component::Prefix(_)
+            )
+        })
 }
 
 /// Map an I/O error onto the typed source error.
@@ -237,10 +251,53 @@ mod tui_detail_source {
 
         // A parent component is rejected before any filesystem resolution,
         // even when the path would happen to resolve back inside the root.
-        for path in ["../inside.py", "nested/../inside.py", "/etc/passwd"] {
+        for path in ["../inside.py", "nested/../inside.py"] {
             let error = read_context(directory.path(), path, 1, 3).expect_err("path rejected");
             assert_eq!(error, SourceError::OutsideRoot, "{path}");
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn tui_detail_source_rejects_an_absolute_unix_path() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        // Rooted but not under the scan root: rejected lexically, so the error
+        // is OutsideRoot rather than Missing even though the file may exist.
+        for path in ["/etc/passwd", "/", "//etc//passwd"] {
+            let error = read_context(directory.path(), path, 1, 3).expect_err("path rejected");
+            assert_eq!(error, SourceError::OutsideRoot, "{path}");
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn tui_detail_source_rejects_windows_rooted_paths() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        // A drive-rooted path, a drive-relative path (prefix but no root), and a
+        // UNC path: all are OutsideRoot before any filesystem call. A drive path
+        // joined to a Windows root would otherwise become C:/etc/passwd, fail to
+        // canonicalise and be reported as Missing.
+        for path in [
+            r"C:\Windows\System32\drivers\etc\hosts",
+            r"C:etc\passwd",
+            r"\\server\share\passwd",
+        ] {
+            let error = read_context(directory.path(), path, 1, 3).expect_err("path rejected");
+            assert_eq!(error, SourceError::OutsideRoot, "{path}");
+        }
+    }
+
+    #[test]
+    fn tui_detail_source_reads_a_nested_relative_path() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        fs::create_dir_all(directory.path().join("nested")).expect("nested dir");
+        fs::write(directory.path().join("nested/inside.py"), "print(1)\n").expect("write inside");
+
+        let window =
+            read_context(directory.path(), "nested/inside.py", 1, 3).expect("read nested file");
+        assert_eq!(window.len(), 1);
+        assert_eq!(window[0].text, "print(1)");
+        assert!(window[0].is_finding);
     }
 
     #[test]
