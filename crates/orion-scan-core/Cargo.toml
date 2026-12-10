@@ -6,7 +6,21 @@ rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
 description = "Core scanning, risk, and export library for Orion."
+documentation = "https://docs.rs/orion-scan-core"
+readme = "../../README.md"
+keywords = ["post-quantum", "cbom", "cryptography", "security", "scanner"]
+categories = ["command-line-utilities", "cryptography"]
+include = [
+    "src/**",
+    "rules/**",
+    "schemas/**",
+    "build.rs",
+    "LICENSE-MIT",
+    "LICENSE-APACHE",
+    "NOTICE",
+]
 
 [lints]
 workspace = true
