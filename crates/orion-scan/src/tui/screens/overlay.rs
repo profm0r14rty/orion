@@ -23,14 +23,14 @@ use crate::ui::theme::{self, Rgb, Theme};
 
 /// Draw the `?` help overlay: small logo, version, free-tier hint and the
 /// keymap table, all in as many columns as the width allows.
-pub fn draw_help(frame: &mut Frame, area: Rect, theme: &Theme, hints: bool) {
+pub fn draw_help(frame: &mut Frame, area: Rect, theme: &Theme, hints: bool, version: &str) {
     if area.width == 0 || area.height == 0 {
         return;
     }
     frame.render_widget(Clear, area);
     frame.render_widget(Block::new().style(theme.panel()), area);
 
-    let header_rows = help_header(frame, area, theme, hints);
+    let header_rows = help_header(frame, area, theme, hints, version);
     let table = Rect {
         x: area.x,
         y: area.y.saturating_add(header_rows),
@@ -41,7 +41,7 @@ pub fn draw_help(frame: &mut Frame, area: Rect, theme: &Theme, hints: bool) {
 }
 
 /// Paint the logo/version/close/hint block and return its height in rows.
-fn help_header(frame: &mut Frame, area: Rect, theme: &Theme, hints: bool) -> u16 {
+fn help_header(frame: &mut Frame, area: Rect, theme: &Theme, hints: bool, version: &str) -> u16 {
     let compact = area.width < 40;
     let variant = if theme.id == crate::ui::theme::ThemeId::Light {
         LogoVariant::Light
@@ -76,10 +76,7 @@ fn help_header(frame: &mut Frame, area: Rect, theme: &Theme, hints: bool) -> u16
             put_line(
                 frame,
                 Rect::new(text_x, area.y.saturating_add(1), text_width, 1),
-                Line::from(Span::styled(
-                    format!("orion {}", orion_scan_core::VERSION),
-                    theme.text(),
-                )),
+                Line::from(Span::styled(format!("orion {version}"), theme.text())),
             );
             let close_hint = if theme.ascii {
                 "KEYBOARD HELP  -  ? or Esc closes"
@@ -458,6 +455,9 @@ mod tui_actions_overlay {
     use crate::ui::console::ColourDepth;
     use crate::ui::theme::{Theme, ThemeId};
 
+    /// Fixed version so the help snapshot never depends on the crate version.
+    const TEST_VERSION: &str = "0.0.0-test";
+
     fn theme(id: ThemeId) -> Theme {
         Theme::resolve(id, None, ColourDepth::TrueColor, false, false)
     }
@@ -479,7 +479,7 @@ mod tui_actions_overlay {
         let mut terminal = Terminal::new(TestBackend::new(120, 36)).expect("test terminal");
         let theme = theme(id);
         terminal
-            .draw(|frame| draw_help(frame, frame.area(), &theme, hints))
+            .draw(|frame| draw_help(frame, frame.area(), &theme, hints, TEST_VERSION))
             .expect("draw help");
         buffer_text(terminal.backend().buffer())
     }
@@ -502,7 +502,7 @@ mod tui_actions_overlay {
             "small logo missing: {text}"
         );
         assert!(
-            text.contains(&format!("orion {}", orion_scan_core::VERSION)),
+            text.contains(&format!("orion {TEST_VERSION}")),
             "version missing: {text}"
         );
         assert!(text.contains("KEYBOARD HELP"), "help title missing: {text}");

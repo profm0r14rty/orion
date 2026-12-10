@@ -7,7 +7,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use orion_scan_core::cbom::{CbomOptions, to_cbom};
+use orion_scan_core::cbom::CbomOptions;
 use orion_scan_core::export::{to_html, to_json, to_markdown, to_sarif, to_summary};
 use orion_scan_core::model::{
     AssetType, Context, Finding, FindingSpec, Method, Recommendation, Risk, RiskLevel, ScanReport,
@@ -17,6 +17,56 @@ use orion_scan_core::risk::{RiskOptions, score};
 use orion_scan_core::rules::RuleSet;
 use orion_scan_core::scan::{ScanRequest, scan};
 use serde_json::Value;
+
+mod common;
+
+/// Snapshot-only exporter wrappers that redact the crate version.
+///
+/// They keep the call expressions in the snapshot assertions identical to the
+/// real exporters, so accepting a version-placeholder snapshot never rewrites
+/// the metadata header. The exporters themselves still return the real version.
+mod redacted_exports {
+    use orion_scan_core::cbom::{CbomOptions, to_cbom as export_cbom};
+    use orion_scan_core::export::{
+        to_html as export_html, to_json as export_json, to_markdown as export_markdown,
+        to_sarif as export_sarif, to_summary as export_summary,
+    };
+    use orion_scan_core::model::ScanReport;
+
+    use super::common::redact_version;
+
+    pub(super) fn to_cbom(report: &ScanReport, options: &CbomOptions) -> Result<String, String> {
+        export_cbom(report, options)
+            .map(|text| redact_version(&text))
+            .map_err(|error| error.to_string())
+    }
+
+    pub(super) fn to_json(report: &ScanReport) -> Result<String, String> {
+        export_json(report)
+            .map(|text| redact_version(&text))
+            .map_err(|error| error.to_string())
+    }
+
+    pub(super) fn to_summary(report: &ScanReport) -> Result<String, String> {
+        export_summary(report)
+            .map(|text| redact_version(&text))
+            .map_err(|error| error.to_string())
+    }
+
+    pub(super) fn to_sarif(report: &ScanReport) -> Result<String, String> {
+        export_sarif(report)
+            .map(|text| redact_version(&text))
+            .map_err(|error| error.to_string())
+    }
+
+    pub(super) fn to_markdown(report: &ScanReport) -> String {
+        redact_version(&export_markdown(report))
+    }
+
+    pub(super) fn to_html(report: &ScanReport) -> String {
+        redact_version(&export_html(report))
+    }
+}
 
 const HOSTILE_PATHS: [&str; 10] = [
     "[bold red]x[/].py",
@@ -492,6 +542,8 @@ fn export_html_is_self_contained_and_escapes_hostile_strings() {
 
 #[test]
 fn export_snapshots_demo_repo_with_a_fixed_timestamp() {
+    use redacted_exports::{to_cbom, to_html, to_json, to_markdown, to_sarif, to_summary};
+
     let report = report_for("demo_repo");
     let cbom_options = CbomOptions {
         compat_ecdat: true,

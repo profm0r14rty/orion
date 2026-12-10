@@ -190,6 +190,7 @@ pub(crate) fn check(root: &Path) -> Result<CheckReport> {
         }
     };
     check_licence(root, package.as_ref(), &mut report.violations);
+    check_snapshot_versions(root, package.as_ref(), &mut report.violations);
     check_install(readme, package.as_ref(), &mut report.violations);
     check_media(root, readme, &mut report.violations);
 
@@ -876,6 +877,7 @@ pub(crate) fn check_banned_phrases(label: &str, text: &str, violations: &mut Vec
 struct PackageSection {
     license: Option<String>,
     repository: Option<String>,
+    version: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -893,6 +895,7 @@ struct WorkspaceSection {
 struct PackageSectionToml {
     license: Option<String>,
     repository: Option<String>,
+    version: Option<String>,
 }
 
 fn read_package_section(root: &Path) -> Result<PackageSection> {
@@ -909,6 +912,7 @@ fn read_package_section(root: &Path) -> Result<PackageSection> {
     Ok(PackageSection {
         license: section.license,
         repository: section.repository,
+        version: section.version,
     })
 }
 
@@ -936,6 +940,67 @@ fn check_licence(root: &Path, package: Option<&PackageSection>, violations: &mut
 
 fn normalise_license(license: &str) -> String {
     license.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Fail when any committed `.snap` file under `crates/` contains the workspace
+/// version. A version bump must never rewrite a snapshot.
+fn check_snapshot_versions(
+    root: &Path,
+    package: Option<&PackageSection>,
+    violations: &mut Vec<String>,
+) {
+    let Some(version) = package
+        .and_then(|package| package.version.as_deref())
+        .filter(|version| !version.is_empty())
+    else {
+        return;
+    };
+
+    let mut stack = vec![root.join("crates")];
+    while let Some(directory) = stack.pop() {
+        let entries = match fs::read_dir(&directory) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => {
+                violations.push(format!(
+                    "{}: cannot read directory: {error}",
+                    relative_label(root, &directory)
+                ));
+                continue;
+            }
+        };
+        for entry in entries {
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(error) => {
+                    violations.push(format!(
+                        "{}: cannot read directory entry: {error}",
+                        relative_label(root, &directory)
+                    ));
+                    continue;
+                }
+            };
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if path
+                .extension()
+                .is_some_and(|extension| extension == "snap")
+            {
+                match fs::read_to_string(&path) {
+                    Ok(text) if text.contains(version) => violations.push(format!(
+                        "{}: snapshot contains the crate version `{version}`; redact it before snapshotting",
+                        relative_label(root, &path)
+                    )),
+                    Ok(_) => {}
+                    Err(error) => violations.push(format!(
+                        "{}: cannot read: {error}",
+                        relative_label(root, &path)
+                    )),
+                }
+            }
+        }
+    }
 }
 
 fn check_install(readme: &str, package: Option<&PackageSection>, violations: &mut Vec<String>) {
@@ -1533,7 +1598,7 @@ mod tests {
             fs::create_dir_all(root.join("docs")).expect("create docs directory");
             fs::write(
                 root.join("Cargo.toml"),
-                "[workspace.package]\nlicense = \"MIT OR Apache-2.0\"\nrepository = \"https://github.com/example/orion\"\n",
+                "[workspace.package]\nversion = \"0.0.0-fixture\"\nlicense = \"MIT OR Apache-2.0\"\nrepository = \"https://github.com/example/orion\"\n",
             )
             .expect("write Cargo.toml");
             fs::write(root.join("LICENSE-MIT"), "MIT\n").expect("write MIT licence");
@@ -1873,6 +1938,36 @@ mod tests {
         let violations = fixture.violations();
         assert_violation(&violations, "ORION_DOES_NOT_EXIST");
         assert_violation(&violations, "README.md:");
+    }
+
+    #[test]
+    fn snapshots_without_the_workspace_version_pass() {
+        let fixture = Fixture::new("snap-version-pass");
+        let snapshots = fixture.root.join("crates/orion-scan/tests/snapshots");
+        fs::create_dir_all(&snapshots).expect("create snapshot directory");
+        fs::write(
+            snapshots.join("safe.snap"),
+            "---\nsource: fixture\n---\norion [VERSION]\n",
+        )
+        .expect("write safe snapshot");
+
+        assert_eq!(fixture.violations(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn snapshot_containing_the_workspace_version_is_reported() {
+        let fixture = Fixture::new("snap-version-stale");
+        let snapshots = fixture.root.join("crates/orion-scan/tests/snapshots");
+        fs::create_dir_all(&snapshots).expect("create snapshot directory");
+        fs::write(
+            snapshots.join("stale.snap"),
+            "---\nsource: fixture\n---\norion 0.0.0-fixture\n",
+        )
+        .expect("write stale snapshot");
+
+        let violations = fixture.violations();
+        assert_violation(&violations, "crates/orion-scan/tests/snapshots/stale.snap");
+        assert_violation(&violations, "contains the crate version `0.0.0-fixture`");
     }
 
     #[test]

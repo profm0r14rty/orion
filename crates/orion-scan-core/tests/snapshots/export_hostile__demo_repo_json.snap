@@ -3,7 +3,7 @@ source: crates/orion-scan-core/tests/export_hostile.rs
 expression: "to_json(&report).expect(\"demo_repo JSON exports\")"
 ---
 {
-  "orion_version": "0.1.0-rc.1",
+  "orion_version": "[VERSION]",
   "target": "demo_repo",
   "files_scanned": 5,
   "findings": [

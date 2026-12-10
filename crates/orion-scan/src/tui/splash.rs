@@ -332,14 +332,21 @@ impl Splash {
     /// The base lockup is painted first; the effects then hide the parts that
     /// have not arrived yet. At the end of the timeline every effect is
     /// cancelled, so the frame is byte-for-byte the static lockup.
-    pub fn frame(&mut self, buf: &mut Buffer, area: Rect, theme: &Theme, dt: Duration) {
+    pub fn frame(
+        &mut self,
+        buf: &mut Buffer,
+        area: Rect,
+        theme: &Theme,
+        version: &str,
+        dt: Duration,
+    ) {
         self.elapsed = self.elapsed.saturating_add(dt);
         if self.elapsed >= SPLASH_LENGTH {
             self.finished = true;
         }
 
         let layout = SplashLayout::new(area, theme);
-        render_base(buf, &layout, theme);
+        render_base(buf, &layout, theme, version);
 
         if self.finished || !self.enabled {
             self.motion.cancel_all();
@@ -360,13 +367,13 @@ impl Splash {
 }
 
 /// Draw the finished lockup with no animation.
-pub fn render_static(buf: &mut Buffer, area: Rect, theme: &Theme) {
+pub fn render_static(buf: &mut Buffer, area: Rect, theme: &Theme, version: &str) {
     let layout = SplashLayout::new(area, theme);
-    render_base(buf, &layout, theme);
+    render_base(buf, &layout, theme, version);
 }
 
 /// Paint the constellation, lockup and text the effects then reveal.
-fn render_base(buf: &mut Buffer, layout: &SplashLayout, theme: &Theme) {
+fn render_base(buf: &mut Buffer, layout: &SplashLayout, theme: &Theme, version: &str) {
     buf.reset();
     buf.set_style(
         layout.area,
@@ -386,7 +393,7 @@ fn render_base(buf: &mut Buffer, layout: &SplashLayout, theme: &Theme) {
         draw_centered(buf, layout.text, 0, TAGLINE, theme.text());
     }
     if layout.text.height >= 2 {
-        let version = format!("orion {}", orion_scan_core::VERSION);
+        let version = format!("orion {version}");
         draw_centered(buf, layout.text, 1, &version, theme.muted());
     }
 }
@@ -605,6 +612,9 @@ mod tui_splash {
 
     const WIDTH: u16 = 100;
     const HEIGHT: u16 = 30;
+    /// Fixed, short version string so the centred lockup never depends on the
+    /// crate version.
+    const TEST_VERSION: &str = "0.0.0-test";
 
     fn theme(id: ThemeId) -> Theme {
         Theme::resolve(id, None, ColourDepth::TrueColor, false, false)
@@ -631,7 +641,13 @@ mod tui_splash {
         terminal
             .draw(|frame| {
                 let area = frame.area();
-                splash.frame(frame.buffer_mut(), area, theme, Duration::ZERO);
+                splash.frame(
+                    frame.buffer_mut(),
+                    area,
+                    theme,
+                    TEST_VERSION,
+                    Duration::ZERO,
+                );
             })
             .expect("first splash frame");
 
@@ -640,7 +656,13 @@ mod tui_splash {
             terminal
                 .draw(|frame| {
                     let area = frame.area();
-                    splash.frame(frame.buffer_mut(), area, theme, Duration::from_millis(step));
+                    splash.frame(
+                        frame.buffer_mut(),
+                        area,
+                        theme,
+                        TEST_VERSION,
+                        Duration::from_millis(step),
+                    );
                 })
                 .expect("splash frame");
             elapsed += step;
@@ -745,7 +767,7 @@ mod tui_splash {
         for id in [ThemeId::Dark, ThemeId::Light] {
             let animated = frame_at(id, SPLASH_LENGTH.as_millis() as u64);
             let mut static_frame = Buffer::empty(area());
-            render_static(&mut static_frame, area(), &theme(id));
+            render_static(&mut static_frame, area(), &theme(id), TEST_VERSION);
             assert_eq!(
                 animated, static_frame,
                 "the final {id:?} frame must be the lockup"
@@ -757,7 +779,13 @@ mod tui_splash {
     fn tui_splash_ends_on_its_own_at_the_timeline_end() {
         let mut splash = Splash::new(true);
         let mut buffer = Buffer::empty(area());
-        splash.frame(&mut buffer, area(), &theme(ThemeId::Dark), SPLASH_LENGTH);
+        splash.frame(
+            &mut buffer,
+            area(),
+            &theme(ThemeId::Dark),
+            TEST_VERSION,
+            SPLASH_LENGTH,
+        );
         assert!(splash.is_finished());
     }
 
@@ -820,7 +848,12 @@ mod tui_splash {
     #[test]
     fn tui_splash_falls_back_to_the_wordmark_on_a_small_area() {
         let mut buffer = Buffer::empty(Rect::new(0, 0, 24, 6));
-        render_static(&mut buffer, Rect::new(0, 0, 24, 6), &theme(ThemeId::Dark));
+        render_static(
+            &mut buffer,
+            Rect::new(0, 0, 24, 6),
+            &theme(ThemeId::Dark),
+            TEST_VERSION,
+        );
         let text = buffer_text(&buffer);
         assert!(
             text.contains("{o}rion."),
@@ -831,7 +864,7 @@ mod tui_splash {
     #[test]
     fn tui_splash_falls_back_to_the_wordmark_in_ascii_mode() {
         let mut buffer = Buffer::empty(area());
-        render_static(&mut buffer, area(), &ascii_theme());
+        render_static(&mut buffer, area(), &ascii_theme(), TEST_VERSION);
         let text = buffer_text(&buffer);
         assert!(
             text.contains("{o}rion."),
@@ -843,9 +876,15 @@ mod tui_splash {
     fn tui_splash_motion_off_renders_the_static_locking() {
         let mut splash = Splash::new(false);
         let mut buffer = Buffer::empty(area());
-        splash.frame(&mut buffer, area(), &theme(ThemeId::Dark), Duration::ZERO);
+        splash.frame(
+            &mut buffer,
+            area(),
+            &theme(ThemeId::Dark),
+            TEST_VERSION,
+            Duration::ZERO,
+        );
         let mut expected = Buffer::empty(area());
-        render_static(&mut expected, area(), &theme(ThemeId::Dark));
+        render_static(&mut expected, area(), &theme(ThemeId::Dark), TEST_VERSION);
         assert_eq!(buffer, expected);
         assert!(splash.is_finished());
     }

@@ -154,6 +154,7 @@ fn draw_screen(
     dt: std::time::Duration,
     dashboard: &mut Option<crate::tui::screens::dashboard::Dashboard>,
     hints: bool,
+    version: &str,
 ) {
     use crate::tui::screens::{dashboard, error as error_screen, overlay, scanning};
 
@@ -242,7 +243,9 @@ fn draw_screen(
     }
 
     match state.overlay {
-        Some(crate::tui::state::Overlay::Help) => overlay::draw_help(frame, area, theme, hints),
+        Some(crate::tui::state::Overlay::Help) => {
+            overlay::draw_help(frame, area, theme, hints, version);
+        }
         Some(crate::tui::state::Overlay::Export { selected }) => {
             overlay::draw_export(frame, area, theme, selected);
         }
@@ -378,7 +381,13 @@ fn event_loop(
             if state.screen == Screen::Splash {
                 if let Err(error) = terminal.draw(|frame| {
                     let area = frame.area();
-                    splash.frame(frame.buffer_mut(), area, &theme, dt);
+                    splash.frame(
+                        frame.buffer_mut(),
+                        area,
+                        &theme,
+                        env!("CARGO_PKG_VERSION"),
+                        dt,
+                    );
                 }) {
                     ui::report_error(&format!("could not draw the splash: {error}"));
                     return ExitStatus::Runtime;
@@ -390,7 +399,15 @@ fn event_loop(
             } else {
                 splash.dismiss();
                 if let Err(error) = terminal.draw(|frame| {
-                    draw_screen(frame, state, &theme, dt, &mut dashboard, hints);
+                    draw_screen(
+                        frame,
+                        state,
+                        &theme,
+                        dt,
+                        &mut dashboard,
+                        hints,
+                        env!("CARGO_PKG_VERSION"),
+                    );
                 }) {
                     ui::report_error(&format!("could not draw the screen: {error}"));
                     return ExitStatus::Runtime;
@@ -580,6 +597,10 @@ mod draw_tests {
 
     use super::draw_screen;
 
+    /// Fixed version so any frame that renders the help overlay never depends
+    /// on the crate version.
+    const TEST_VERSION: &str = "0.0.0-test";
+
     fn theme(id: ThemeId) -> UiTheme {
         UiTheme::resolve(id, None, ColourDepth::TrueColor, false, false)
     }
@@ -617,6 +638,7 @@ mod draw_tests {
                     std::time::Duration::ZERO,
                     &mut dashboard,
                     true,
+                    TEST_VERSION,
                 );
             })
             .expect("draw the dashboard");
@@ -652,6 +674,7 @@ mod draw_tests {
                     std::time::Duration::ZERO,
                     &mut dashboard,
                     true,
+                    TEST_VERSION,
                 );
             })
             .expect("draw");

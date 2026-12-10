@@ -14,7 +14,7 @@ expression: "to_cbom(&report, &cbom_options).expect(\"demo_repo CBOM exports\")"
         {
           "type": "application",
           "name": "orion",
-          "version": "0.1.0-rc.1"
+          "version": "[VERSION]"
         }
       ]
     },

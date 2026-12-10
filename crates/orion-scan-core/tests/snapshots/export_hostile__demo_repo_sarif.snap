@@ -10,7 +10,7 @@ expression: "to_sarif(&report).expect(\"demo_repo SARIF exports\")"
       "tool": {
         "driver": {
           "name": "orion",
-          "version": "0.1.0-rc.1",
+          "version": "[VERSION]",
           "informationUri": "https://github.com/profm0r14rty/orion",
           "rules": [
             {

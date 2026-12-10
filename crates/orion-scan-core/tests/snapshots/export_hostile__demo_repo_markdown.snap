@@ -5,7 +5,7 @@ expression: to_markdown(&report)
 # Orion scan report
 
 - **Target:** demo_repo
-- **Orion version:** 0.1.0-rc.1
+- **Orion version:** [VERSION]
 - **Files scanned:** 5
 
 ## Summary

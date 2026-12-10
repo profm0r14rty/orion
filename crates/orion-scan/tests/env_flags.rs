@@ -12,6 +12,10 @@ use std::path::{Path, PathBuf};
 
 use assert_cmd::Command;
 
+mod common;
+
+use common::redact_version;
+
 // The real sources, never a second copy. `#[allow(dead_code)]` because this
 // harness compiles only the parts it tests; the binary uses the rest.
 #[allow(dead_code)]
@@ -108,7 +112,7 @@ fn stable_report(stdout: &str) -> String {
 mod env_flags {
     use super::{
         ENV_ANIM, ENV_ASCII, ENV_NO_HINTS, ENV_REDUCED_MOTION, Format, UiEnv, demo_repo, env,
-        motion_enabled, run, should_print_hint, stable_report,
+        motion_enabled, redact_version, run, should_print_hint, stable_report,
     };
 
     #[test]
@@ -292,6 +296,7 @@ mod env_flags {
         assert!(ascii.is_ascii(), "ORION_ASCII=1 leaked non-ASCII art");
         assert!(ascii.contains('*'), "ASCII art should use '*'");
         assert!(!ascii.contains('\u{1b}'), "piped about contained escapes");
+        let ascii = redact_version(&ascii);
         insta::assert_snapshot!(ascii);
     }
 
