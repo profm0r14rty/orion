@@ -1,0 +1,44 @@
+# Publish the generated wiki whenever a documentation source changes on main.
+# The wiki is a separate repository; scripts/wiki-sync.sh validates and
+# regenerates the pages, then commits and pushes them from a checkout of
+# ${{ github.repository }}.wiki. Only main is allowed to push to the wiki.
+name: Wiki sync
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - docs/wiki/**
+      - docs/PERFORMANCE.md
+      - docs/RULES.md
+      - crates/orion-scan/src/tui/keymap.rs
+      - crates/orion-scan-core/rules/**
+
+permissions:
+  contents: write
+
+# Serialise syncs so two documentation pushes cannot race on the wiki remote.
+concurrency:
+  group: wiki-sync-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: sync
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # Third-party actions are pinned by version tag; run `pinact run` to
+      # rewrite them to full commit SHAs.
+      - uses: actions/checkout@v7 # pinact: pin to commit SHA
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show
+      - name: Check out the wiki
+        uses: actions/checkout@v7 # pinact: pin to commit SHA
+        with:
+          repository: ${{ github.repository }}.wiki
+          path: wiki
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Sync the wiki
+        run: scripts/wiki-sync.sh wiki
