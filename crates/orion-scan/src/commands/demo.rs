@@ -88,7 +88,7 @@ fn execute(args: &DemoArgs, quiet: bool) -> Result<ExitStatus, Failure> {
     let options = RenderOptions {
         width: console::width(),
         colour: console::colour_depth(),
-        ascii: env.ascii || !cfg!(unix),
+        ascii: env.ascii,
         detail: false,
         limit: args.limit,
         fail_on: None,

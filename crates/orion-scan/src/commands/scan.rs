@@ -31,7 +31,7 @@ use crate::config;
 use crate::exit::ExitStatus;
 use crate::ui;
 use crate::ui::RenderOptions;
-use crate::ui::console::{self, Out};
+use crate::ui::console::{self, ColourDepth, Out};
 use crate::ui::env::UiEnv;
 use crate::ui::sanitize::safe_display;
 
@@ -272,10 +272,12 @@ fn execute(args: &ScanArgs, quiet: bool) -> Result<ExitStatus, Failure> {
     report.findings = std::mem::take(&mut scored);
     sort_findings(&mut report);
 
-    let options = RenderOptions {
-        width: console::width(),
-        colour: console::colour_depth(),
-        ascii: env.ascii || !cfg!(unix),
+    let options = report_options(&ReportOptions {
+        env: &env,
+        terminal: Terminal {
+            width: console::width(),
+            colour: console::colour_depth(),
+        },
         detail: args.detail,
         limit: args.limit,
         fail_on: setup.fail_on,
@@ -287,7 +289,7 @@ fn execute(args: &ScanArgs, quiet: bool) -> Result<ExitStatus, Failure> {
         ),
         duration,
         rule_count: setup.rule_count,
-    };
+    });
 
     let payload = render(args.format, &report, &options, setup.compat)?;
     if crate::exit::interrupted() {
@@ -301,6 +303,47 @@ fn execute(args: &ScanArgs, quiet: bool) -> Result<ExitStatus, Failure> {
     }
 
     Ok(exit_status(&report, setup.fail_on))
+}
+
+/// The terminal facts the report options depend on, probed once by the caller.
+#[derive(Debug, Clone, Copy)]
+struct Terminal {
+    /// Terminal width in columns.
+    width: usize,
+    /// Terminal colour capability.
+    colour: ColourDepth,
+}
+
+/// Everything the render options are derived from.
+struct ReportOptions<'a> {
+    env: &'a UiEnv,
+    terminal: Terminal,
+    detail: bool,
+    limit: usize,
+    fail_on: Option<FailOn>,
+    hints: bool,
+    duration: Duration,
+    rule_count: usize,
+}
+
+/// Build the pretty report options.
+///
+/// Pure: the terminal width and colour are supplied by the caller, so the glyph
+/// mode is testable on every platform. `ascii` is exactly [`UiEnv::ascii`], the
+/// `ORION_ASCII` flag or a non-UTF-8 locale; the host platform never downgrades
+/// the glyphs on its own.
+fn report_options(input: &ReportOptions<'_>) -> RenderOptions {
+    RenderOptions {
+        width: input.terminal.width,
+        colour: input.terminal.colour,
+        ascii: input.env.ascii,
+        detail: input.detail,
+        limit: input.limit,
+        fail_on: input.fail_on,
+        hints: input.hints,
+        duration: input.duration,
+        rule_count: input.rule_count,
+    }
 }
 
 /// Confirm a local target exists, mapping a missing path to a usage error.
@@ -554,8 +597,66 @@ impl ProgressReporter {
 
 #[cfg(test)]
 mod tests {
-    use super::{fail_on_rank, years};
+    use super::{ReportOptions, Terminal, fail_on_rank, report_options, years};
     use crate::cli::FailOn;
+    use crate::ui::RenderOptions;
+    use crate::ui::console::ColourDepth;
+    use crate::ui::env::{ENV_ASCII, UiEnv};
+    use std::time::Duration;
+
+    /// A `UiEnv` read from a fixed table, never the real process environment.
+    fn env_from(flags: &[(&str, &str)]) -> UiEnv {
+        UiEnv::from_lookup(|name| {
+            flags
+                .iter()
+                .find(|(key, _)| *key == name)
+                .map(|(_, value)| (*value).to_owned())
+        })
+    }
+
+    fn options_for(env: &UiEnv) -> RenderOptions {
+        report_options(&ReportOptions {
+            env,
+            terminal: Terminal {
+                width: 100,
+                colour: ColourDepth::None,
+            },
+            detail: false,
+            limit: 15,
+            fail_on: None,
+            hints: false,
+            duration: Duration::ZERO,
+            rule_count: 10,
+        })
+    }
+
+    /// The report glyph mode follows the environment and nothing else: the
+    /// same assertions hold on Unix and Windows.
+    #[test]
+    fn env_flags_drive_the_report_glyph_mode() {
+        let cases = [
+            ("flag off", vec![("LC_ALL", "en_US.UTF-8")], false),
+            (
+                "flag on",
+                vec![(ENV_ASCII, "1"), ("LC_ALL", "en_US.UTF-8")],
+                true,
+            ),
+            (
+                "non-UTF-8 locale",
+                vec![("LC_ALL", "en_US.ISO-8859-1")],
+                true,
+            ),
+        ];
+        for (name, flags, expected) in cases {
+            let env = env_from(&flags);
+            assert_eq!(env.ascii, expected, "{name}: environment parsing");
+            assert_eq!(
+                options_for(&env).ascii,
+                env.ascii,
+                "{name}: the report must mirror the environment glyph mode"
+            );
+        }
+    }
 
     #[test]
     fn fail_on_ranks_order_the_thresholds() {

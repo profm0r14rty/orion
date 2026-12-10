@@ -143,8 +143,8 @@ const CONNECTORS: &[(usize, usize)] = &[
 pub fn run(args: &AboutArgs) -> ExitStatus {
     let env = UiEnv::from_process();
     // `ORION_ASCII` forces the plain-glyph constellation even on a UTF-8
-    // terminal; the locale probe stays the Unicode default.
-    let utf8 = console::utf8_locale() && !env.ascii;
+    // terminal; a non-UTF-8 locale forces it too. No platform downgrade.
+    let utf8 = !env.ascii;
 
     if wants_animation(args, &env) {
         match console::hide_cursor() {

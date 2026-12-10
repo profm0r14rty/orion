@@ -1,6 +1,7 @@
 //! `orion doctor`: a local, offline environment self-check.
 //!
-//! Every line carries a check or warning marker. The command never contacts
+//! Every check line carries a check or warning marker; one plain line reports
+//! the glyph mode in use. The command never contacts
 //! the network and exits 3 only when the embedded rule self-test (or loading
 //! those rules) fails; missing optional tools such as `git` are warnings, not
 //! failures.
@@ -18,53 +19,54 @@ use crate::ui::sanitize::safe_display;
 
 /// Run `orion doctor` and return its exit status.
 pub fn run() -> ExitStatus {
-    // `ORION_ASCII` downgrades the doctor report itself; the locale check
-    // stays the single Unicode probe, consistent with the other commands.
+    // The glyph mode follows the user's flag and locale only; the platform
+    // never downgrades it. The UTF-8 locale probe is reported separately.
     let env = UiEnv::from_process();
-    let utf8 = console::utf8_locale() && !env.ascii;
+    let unicode = !env.ascii;
     let mut report = String::new();
     report.push_str("orion doctor\n\n");
 
     push_line(
         &mut report,
         true,
-        utf8,
+        unicode,
         "version",
         &format!("orion {}", orion_scan_core::VERSION),
     );
-    push_line(&mut report, true, utf8, "target", env!("ORION_TARGET"));
+    push_line(&mut report, true, unicode, "target", env!("ORION_TARGET"));
     push_line(
         &mut report,
         true,
-        utf8,
+        unicode,
         "os",
         &format!("{} ({})", env::consts::OS, env::consts::ARCH),
     );
 
-    let git_ok = check_git(&mut report, utf8);
-    let rules_ok = check_rules(&mut report, utf8);
+    let git_ok = check_git(&mut report, unicode);
+    let rules_ok = check_rules(&mut report, unicode);
 
     let colour = console::colour_label(console::colour_depth());
     push_line(
         &mut report,
         true,
-        utf8,
+        unicode,
         "terminal",
         &format!(
             "TTY: {}; colour: {colour}; width: {}; UTF-8: {}",
             yes_no(console::is_tty()),
             console::width(),
-            yes_no(utf8),
+            yes_no(console::utf8_locale()),
         ),
     );
+    let _ = writeln!(report, "glyphs: {}", glyphs_label(unicode));
 
-    check_orion_env(&mut report, utf8);
-    check_temp_dir(&mut report, utf8);
+    check_orion_env(&mut report, unicode);
+    check_temp_dir(&mut report, unicode);
 
     push_line(
         &mut report,
         git_ok,
-        utf8,
+        unicode,
         "note",
         "git is only required for --git-url scans; local scans never use it",
     );
@@ -79,14 +81,23 @@ pub fn run() -> ExitStatus {
 }
 
 /// Append one marked line to the report.
-fn push_line(report: &mut String, ok: bool, utf8: bool, label: &str, value: &str) {
-    let marker = marker(ok, utf8);
+fn push_line(report: &mut String, ok: bool, unicode: bool, label: &str, value: &str) {
+    let marker = marker(ok, unicode);
     let _ = writeln!(report, "{marker} {label:<10} {}", safe_display(value));
 }
 
-/// A check marker with an ASCII fallback for non-UTF-8 terminals.
-fn marker(ok: bool, utf8: bool) -> &'static str {
-    match (ok, utf8) {
+/// The glyph mode line, phrased as a sentence the user can act on.
+fn glyphs_label(unicode: bool) -> &'static str {
+    if unicode {
+        "unicode"
+    } else {
+        "ascii (ORION_ASCII or a non-UTF-8 locale)"
+    }
+}
+
+/// A check marker with an ASCII fallback when the glyph mode is ASCII.
+fn marker(ok: bool, unicode: bool) -> &'static str {
+    match (ok, unicode) {
         (true, true) => "\u{2713}",
         (false, true) => "!",
         (true, false) => "[ok]",
@@ -95,7 +106,7 @@ fn marker(ok: bool, utf8: bool) -> &'static str {
 }
 
 /// Report the `git` version, or warn when it is not on `PATH`.
-fn check_git(report: &mut String, utf8: bool) -> bool {
+fn check_git(report: &mut String, unicode: bool) -> bool {
     match Command::new("git").arg("--version").output() {
         Ok(output) if output.status.success() => {
             let stdout = String::from_utf8_lossy(&output.stdout);
@@ -103,7 +114,7 @@ fn check_git(report: &mut String, utf8: bool) -> bool {
             push_line(
                 report,
                 true,
-                utf8,
+                unicode,
                 "git",
                 &format!("{version} (only needed for URL scans)"),
             );
@@ -119,7 +130,7 @@ fn check_git(report: &mut String, utf8: bool) -> bool {
             push_line(
                 report,
                 false,
-                utf8,
+                unicode,
                 "git",
                 &format!("found but not usable: {detail} (only needed for URL scans)"),
             );
@@ -129,7 +140,7 @@ fn check_git(report: &mut String, utf8: bool) -> bool {
             push_line(
                 report,
                 false,
-                utf8,
+                unicode,
                 "git",
                 "not found on PATH (only needed for URL scans)",
             );
@@ -139,7 +150,7 @@ fn check_git(report: &mut String, utf8: bool) -> bool {
 }
 
 /// Load the embedded rules and run their self-tests.
-fn check_rules(report: &mut String, utf8: bool) -> bool {
+fn check_rules(report: &mut String, unicode: bool) -> bool {
     match RuleSet::embedded() {
         Ok(rules) => {
             let count = rules.len();
@@ -148,7 +159,7 @@ fn check_rules(report: &mut String, utf8: bool) -> bool {
                     push_line(
                         report,
                         true,
-                        utf8,
+                        unicode,
                         "rules",
                         &format!("{count} loaded; selftest passed"),
                     );
@@ -158,7 +169,7 @@ fn check_rules(report: &mut String, utf8: bool) -> bool {
                     push_line(
                         report,
                         false,
-                        utf8,
+                        unicode,
                         "rules",
                         &format!("{count} loaded; selftest FAILED: {error}"),
                     );
@@ -170,7 +181,7 @@ fn check_rules(report: &mut String, utf8: bool) -> bool {
             push_line(
                 report,
                 false,
-                utf8,
+                unicode,
                 "rules",
                 &format!("could not load the embedded rules: {error}"),
             );
@@ -180,7 +191,7 @@ fn check_rules(report: &mut String, utf8: bool) -> bool {
 }
 
 /// List every `ORION_*` environment variable that is set.
-fn check_orion_env(report: &mut String, utf8: bool) {
+fn check_orion_env(report: &mut String, unicode: bool) {
     let mut variables: Vec<String> = env::vars_os()
         .filter_map(|(name, value)| {
             let name = name.to_string_lossy();
@@ -195,19 +206,25 @@ fn check_orion_env(report: &mut String, utf8: bool) {
     } else {
         variables.join(", ")
     };
-    push_line(report, true, utf8, "env", &value);
+    push_line(report, true, unicode, "env", &value);
 }
 
 /// Create and delete a file in the platform temporary directory.
-fn check_temp_dir(report: &mut String, utf8: bool) {
+fn check_temp_dir(report: &mut String, unicode: bool) {
     let dir = env::temp_dir();
     let shown = dir.display().to_string();
     match tempfile::NamedTempFile::new_in(&dir) {
-        Ok(_file) => push_line(report, true, utf8, "temp", &format!("{shown} (writable)")),
+        Ok(_file) => push_line(
+            report,
+            true,
+            unicode,
+            "temp",
+            &format!("{shown} (writable)"),
+        ),
         Err(error) => push_line(
             report,
             false,
-            utf8,
+            unicode,
             "temp",
             &format!("{shown} (not writable: {error})"),
         ),
@@ -220,7 +237,16 @@ fn yes_no(value: bool) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::{marker, push_line};
+    use super::{glyphs_label, marker, push_line};
+
+    #[test]
+    fn glyphs_line_names_the_environment_reason() {
+        assert_eq!(glyphs_label(true), "unicode");
+        assert_eq!(
+            glyphs_label(false),
+            "ascii (ORION_ASCII or a non-UTF-8 locale)"
+        );
+    }
 
     #[test]
     fn markers_have_ascii_fallbacks() {
