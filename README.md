@@ -22,15 +22,18 @@
   <a href="https://github.com/profm0r14rty/orion/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/profm0r14rty/orion/ci.yml?branch=rust&label=CI&labelColor=403D39&style=flat-square" alt="CI: rust"></a>
   <a href="LICENSE-MIT"><img src="https://img.shields.io/static/v1?label=license&message=MIT%20OR%20Apache-2.0&color=CCC5B9&labelColor=403D39&style=flat-square" alt="license: MIT OR Apache-2.0"></a>
   <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/static/v1?label=Rust&message=edition%202024&color=CCC5B9&labelColor=403D39&style=flat-square&logo=rust&logoColor=FFFCF2" alt="Rust: edition 2024"></a>
-</p>
-<p align="center">
-  <a href="docs/RULES.md"><img src="https://img.shields.io/static/v1?label=rules&message=22&color=CCC5B9&labelColor=403D39&style=flat-square" alt="rules: 22"></a>
-  <a href="#what-orion-finds"><img src="https://img.shields.io/static/v1?label=languages&message=9&color=CCC5B9&labelColor=403D39&style=flat-square" alt="languages: 9"></a>
-  <a href="docs/PERFORMANCE.md"><img src="https://img.shields.io/static/v1?label=speed&message=161x%20vs%20ECDAT&color=CCC5B9&labelColor=403D39&style=flat-square" alt="speed: 161x vs ECDAT"></a>
-  <a href="#privacy-and-trust"><img src="https://img.shields.io/static/v1?label=offline&message=no%20telemetry&color=CCC5B9&labelColor=403D39&style=flat-square" alt="offline: no telemetry"></a>
   <a href="#credits-and-license"><img src="https://img.shields.io/static/v1?label=SIH%202026%20internal%20round&message=1st%20place&color=EB5E28&labelColor=403D39&style=flat-square" alt="SIH 2026 internal round: 1st place"></a>
 </p>
 <!-- badges:end -->
+
+<!-- ribbon:begin -->
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/ribbon-dark.svg" width="840">
+  <img src="docs/media/ribbon-light.svg" alt="Orion at a glance: 22 rules, 9 languages, 7 output formats, 161x faster than ECDAT, offline" width="840">
+</picture>
+</p>
+<!-- ribbon:end -->
 
 <!-- commit-graph-strip:begin -->
 <a href="https://github.com/profm0r14rty/orion/commit/448267516a1f77c07c59df3f92afac64c977de67" target="_blank" rel="noopener">

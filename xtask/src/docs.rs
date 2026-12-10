@@ -24,19 +24,6 @@ use serde::Deserialize;
 pub(crate) const STATS_BEGIN: &str = "<!-- stats:begin -->";
 /// End marker of the generated statistics block in `README.md`.
 pub(crate) const STATS_END: &str = "<!-- stats:end -->";
-/// Start marker of the generated badge block in `README.md`.
-pub(crate) const BADGES_BEGIN: &str = "<!-- badges:begin -->";
-/// End marker of the generated badge block in `README.md`.
-pub(crate) const BADGES_END: &str = "<!-- badges:end -->";
-
-/// Workflow page the CI badge links to.
-const CI_WORKFLOW_URL: &str = "https://github.com/profm0r14rty/orion/actions/workflows/ci.yml";
-/// crates.io page the package badge links to.
-const CRATES_URL: &str = "https://crates.io/crates/orion-scan";
-/// Palette: ink, flame and taupe.
-const INK: &str = "403D39";
-const FLAME: &str = "EB5E28";
-const TAUPE: &str = "CCC5B9";
 /// Start marker of the install block in `README.md`.
 pub(crate) const INSTALL_BEGIN: &str = "<!-- install:begin -->";
 /// End marker of the install block in `README.md`.
@@ -101,11 +88,7 @@ pub(crate) fn render_stats(root: &Path) -> Result<String> {
         .collect::<Vec<_>>()
         .join(", ");
 
-    let formats = Format::value_variants()
-        .iter()
-        .filter_map(|format| format.to_possible_value())
-        .map(|value| value.get_name().to_owned())
-        .collect::<Vec<_>>();
+    let formats = output_formats();
     let format_list = formats.join(", ");
 
     let speed = headline_speed(root)?;
@@ -114,9 +97,9 @@ pub(crate) fn render_stats(root: &Path) -> Result<String> {
     let _ = writeln!(
         stats,
         "- rules: {} across {family_count} families — {family_list}",
-        rules.len()
+        rule_count()?
     );
-    let _ = writeln!(stats, "- languages: {} — {language_list}", languages.len());
+    let _ = writeln!(stats, "- languages: {} — {language_list}", language_count());
     let _ = writeln!(
         stats,
         "- manifest ecosystems: {} — {ecosystem_list}",
@@ -127,6 +110,36 @@ pub(crate) fn render_stats(root: &Path) -> Result<String> {
     Ok(stats)
 }
 
+/// The number of rules in the embedded rule set.
+///
+/// # Errors
+///
+/// Returns an error when the embedded rule set cannot be loaded.
+pub(crate) fn rule_count() -> Result<usize> {
+    Ok(RuleSet::embedded()
+        .map_err(|error| anyhow::anyhow!("{error}"))?
+        .len())
+}
+
+/// The number of languages the scanner accepts.
+pub(crate) fn language_count() -> usize {
+    all_languages().len()
+}
+
+/// The output format names, in clap declaration order.
+pub(crate) fn output_formats() -> Vec<String> {
+    Format::value_variants()
+        .iter()
+        .filter_map(|format| format.to_possible_value())
+        .map(|value| value.get_name().to_owned())
+        .collect()
+}
+
+/// The number of output formats the CLI accepts.
+pub(crate) fn output_format_count() -> usize {
+    output_formats().len()
+}
+
 /// Replace the body between the statistics markers in `readme`.
 ///
 /// # Errors
@@ -134,253 +147,6 @@ pub(crate) fn render_stats(root: &Path) -> Result<String> {
 /// Returns an error when either marker is missing or appears more than once.
 pub(crate) fn replace_stats(readme: &str, stats: &str) -> Result<String> {
     replace_block(readme, STATS_BEGIN, STATS_END, stats)
-}
-
-/// One rendered badge: the link, the image URL and the alt text.
-struct Badge {
-    href: String,
-    src: String,
-    alt: String,
-}
-
-/// The `[badges]` table of `docs/readme-config.toml`. Unknown keys are
-/// rejected so a typo cannot silently change nothing.
-#[derive(Debug, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct BadgesConfig {
-    #[serde(default)]
-    ci_branch: Option<String>,
-    #[serde(default)]
-    crates_published: bool,
-    #[serde(default)]
-    sih_label: Option<String>,
-    #[serde(default)]
-    sih_message: Option<String>,
-}
-
-#[derive(Debug, Deserialize)]
-struct CommitGraphSource {
-    #[serde(default = "default_source_ref")]
-    source_ref: String,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct BadgeConfigFile {
-    #[serde(default)]
-    commit_graph: Option<CommitGraphSource>,
-    #[serde(default)]
-    badges: Option<BadgesConfig>,
-}
-
-fn default_source_ref() -> String {
-    "main".to_owned()
-}
-
-/// Badge settings with the CI branch default resolved.
-struct BadgeSettings {
-    ci_branch: String,
-    crates_published: bool,
-    sih_label: Option<String>,
-    sih_message: Option<String>,
-}
-
-/// Read the `[badges]` configuration, defaulting the CI branch to the
-/// `[commit_graph] source_ref` value.
-fn load_badge_settings(root: &Path) -> Result<BadgeSettings> {
-    let path = root.join("docs/readme-config.toml");
-    let parsed: BadgeConfigFile = match fs::read_to_string(&path) {
-        Ok(text) => toml::from_str(&text)
-            .map_err(|error| anyhow::anyhow!("{} is not valid TOML: {error}", path.display()))?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => BadgeConfigFile {
-            commit_graph: None,
-            badges: None,
-        },
-        Err(error) => bail!("cannot read {}: {error}", path.display()),
-    };
-
-    let source_ref = parsed
-        .commit_graph
-        .map_or_else(default_source_ref, |graph| graph.source_ref);
-    let badges = parsed.badges.unwrap_or_default();
-    let ci_branch = match badges.ci_branch {
-        Some(branch) if branch.trim().is_empty() => {
-            bail!("badges.ci_branch must not be empty");
-        }
-        Some(branch) => branch,
-        None => source_ref,
-    };
-    if ci_branch.trim().is_empty() {
-        bail!("badges.ci_branch (or commit_graph.source_ref) must not be empty");
-    }
-
-    let (sih_label, sih_message) = match (badges.sih_label, badges.sih_message) {
-        (None, None) => (None, None),
-        (Some(label), Some(message)) if !label.trim().is_empty() && !message.trim().is_empty() => {
-            (Some(label), Some(message))
-        }
-        _ => bail!("badges.sih_label and badges.sih_message must both be set and non-empty"),
-    };
-
-    Ok(BadgeSettings {
-        ci_branch,
-        crates_published: badges.crates_published,
-        sih_label,
-        sih_message,
-    })
-}
-
-/// Percent-encode every byte outside the RFC 3986 unreserved set.
-fn percent_encode(value: &str) -> String {
-    let mut encoded = String::with_capacity(value.len());
-    for byte in value.bytes() {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
-            encoded.push(char::from(byte));
-        } else {
-            let _ = write!(encoded, "%{byte:02X}");
-        }
-    }
-    encoded
-}
-
-/// Escape a value for an HTML attribute.
-fn escape_attr(value: &str) -> String {
-    value
-        .replace('&', "&amp;")
-        .replace('"', "&quot;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-}
-
-/// Build a static shields.io badge URL in the query form, which avoids the
-/// dash and underscore doubling rules of the path form.
-fn static_badge_url(label: &str, message: &str, color: &str, extra: &[(&str, &str)]) -> String {
-    let mut url = format!(
-        "https://img.shields.io/static/v1?label={}&message={}&color={}",
-        percent_encode(label),
-        percent_encode(message),
-        percent_encode(color)
-    );
-    let _ = write!(url, "&labelColor={INK}&style=flat-square");
-    for (key, value) in extra {
-        let _ = write!(url, "&{key}={}", percent_encode(value));
-    }
-    url
-}
-
-fn static_badge(label: &str, message: &str, color: &str, href: &str) -> Badge {
-    Badge {
-        href: href.to_owned(),
-        src: static_badge_url(label, message, color, &[]),
-        alt: format!("{label}: {message}"),
-    }
-}
-
-/// Render the badge block body from the configuration and the compiled code.
-///
-/// Two centred rows: status badges first, measured facts second. The returned
-/// text ends with a newline and contains no markers.
-///
-/// # Errors
-///
-/// Returns an error when the configuration is malformed, the embedded rule set
-/// cannot be loaded, or the benchmark report exists but is not readable.
-pub(crate) fn render_badges(root: &Path) -> Result<String> {
-    let settings = load_badge_settings(root)?;
-    let rule_count = RuleSet::embedded()
-        .map_err(|error| anyhow::anyhow!("{error}"))?
-        .len();
-    let language_count = all_languages().len();
-
-    let ci_src = format!(
-        "https://img.shields.io/github/actions/workflow/status/profm0r14rty/orion/ci.yml?branch={}&label=CI&labelColor={INK}&style=flat-square",
-        percent_encode(&settings.ci_branch)
-    );
-    let mut status = vec![Badge {
-        href: CI_WORKFLOW_URL.to_owned(),
-        src: ci_src,
-        alt: format!("CI: {}", settings.ci_branch),
-    }];
-    if settings.crates_published {
-        status.push(Badge {
-            href: CRATES_URL.to_owned(),
-            src: format!(
-                "https://img.shields.io/crates/v/orion-scan?color={FLAME}&label=crates.io&labelColor={INK}&style=flat-square"
-            ),
-            alt: "crates.io: published".to_owned(),
-        });
-    }
-    status.push(static_badge(
-        "license",
-        "MIT OR Apache-2.0",
-        TAUPE,
-        "LICENSE-MIT",
-    ));
-    status.push(Badge {
-        href: "https://www.rust-lang.org/".to_owned(),
-        src: static_badge_url(
-            "Rust",
-            "edition 2024",
-            TAUPE,
-            &[("logo", "rust"), ("logoColor", "FFFCF2")],
-        ),
-        alt: "Rust: edition 2024".to_owned(),
-    });
-
-    let mut facts = vec![
-        static_badge("rules", &rule_count.to_string(), TAUPE, "docs/RULES.md"),
-        static_badge(
-            "languages",
-            &language_count.to_string(),
-            TAUPE,
-            "#what-orion-finds",
-        ),
-    ];
-    if let Some(speedup) = best_legacy_speedup(root)? {
-        facts.push(static_badge(
-            "speed",
-            &format!("{:.0}x vs ECDAT", speedup.factor),
-            TAUPE,
-            "docs/PERFORMANCE.md",
-        ));
-    }
-    facts.push(static_badge(
-        "offline",
-        "no telemetry",
-        TAUPE,
-        "#privacy-and-trust",
-    ));
-    if let (Some(label), Some(message)) = (&settings.sih_label, &settings.sih_message) {
-        facts.push(static_badge(label, message, FLAME, "#credits-and-license"));
-    }
-
-    let mut badges = String::new();
-    render_badge_row(&mut badges, &status);
-    render_badge_row(&mut badges, &facts);
-    Ok(badges)
-}
-
-fn render_badge_row(out: &mut String, badges: &[Badge]) {
-    out.push_str("<p align=\"center\">\n");
-    for badge in badges {
-        let _ = writeln!(
-            out,
-            "  <a href=\"{}\"><img src=\"{}\" alt=\"{}\"></a>",
-            escape_attr(&badge.href),
-            badge.src,
-            escape_attr(&badge.alt)
-        );
-    }
-    out.push_str("</p>\n");
-}
-
-/// Replace the body between the badge markers in `readme`.
-///
-/// # Errors
-///
-/// Returns an error when either marker is missing or appears more than once.
-pub(crate) fn replace_badges(readme: &str, badges: &str) -> Result<String> {
-    replace_block(readme, BADGES_BEGIN, BADGES_END, badges)
 }
 
 /// Check every machine-checkable documentation claim under `root`.
@@ -402,7 +168,8 @@ pub(crate) fn check(root: &Path) -> Result<CheckReport> {
         .map_or("", |(_, text)| text.as_str());
 
     check_stats(root, readme, &mut report.violations);
-    check_badges(root, readme, &mut report.violations);
+    crate::badges::check(root, readme, &mut report.violations);
+    crate::ribbon::check(root, readme, &mut report.violations);
 
     for (path, text) in &documents {
         let label = relative_label(root, path);
@@ -571,8 +338,8 @@ fn all_languages() -> Vec<Language> {
 }
 
 /// One measured legacy speedup from the benchmark report.
-struct LegacySpeedup {
-    factor: f64,
+pub(crate) struct LegacySpeedup {
+    pub(crate) factor: f64,
     corpus: String,
     files: Option<u64>,
 }
@@ -602,7 +369,7 @@ fn headline_speed(root: &Path) -> Result<String> {
 /// Choose the largest `speedup_legacy_over_orion` in the benchmark report.
 ///
 /// Returns `None` when the report is missing or lists no measured speedup.
-fn best_legacy_speedup(root: &Path) -> Result<Option<LegacySpeedup>> {
+pub(crate) fn best_legacy_speedup(root: &Path) -> Result<Option<LegacySpeedup>> {
     let path = root.join("docs/PERFORMANCE.json");
     if !path.is_file() {
         return Ok(None);
@@ -648,7 +415,7 @@ fn best_legacy_speedup(root: &Path) -> Result<Option<LegacySpeedup>> {
     Ok(best)
 }
 
-fn replace_block(text: &str, begin: &str, end: &str, body: &str) -> Result<String> {
+pub(crate) fn replace_block(text: &str, begin: &str, end: &str, body: &str) -> Result<String> {
     let (body_start, body_end) = block_range(text, begin, end)?;
     let mut replaced = String::with_capacity(text.len() + body.len());
     replaced.push_str(&text[..body_start]);
@@ -657,7 +424,7 @@ fn replace_block(text: &str, begin: &str, end: &str, body: &str) -> Result<Strin
     Ok(replaced)
 }
 
-fn block_body<'a>(text: &'a str, begin: &str, end: &str) -> Result<&'a str> {
+pub(crate) fn block_body<'a>(text: &'a str, begin: &str, end: &str) -> Result<&'a str> {
     let (body_start, body_end) = block_range(text, begin, end)?;
     Ok(&text[body_start..body_end])
 }
@@ -706,25 +473,6 @@ fn check_stats(root: &Path, readme: &str, violations: &mut Vec<String>) {
         Ok(_) => violations
             .push("README.md: the stats block is stale; run `cargo xtask readme-stats`".to_owned()),
         Err(error) => violations.push(format!("README.md: stats block: {error}")),
-    }
-}
-
-fn check_badges(root: &Path, readme: &str, violations: &mut Vec<String>) {
-    let expected = match render_badges(root) {
-        Ok(badges) => badges,
-        Err(error) => {
-            violations.push(format!(
-                "README.md: cannot compute the badges block: {error:#}"
-            ));
-            return;
-        }
-    };
-
-    match block_body(readme, BADGES_BEGIN, BADGES_END) {
-        Ok(actual) if actual == expected => {}
-        Ok(_) => violations
-            .push("README.md: badges are stale; run `cargo xtask readme-badges`".to_owned()),
-        Err(error) => violations.push(format!("README.md: badges block: {error}")),
     }
 }
 
@@ -1661,10 +1409,8 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    use super::{
-        MIN_GIF_BYTES, MIN_GIF_FRAMES, MIN_PNG_BYTES, check, percent_encode, render_badges,
-        render_stats, replace_stats,
-    };
+    use super::{MIN_GIF_BYTES, MIN_GIF_FRAMES, MIN_PNG_BYTES, check, render_stats, replace_stats};
+    use crate::badges::{percent_encode, render_badges};
 
     fn fixture_gif() -> Vec<u8> {
         let mut bytes = b"GIF89a".to_vec();
@@ -1735,8 +1481,9 @@ mod tests {
             let stats = render_stats(&fixture.root).expect("render stats");
             let badges = render_badges(&fixture.root).expect("render badges");
             fixture.write_readme(&format!(
-                "# Fixture\n\n<!-- badges:begin -->\n{badges}<!-- badges:end -->\n\n## Install\n\n<!-- install:begin -->\n```bash\ncargo install --git https://github.com/example/orion orion-scan\n```\n<!-- install:end -->\n\n## Quick start\n\n```bash\norion demo\n```\n\n## Dashboard\n\nThe fixture dashboard.\n\n### Keymap\n\n| Scope | Key | Action |\n| --- | --- | --- |\n| Everywhere | `q` | Quit |\n| Everywhere | `?` | Toggle help |\n\n## What it finds\n\n<!-- stats:begin -->\n{stats}<!-- stats:end -->\n\n[Guide](docs/guide.md)\n\n![Logo](docs/logo.png)\n\n![Tour](docs/media/orion-tour.gif)\n\n```bash\norion scan . --fail-on high\norion rules list\n```\n"
+                "# Fixture\n\n<!-- badges:begin -->\n{badges}<!-- badges:end -->\n\n<!-- ribbon:begin -->\n<!-- ribbon:end -->\n\n## Install\n\n<!-- install:begin -->\n```bash\ncargo install --git https://github.com/example/orion orion-scan\n```\n<!-- install:end -->\n\n## Quick start\n\n```bash\norion demo\n```\n\n## Dashboard\n\nThe fixture dashboard.\n\n### Keymap\n\n| Scope | Key | Action |\n| --- | --- | --- |\n| Everywhere | `q` | Quit |\n| Everywhere | `?` | Toggle help |\n\n## What it finds\n\n<!-- stats:begin -->\n{stats}<!-- stats:end -->\n\n[Guide](docs/guide.md)\n\n![Logo](docs/logo.png)\n\n![Tour](docs/media/orion-tour.gif)\n\n```bash\norion scan . --fail-on high\norion rules list\n```\n"
             ));
+            crate::ribbon::write(&fixture.root).expect("write the ribbon");
             fixture
         }
 

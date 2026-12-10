@@ -10,10 +10,12 @@ use clap::{CommandFactory, Parser as _};
 use clap_complete::Shell;
 use orion_scan::cli::Cli;
 
+mod badges;
 mod bench;
 mod commit_graph;
 mod docs;
 mod proc;
+mod ribbon;
 
 /// The vendored `commit_graph` submodules reach the repository probe through
 /// `crate::sample_check::git_repository_present`, so that path must exist at
@@ -30,6 +32,7 @@ fn main() -> ExitCode {
         Some("gen-assets") if args.next().is_none() => run_gen_assets(),
         Some("readme-stats") if args.next().is_none() => run_readme_stats(),
         Some("readme-badges") if args.next().is_none() => run_readme_badges(),
+        Some("readme-ribbon") if args.next().is_none() => run_readme_ribbon(),
         Some("docs-check") if args.next().is_none() => run_docs_check(),
         Some("bench") => run_bench(args.collect()),
         Some("commit-graph") => run_commit_graph(args.collect()),
@@ -126,7 +129,29 @@ fn run_readme_stats() -> ExitCode {
 
 /// Rewrite the generated badge block in `README.md`.
 fn run_readme_badges() -> ExitCode {
-    run_readme_block("badges", docs::render_badges, docs::replace_badges)
+    run_readme_block("badges", badges::render_badges, badges::replace_badges)
+}
+
+/// Write both ribbon cards and rewrite the generated ribbon block in `README.md`.
+fn run_readme_ribbon() -> ExitCode {
+    let Some(root) = repo_root() else {
+        err_line(format_args!("cannot locate the repository root"));
+        return ExitCode::from(3);
+    };
+    match ribbon::write(&root) {
+        Ok(true) => {
+            out_line(format_args!("README ribbon updated"));
+            ExitCode::SUCCESS
+        }
+        Ok(false) => {
+            out_line(format_args!("README ribbon is already current"));
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            err_line(format_args!("cannot write the ribbon: {error:#}"));
+            ExitCode::from(3)
+        }
+    }
 }
 
 /// Rewrite one generated block in `README.md` from a renderer and a replacer.
