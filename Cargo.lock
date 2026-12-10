@@ -1666,7 +1666,7 @@ dependencies = [
 
 [[package]]
 name = "orion-scan"
-version = "0.1.0-dev"
+version = "0.1.0-rc.1"
 dependencies = [
  "assert_cmd",
  "clap",
@@ -1693,7 +1693,7 @@ dependencies = [
 
 [[package]]
 name = "orion-scan-core"
-version = "0.1.0-dev"
+version = "0.1.0-rc.1"
 dependencies = [
  "aho-corasick",
  "globset",
@@ -3389,7 +3389,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.1.0-dev"
+version = "0.1.0-rc.1"
 dependencies = [
  "anyhow",
  "clap",

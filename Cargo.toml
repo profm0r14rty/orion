@@ -3,7 +3,7 @@ members = ["crates/orion-scan-core", "crates/orion-scan", "xtask"]
 resolver = "3"
 
 [workspace.package]
-version = "0.1.0-dev"
+version = "0.1.0-rc.1"
 edition = "2024"
 rust-version = "1.99"
 authors = ["Pratyay Mukherjee"]
