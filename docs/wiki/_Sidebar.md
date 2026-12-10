@@ -1,12 +1,33 @@
+### Home
+
 - [Home](Home)
-- [Getting started](Getting-Started)
+
+### Learn
+
+- [Getting Started](Getting-Started)
 - [Installation](Installation)
-- [CLI reference](CLI-Reference)
-- [Rules reference](Rules-Reference)
-- [TUI guide](TUI-Guide)
-- [Writing rules](Writing-Rules)
-- [Risk model](Risk-Model)
-- [Output formats](Output-Formats)
-- [CI integration](CI-Integration)
+- [TUI Guide](TUI-Guide)
+- [FAQ](FAQ)
+- [Troubleshooting](Troubleshooting)
+
+### Reference
+
+- [CLI Reference](CLI-Reference)
+- [Rules Reference](Rules-Reference)
+- [Output Formats](Output-Formats)
+- [Risk Model](Risk-Model)
+
+### Operate
+
+- [CI Integration](CI-Integration)
+- [Performance](Performance)
+- [Security Model](Security-Model)
+
+### Project
+
 - [Architecture](Architecture)
-- [Security model](Security-Model)
+- [Writing Rules](Writing-Rules)
+- [Roadmap](Roadmap)
+- [Contributing](Contributing)
+- [Orion and Argus](Orion-and-Argus)
+- [Brand](Brand)

@@ -794,6 +794,28 @@ fn shell_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))
 }
 
+/// Render the performance page from the committed `docs/PERFORMANCE.json`.
+///
+/// The wiki directive uses the same renderer as `cargo xtask bench`, so the
+/// page cannot drift from the machine-readable report.
+///
+/// # Errors
+///
+/// Returns an error when the report is missing, cannot be read or is not a
+/// valid performance report.
+pub(crate) fn render_markdown_from_json(root: &Path) -> Result<String, String> {
+    let path = root.join("docs").join("PERFORMANCE.json");
+    let text = fs::read_to_string(&path)
+        .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+    let report: PerformanceReport = serde_json::from_str(&text).map_err(|error| {
+        format!(
+            "{} is not a valid performance report: {error}",
+            path.display()
+        )
+    })?;
+    Ok(render_markdown(&report))
+}
+
 /// Render `docs/PERFORMANCE.md` from the parsed JSON report.
 fn render_markdown(report: &PerformanceReport) -> String {
     let mut out = String::new();

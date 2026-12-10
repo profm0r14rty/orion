@@ -145,6 +145,7 @@ pub(crate) fn check(root: &Path) -> Result<Vec<String>> {
         check_images(root, path, &label, source, &mut violations);
         check_assets(root, &label, source, &mut violations);
     }
+    check_sidebar(&pages, &mut violations);
 
     Ok(violations)
 }
@@ -163,7 +164,10 @@ fn render_text(context: &WikiContext, text: &str) -> Result<String> {
         }
         rendered.push_str(ending);
     }
-    Ok(rendered)
+    // `{{version}}` is also allowed inside a line, so navigation footers can
+    // carry the version without a second paragraph. Other directives still
+    // occupy their own line because their output is a block.
+    Ok(rendered.replace("{{version}}", &context.version))
 }
 
 fn split_ending(line: &str) -> (&str, &str) {
@@ -181,6 +185,7 @@ fn render_directive(context: &WikiContext, directive: &str) -> Result<String> {
         "version" => Ok(context.version.clone()),
         "keymap" => render_keymap(&context.keymap_source),
         "rules" => render_rules(&context.rules),
+        "performance" => render_performance(context),
         "cli-reference" => render_cli_reference(context),
         _ if directive.starts_with("run:") => render_run(context, directive),
         _ if directive.starts_with("readme-block:") => render_readme_block(context, directive),
@@ -281,6 +286,30 @@ fn rule_languages(rule: &Rule) -> String {
 
 fn yes_no(value: bool) -> &'static str {
     if value { "yes" } else { "no" }
+}
+
+/// Render the body of `docs/PERFORMANCE.md` from the committed JSON report.
+///
+/// The source page supplies its own heading and introduction, so the generated
+/// level-one heading is removed. The relative `PERFORMANCE.json` link is
+/// rewritten to the raw repository URL because a wiki page has no sibling
+/// `docs/` directory.
+fn render_performance(context: &WikiContext) -> Result<String> {
+    let markdown = crate::bench::render_markdown_from_json(&context.root)
+        .map_err(|error| anyhow::anyhow!("{error}"))?;
+    let body = markdown
+        .strip_prefix("# Orion performance\n\n")
+        .ok_or_else(|| {
+            anyhow::anyhow!("docs/PERFORMANCE.json rendered without the expected heading")
+        })?;
+    let report_url = format!(
+        "{RAW_REPOSITORY}/{}/docs/PERFORMANCE.json",
+        context.asset_ref
+    );
+    Ok(body
+        .replace("(PERFORMANCE.json)", &format!("({report_url})"))
+        .trim_end_matches('\n')
+        .to_owned())
 }
 
 fn render_cli_reference(context: &WikiContext) -> Result<String> {
@@ -510,6 +539,60 @@ fn read_pages(root: &Path) -> Result<Vec<(PathBuf, String)>> {
     Ok(pages)
 }
 
+/// Check that the sidebar lists every content page exactly once.
+///
+/// `_Sidebar.md` and `_Footer.md` are navigation and metadata, not content
+/// pages, so their leading underscore keeps them out of the required set. The
+/// check only runs when a sidebar exists; missing or broken link targets are
+/// reported by [`check_links`].
+fn check_sidebar(pages: &[(PathBuf, String)], violations: &mut Vec<String>) {
+    let Some((_, sidebar)) = pages
+        .iter()
+        .find(|(path, _)| path.file_name().is_some_and(|name| name == "_Sidebar.md"))
+    else {
+        return;
+    };
+
+    let mut listed = BTreeSet::new();
+    for target in docs::link_targets(sidebar) {
+        if docs::is_external(&target) {
+            continue;
+        }
+        let without_fragment = target.split('#').next().unwrap_or("");
+        let without_query = without_fragment.split('?').next().unwrap_or("");
+        let decoded = docs::percent_decode(without_query);
+        let normalized = decoded.strip_prefix("./").unwrap_or(&decoded);
+        if normalized.is_empty()
+            || normalized.starts_with('/')
+            || normalized.starts_with('\\')
+            || normalized.contains('/')
+        {
+            continue;
+        }
+        let page = normalized
+            .strip_suffix(".md")
+            .unwrap_or(normalized)
+            .to_owned();
+        if !listed.insert(page.clone()) {
+            violations.push(format!(
+                "docs/wiki/_Sidebar.md: page `{page}` is listed more than once"
+            ));
+        }
+    }
+
+    let content = pages.iter().filter_map(|(path, _)| {
+        let stem = path.file_stem().and_then(|stem| stem.to_str())?;
+        (!stem.starts_with('_')).then(|| stem.to_owned())
+    });
+    for page in content {
+        if !listed.contains(&page) {
+            violations.push(format!(
+                "docs/wiki/_Sidebar.md: page `{page}` is not listed"
+            ));
+        }
+    }
+}
+
 fn check_links(
     root: &Path,
     path: &Path,
@@ -710,6 +793,63 @@ mod tests {
          ];\n"
     }
 
+    fn performance_json() -> &'static str {
+        r#"{
+  "schema_version": 1,
+  "generated_by": "cargo xtask bench",
+  "date": "2026-12-09",
+  "machine": {
+    "cpu_model": "Test CPU",
+    "physical_cores": 2,
+    "logical_cores": 4,
+    "ram_bytes": 8589934592,
+    "ram_gib": 8.0,
+    "os": "Test OS",
+    "kernel": "test-kernel",
+    "arch": "x86_64",
+    "rustc": "rustc test"
+  },
+  "orion": {
+    "version": "9.9.9",
+    "git_revision": "0000000",
+    "git_dirty": false,
+    "binary_path": "target/release/orion",
+    "binary_size_bytes": 1048576,
+    "binary_size_mib": 1.0
+  },
+  "benchmark": {
+    "tool": "hyperfine",
+    "hyperfine_version": "2.0.0",
+    "warmup_runs": 1,
+    "orion_runs": 2,
+    "legacy_runs": 2,
+    "scan_command": "orion scan <repo> --format json -q",
+    "startup_command": "orion version",
+    "rss_method": "test method",
+    "quick": true
+  },
+  "startup": {
+    "command": "orion version",
+    "runs": 2,
+    "warmup": 1,
+    "mean_ms": 1.0,
+    "stddev_ms": 0.1,
+    "median_ms": 1.0,
+    "min_ms": 0.9,
+    "max_ms": 1.1,
+    "peak_rss_bytes": 1048576,
+    "peak_rss_mib": 1.0
+  },
+  "legacy": {
+    "status": "skipped",
+    "command": null,
+    "python": null,
+    "reason": "not installed"
+  },
+  "repos": []
+}"#
+    }
+
     fn rule_set() -> RuleSet {
         let source = r#"
 [[rule]]
@@ -763,6 +903,16 @@ expect_none = true
     }
 
     #[test]
+    fn version_directive_expands_inside_a_line() {
+        let fixture = Fixture::new("inline-version");
+        let context = context(&fixture);
+        assert_eq!(
+            render_text(&context, "Orion {{version}} footer\n").expect("render"),
+            "Orion 9.9.9 footer\n"
+        );
+    }
+
+    #[test]
     fn readme_block_directive_copies_the_marked_body() {
         let fixture = Fixture::new("readme-block");
         let context = context(&fixture);
@@ -807,6 +957,35 @@ expect_none = true
             rendered.contains("| ORION-TEST-001 | RSA | python | yes | no | ML-KEM (FIPS 203) |"),
             "{rendered}"
         );
+    }
+
+    #[test]
+    fn performance_directive_renders_the_report_body() {
+        let fixture = Fixture::new("performance");
+        let context = context(&fixture);
+        fs::write(
+            fixture.root.join("docs/PERFORMANCE.json"),
+            performance_json(),
+        )
+        .expect("write performance report");
+        let rendered = render_text(&context, "{{performance}}\n").expect("render");
+        assert!(rendered.contains("## Machine"), "{rendered}");
+        assert!(rendered.contains("## Honest limits"), "{rendered}");
+        assert!(!rendered.contains("# Orion performance"), "{rendered}");
+        assert!(
+            rendered.contains(
+                "raw.githubusercontent.com/profm0r14rty/orion/rust/docs/PERFORMANCE.json"
+            ),
+            "{rendered}"
+        );
+    }
+
+    #[test]
+    fn performance_directive_requires_the_benchmark_report() {
+        let fixture = Fixture::new("performance-missing");
+        let context = context(&fixture);
+        let error = render_text(&context, "{{performance}}\n").expect_err("must reject");
+        assert!(format!("{error:#}").contains("cannot read"), "{error:#}");
     }
 
     #[test]
@@ -902,6 +1081,35 @@ expect_none = true
             violations
                 .iter()
                 .any(|item| item.contains("sidebar entry points at a missing page: Ghost")),
+            "{violations:#?}"
+        );
+    }
+
+    #[test]
+    fn check_reports_a_sidebar_that_omits_a_page() {
+        let fixture = Fixture::new("sidebar-omits");
+        fixture.write_page("Home.md", "# Home\n");
+        fixture.write_page("Extra.md", "# Extra\n");
+        fixture.write_page("_Sidebar.md", "- [Home](Home)\n");
+        let violations = check(&fixture.root).expect("check");
+        assert!(
+            violations
+                .iter()
+                .any(|item| item.contains("page `Extra` is not listed")),
+            "{violations:#?}"
+        );
+    }
+
+    #[test]
+    fn check_reports_a_page_listed_twice_in_the_sidebar() {
+        let fixture = Fixture::new("sidebar-twice");
+        fixture.write_page("Home.md", "# Home\n");
+        fixture.write_page("_Sidebar.md", "- [Home](Home)\n- [Home](Home)\n");
+        let violations = check(&fixture.root).expect("check");
+        assert!(
+            violations
+                .iter()
+                .any(|item| item.contains("page `Home` is listed more than once")),
             "{violations:#?}"
         );
     }
