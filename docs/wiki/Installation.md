@@ -42,6 +42,36 @@ Every release archive has a matching `.sha256` file and a combined `sha256.sum`;
 | PowerShell installer (planned) | `powershell -c "irm https://github.com/profm0r14rty/orion/releases/latest/download/orion-scan-installer.ps1 \| iex"` | Windows PowerShell; `tar` and `Expand-Archive` | `orion.exe` in `$env:CARGO_HOME\bin` (default `%USERPROFILE%\.cargo\bin`); the installer adds that directory to the user `Path` | The installer checks the archive checksum; for a manual download use `Get-FileHash` and `gh attestation verify` | Rerun the installer | `Remove-Item "$HOME\.cargo\bin\orion.exe"` |
 | npm (planned) | `npm install -g orion-scan` | Node.js and npm | `orion.exe` in the global npm bin directory (`npm prefix -g`) | npm registry integrity; the release archives carry `.sha256` files and attestations | `npm install -g orion-scan@latest` | `npm uninstall -g orion-scan` |
 
+## Docker
+
+The image is published to GHCR on every GitHub release for `linux/amd64` and `linux/arm64`. It is built `FROM scratch` around the release's statically linked musl binary and runs as the numeric non-root user `65532:65532`.
+
+```bash
+docker run --rm ghcr.io/profm0r14rty/orion:latest version
+docker run --rm -v "$PWD:/src:ro" ghcr.io/profm0r14rty/orion:latest scan /src --format json
+```
+
+Mount the repository at `/src`, which is the image's working directory, so `scan .` also works:
+
+```bash
+docker run --rm -v "$PWD:/src:ro" ghcr.io/profm0r14rty/orion:latest scan . --format json
+```
+
+The image contains no git, shell, package manager or CA certificate bundle. URL scans (`orion scan https://...`) therefore do not work inside the container; clone on the host and mount the checkout.
+
+The dashboard needs a TTY and a terminal type:
+
+```bash
+docker run -it --rm -e TERM=xterm-256color -v "$PWD:/src:ro" \
+  ghcr.io/profm0r14rty/orion:latest tui /src
+```
+
+`orion demo` extracts its bundled sample into `/tmp`, which exists with mode 1777 for the non-root user:
+
+```bash
+docker run --rm ghcr.io/profm0r14rty/orion:latest demo --format summary
+```
+
 ## Check the install
 
 `orion version` prints the version of the binary that is on `PATH`. `orion doctor` checks the local environment and runs the embedded rule self-tests.
