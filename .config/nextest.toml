@@ -8,3 +8,8 @@ fail-fast = false
 # A test that runs past 60s is marked slow; after 3 periods (180s) it is
 # terminated and reported as a timeout failure.
 slow-timeout = { period = "60s", terminate-after = 3 }
+
+# Write a JUnit report next to nextest's own run data so CI can upload it when
+# a run fails: target/nextest/ci/junit.xml.
+[profile.ci.junit]
+path = "junit.xml"
