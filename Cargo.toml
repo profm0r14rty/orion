@@ -25,6 +25,22 @@ manual_let_else = "warn"
 semicolon_if_nothing_returned = "warn"
 wildcard_imports = "warn"
 
+# Keep backtraces actionable (file and line numbers) while dropping full DWARF:
+# local variable inspection in a debugger is reduced. Dependencies carry no
+# debug info, and the release and dist profiles are unchanged.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+# Tests use the same trade-off as dev builds.
+[profile.test]
+debug = "line-tables-only"
+
+[profile.test.package."*"]
+debug = false
+
 [profile.release]
 opt-level = 3
 lto = "fat"

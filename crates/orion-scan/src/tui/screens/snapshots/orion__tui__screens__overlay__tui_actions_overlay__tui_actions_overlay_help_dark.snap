@@ -3,7 +3,7 @@ source: crates/orion-scan/src/tui/screens/overlay.rs
 expression: "help(ThemeId::Dark, true)"
 ---
   ▀▀     ▀▄    ▄                                                                                                        
-  ▀ ▄▄▀▄ ▀▀ ▄▄ ▀ ▄▄▄▄ ▄▄▄▄    orion 0.1.0-dev                                                                           
+  ▀ ▄▄▀▄ ▀▀ ▄▄ ▀ ▄▄▄▄ ▄▄▄▄    orion 0.1.0-rc.1                                                                          
  ▀▀ ▀▀ ▀▀▀▀ ▀  ▀▀▀  ▀▄▀ ▀▀                                                                                              
   ▀ ▀▀▀▀ ▀▀ ▀  ▀ ▀▀▀▀ ▀ ▀▀▀▀  KEYBOARD HELP  ·  ? or Esc closes                                                         
   ▀▀     ▀▀                                                                                                             

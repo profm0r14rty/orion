@@ -31,7 +31,7 @@ expression: snapshot(&buffer)
                        ▀            ▀                                                               
                                                                                                     
                         Find the cryptography quantum computers will break.                         
-                                          orion 0.1.0-dev                                           
+                                          orion 0.1.0-rc.1                                          
 
 styles:
     1 fg=#403D39 bg=#403D39
@@ -73,7 +73,7 @@ styles:
     1 fg=#625F5A bg=#605D58
     1 fg=#63605B bg=#64615D
     1 fg=#63605C bg=#63605C
-  100 fg=#65615A bg=#FFFCF2
+  101 fg=#65615A bg=#FFFCF2
     1 fg=#65625D bg=#63605C
     1 fg=#6B6862 bg=#FFFCF2
     1 fg=#6C6863 bg=#484440
@@ -227,4 +227,4 @@ styles:
     1 fg=#FF6C2E bg=#F97C49
     1 fg=#FF6C2E bg=#F97F4E
     1 fg=#FF6C2E bg=#FB7139
- 2652 fg=- bg=#FFFCF2
+ 2651 fg=- bg=#FFFCF2
