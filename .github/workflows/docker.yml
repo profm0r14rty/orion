@@ -72,24 +72,29 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Compute the version tag
-        id: version
+      # This workflow also runs for prereleases, and a release candidate must
+      # not move the tag users get by default: only a final release updates it.
+      # scripts/docker-tags.sh decides the list, so the rule is tested there
+      # instead of being hard-coded in this file.
+      - name: Compute the image tags
+        id: tags
         env:
           TAG: ${{ github.event.release.tag_name }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
           set -eu
-          version="${TAG#v}"
-          version="${version//\//-}"
-          test -n "$version"
-          echo "value=$version" >> "$GITHUB_OUTPUT"
+          list="$(scripts/docker-tags.sh "$IMAGE" "$TAG" "$PRERELEASE")"
+          {
+            echo 'list<<ORION_IMAGE_TAGS'
+            printf '%s\n' "$list"
+            echo 'ORION_IMAGE_TAGS'
+          } >> "$GITHUB_OUTPUT"
 
       - uses: docker/build-push-action@v7 # pinact: pin to commit SHA
         with:
           context: docker-context
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: |
-            ${{ env.IMAGE }}:${{ steps.version.outputs.value }}
-            ${{ env.IMAGE }}:latest
+          tags: ${{ steps.tags.outputs.list }}
           # BuildKit provenance attestation travels with the image index.
           provenance: true
