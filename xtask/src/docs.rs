@@ -42,6 +42,15 @@ pub(crate) const INSTALL_BEGIN: &str = "<!-- install:begin -->";
 /// End marker of the install block in `README.md`.
 pub(crate) const INSTALL_END: &str = "<!-- install:end -->";
 
+/// Smallest README GIF worth shipping: anything smaller means a broken
+/// recording, such as a shell that could not find `orion`.
+const MIN_GIF_BYTES: u64 = 100 * 1024;
+/// Smallest useful README GIF: a recording with fewer frames does not show
+/// the interaction.
+const MIN_GIF_FRAMES: usize = 60;
+/// Smallest README screenshot worth shipping.
+const MIN_PNG_BYTES: u64 = 20 * 1024;
+
 /// Marketing phrases the project blueprint forbids in public documentation.
 const BANNED_PHRASES: &[&str] = &[
     "Private Limited",
@@ -415,6 +424,7 @@ pub(crate) fn check(root: &Path) -> Result<CheckReport> {
     };
     check_licence(root, package.as_ref(), &mut report.violations);
     check_install(readme, package.as_ref(), &mut report.violations);
+    check_media(root, readme, &mut report.violations);
 
     Ok(report)
 }
@@ -773,6 +783,167 @@ fn check_links(root: &Path, path: &Path, label: &str, text: &str, violations: &m
                 "{label}: relative link or image target does not exist: {target}"
             ));
         }
+    }
+}
+
+/// Check that the media tapes are wired to the shared setup and that every
+/// README GIF or screenshot is a real, reasonably sized recording.
+fn check_media(root: &Path, readme: &str, violations: &mut Vec<String>) {
+    check_tape_sources(root, violations);
+
+    let mut references = BTreeSet::new();
+    for target in link_targets(readme) {
+        if is_external(&target) {
+            continue;
+        }
+        let without_fragment = target.split('#').next().unwrap_or("");
+        let without_query = without_fragment.split('?').next().unwrap_or("");
+        let decoded = percent_decode(without_query);
+        if decoded.is_empty() || decoded.starts_with('/') || decoded.starts_with('\\') {
+            continue;
+        }
+        let lower = decoded.to_ascii_lowercase();
+        if lower.ends_with(".gif") || lower.ends_with(".png") {
+            references.insert(decoded);
+        }
+    }
+
+    for reference in references {
+        let path = root.join(&reference);
+        if reference.to_ascii_lowercase().ends_with(".gif") {
+            check_gif(&path, &reference, violations);
+        } else {
+            check_png(&path, &reference, violations);
+        }
+    }
+}
+
+/// Every tape except the shared `common.tape` sources it, and `common.tape`
+/// puts the freshly built binary on `PATH`.
+fn check_tape_sources(root: &Path, violations: &mut Vec<String>) {
+    let directory = root.join("docs/media");
+    let entries = match fs::read_dir(&directory) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
+        Err(error) => {
+            violations.push(format!(
+                "{}: cannot read directory: {error}",
+                relative_label(root, &directory)
+            ));
+            return;
+        }
+    };
+
+    for entry in entries {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                violations.push(format!(
+                    "{}: cannot read a directory entry: {error}",
+                    relative_label(root, &directory)
+                ));
+                continue;
+            }
+        };
+        let path = entry.path();
+        if !path.is_file() || path.extension().is_none_or(|extension| extension != "tape") {
+            continue;
+        }
+        let label = relative_label(root, &path);
+        let text = match fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(error) => {
+                violations.push(format!("{label}: cannot read the tape: {error}"));
+                continue;
+            }
+        };
+
+        if path.file_name().is_some_and(|name| name == "common.tape") {
+            if !text.contains("export PATH=") {
+                violations.push(format!(
+                    "{label}: must contain `export PATH=` so the built `orion` binary is on the shell PATH"
+                ));
+            }
+        } else if !text.contains("Source docs/media/common.tape") {
+            violations.push(format!(
+                "{label}: must include `Source docs/media/common.tape`"
+            ));
+        }
+    }
+}
+
+fn check_gif(path: &Path, label: &str, violations: &mut Vec<String>) {
+    let metadata = match fs::metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            violations.push(format!(
+                "{label}: GIF is missing; record it with `bash scripts/record-media.sh`"
+            ));
+            return;
+        }
+        Err(error) => {
+            violations.push(format!("{label}: cannot read the GIF metadata: {error}"));
+            return;
+        }
+    };
+    if !metadata.is_file() {
+        violations.push(format!("{label}: GIF is not a regular file"));
+        return;
+    }
+    if metadata.len() < MIN_GIF_BYTES {
+        violations.push(format!(
+            "{label}: GIF is {} bytes; expected at least {MIN_GIF_BYTES}; re-record it with `bash scripts/record-media.sh`",
+            metadata.len()
+        ));
+    }
+
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            violations.push(format!("{label}: cannot read the GIF: {error}"));
+            return;
+        }
+    };
+    let frames = gif_frame_count(&bytes);
+    if frames < MIN_GIF_FRAMES {
+        violations.push(format!(
+            "{label}: GIF has {frames} frames; expected at least {MIN_GIF_FRAMES}; re-record it with `bash scripts/record-media.sh`"
+        ));
+    }
+}
+
+/// A GIF frame is introduced by a Graphic Control Extension:
+/// `0x21 0xF9 0x04`.
+fn gif_frame_count(bytes: &[u8]) -> usize {
+    bytes
+        .windows(3)
+        .filter(|window| *window == [0x21, 0xF9, 0x04])
+        .count()
+}
+
+fn check_png(path: &Path, label: &str, violations: &mut Vec<String>) {
+    let metadata = match fs::metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            violations.push(format!(
+                "{label}: PNG screenshot is missing; record it with `bash scripts/record-media.sh`"
+            ));
+            return;
+        }
+        Err(error) => {
+            violations.push(format!("{label}: cannot read the PNG metadata: {error}"));
+            return;
+        }
+    };
+    if !metadata.is_file() {
+        violations.push(format!("{label}: PNG screenshot is not a regular file"));
+        return;
+    }
+    if metadata.len() < MIN_PNG_BYTES {
+        violations.push(format!(
+            "{label}: PNG screenshot is {} bytes; expected at least {MIN_PNG_BYTES}; re-record it with `bash scripts/record-media.sh`",
+            metadata.len()
+        ));
     }
 }
 
@@ -1490,7 +1661,25 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    use super::{check, percent_encode, render_badges, render_stats, replace_stats};
+    use super::{
+        MIN_GIF_BYTES, MIN_GIF_FRAMES, MIN_PNG_BYTES, check, percent_encode, render_badges,
+        render_stats, replace_stats,
+    };
+
+    fn fixture_gif() -> Vec<u8> {
+        let mut bytes = b"GIF89a".to_vec();
+        for _ in 0..MIN_GIF_FRAMES {
+            bytes.extend_from_slice(&[0x21, 0xF9, 0x04, 0x00]);
+        }
+        bytes.resize(MIN_GIF_BYTES as usize + 1, 0);
+        bytes
+    }
+
+    fn fixture_png() -> Vec<u8> {
+        let mut bytes = vec![0_u8; MIN_PNG_BYTES as usize + 1];
+        bytes[..8].copy_from_slice(b"\x89PNG\r\n\x1a\n");
+        bytes
+    }
 
     struct Fixture {
         root: PathBuf,
@@ -1517,7 +1706,20 @@ mod tests {
             )
             .expect("write guide");
             fs::write(root.join("docs/RULES.md"), "# Rules\n").expect("write rules");
-            fs::write(root.join("docs/logo.png"), b"png").expect("write image");
+            fs::write(root.join("docs/logo.png"), fixture_png()).expect("write image");
+            fs::create_dir_all(root.join("docs/media")).expect("create media directory");
+            fs::write(
+                root.join("docs/media/common.tape"),
+                "Hide\nType \"export PATH=$PWD/target/release:$PATH PS1='> ' && clear\"\nEnter\nShow\n",
+            )
+            .expect("write common tape");
+            fs::write(
+                root.join("docs/media/tour.tape"),
+                "Output docs/media/orion-tour.gif\n\nSource docs/media/common.tape\n",
+            )
+            .expect("write tour tape");
+            fs::write(root.join("docs/media/orion-tour.gif"), fixture_gif())
+                .expect("write tour GIF");
             fs::create_dir_all(root.join("crates/orion-scan/src/tui"))
                 .expect("create fixture keymap directory");
             fs::write(
@@ -1533,7 +1735,7 @@ mod tests {
             let stats = render_stats(&fixture.root).expect("render stats");
             let badges = render_badges(&fixture.root).expect("render badges");
             fixture.write_readme(&format!(
-                "# Fixture\n\n<!-- badges:begin -->\n{badges}<!-- badges:end -->\n\n## Install\n\n<!-- install:begin -->\n```bash\ncargo install --git https://github.com/example/orion orion-scan\n```\n<!-- install:end -->\n\n## Quick start\n\n```bash\norion demo\n```\n\n## Dashboard\n\nThe fixture dashboard.\n\n### Keymap\n\n| Scope | Key | Action |\n| --- | --- | --- |\n| Everywhere | `q` | Quit |\n| Everywhere | `?` | Toggle help |\n\n## What it finds\n\n<!-- stats:begin -->\n{stats}<!-- stats:end -->\n\n[Guide](docs/guide.md)\n\n![Logo](docs/logo.png)\n\n```bash\norion scan . --fail-on high\norion rules list\n```\n"
+                "# Fixture\n\n<!-- badges:begin -->\n{badges}<!-- badges:end -->\n\n## Install\n\n<!-- install:begin -->\n```bash\ncargo install --git https://github.com/example/orion orion-scan\n```\n<!-- install:end -->\n\n## Quick start\n\n```bash\norion demo\n```\n\n## Dashboard\n\nThe fixture dashboard.\n\n### Keymap\n\n| Scope | Key | Action |\n| --- | --- | --- |\n| Everywhere | `q` | Quit |\n| Everywhere | `?` | Toggle help |\n\n## What it finds\n\n<!-- stats:begin -->\n{stats}<!-- stats:end -->\n\n[Guide](docs/guide.md)\n\n![Logo](docs/logo.png)\n\n![Tour](docs/media/orion-tour.gif)\n\n```bash\norion scan . --fail-on high\norion rules list\n```\n"
             ));
             fixture
         }
@@ -1854,5 +2056,91 @@ mod tests {
         assert!(stats.contains("- output formats: 7"), "{stats}");
         assert!(stats.contains("- speed: not yet measured"), "{stats}");
         assert!(Path::new(&fixture.root).is_dir());
+    }
+
+    #[test]
+    fn media_fixture_with_recorded_assets_passes() {
+        let fixture = Fixture::new("media-pass");
+        assert_eq!(fixture.violations(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn media_tape_must_source_the_common_setup() {
+        let fixture = Fixture::new("media-tape-source");
+        fs::write(
+            fixture.root.join("docs/media/tour.tape"),
+            "Output docs/media/orion-tour.gif\n",
+        )
+        .expect("write tour tape");
+
+        assert_violation(
+            &fixture.violations(),
+            "docs/media/tour.tape: must include `Source docs/media/common.tape`",
+        );
+    }
+
+    #[test]
+    fn media_common_tape_must_export_the_binary_path() {
+        let fixture = Fixture::new("media-tape-path");
+        fs::write(fixture.root.join("docs/media/common.tape"), "Hide\nShow\n")
+            .expect("write common tape");
+
+        assert_violation(
+            &fixture.violations(),
+            "docs/media/common.tape: must contain `export PATH=`",
+        );
+    }
+
+    #[test]
+    fn media_gif_must_be_large_enough() {
+        let fixture = Fixture::new("media-gif-small");
+        fs::write(
+            fixture.root.join("docs/media/orion-tour.gif"),
+            vec![0_u8; 10 * 1024],
+        )
+        .expect("write small GIF");
+
+        assert_violation(
+            &fixture.violations(),
+            "docs/media/orion-tour.gif: GIF is 10240 bytes",
+        );
+    }
+
+    #[test]
+    fn media_gif_must_have_enough_frames() {
+        let fixture = Fixture::new("media-gif-frames");
+        let mut bytes = b"GIF89a".to_vec();
+        for _ in 0..(MIN_GIF_FRAMES - 1) {
+            bytes.extend_from_slice(&[0x21, 0xF9, 0x04, 0x00]);
+        }
+        bytes.resize(MIN_GIF_BYTES as usize + 1, 0);
+        fs::write(fixture.root.join("docs/media/orion-tour.gif"), bytes).expect("write short GIF");
+
+        assert_violation(
+            &fixture.violations(),
+            "docs/media/orion-tour.gif: GIF has 59 frames",
+        );
+    }
+
+    #[test]
+    fn media_png_must_exist() {
+        let fixture = Fixture::new("media-png-missing");
+        fs::remove_file(fixture.root.join("docs/logo.png")).expect("remove PNG");
+
+        assert_violation(
+            &fixture.violations(),
+            "docs/logo.png: PNG screenshot is missing",
+        );
+    }
+
+    #[test]
+    fn media_png_must_be_large_enough() {
+        let fixture = Fixture::new("media-png-small");
+        fs::write(fixture.root.join("docs/logo.png"), b"png").expect("write small PNG");
+
+        assert_violation(
+            &fixture.violations(),
+            "docs/logo.png: PNG screenshot is 3 bytes",
+        );
     }
 }

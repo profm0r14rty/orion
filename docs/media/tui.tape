@@ -1,33 +1,28 @@
 # Renders docs/media/orion-tui.gif with vhs (https://github.com/charmbracelet/vhs).
-# 1400x800, dark theme, showing the splash, row movement, tabs, themes and help.
+# Settings and the release-binary PATH setup live in common.tape.
 
 Output docs/media/orion-tui.gif
 
-Set Shell "bash"
-Set Theme "Dracula"
-Set FontSize 16
-Set Width 1400
-Set Height 800
-Set Padding 20
-Set TypingSpeed 60ms
-Set PlaybackSpeed 1
+Source docs/media/common.tape
 
 Type "orion tui --demo"
 Enter
-Sleep 4s
+Sleep 5s
 
 Type "j"
 Type "j"
 Enter
-Sleep 1s
+Sleep 1.5s
 
 Tab
-Sleep 500ms
+Sleep 1s
 Tab
 Sleep 1s
 
 Type "t"
-Sleep 1s
+Sleep 1.5s
+Type "t"
+Sleep 1.5s
 
 Type "?"
 Sleep 2s
@@ -35,5 +30,11 @@ Sleep 2s
 Escape
 Sleep 500ms
 
-Type "q"
-Sleep 1s
+Type "4"
+Sleep 500ms
+Right
+Sleep 300ms
+Right
+Sleep 2s
+
+Sleep 3s
