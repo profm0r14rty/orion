@@ -183,16 +183,24 @@ fn draw_screen(
             handle.set_motion(state.motion);
             let outcome = state.outcome.as_deref();
             let adjusted = state.whatif_findings.as_deref();
+            let findings = state.findings_slice();
             let data = dashboard::DashboardData {
                 header: dashboard::widgets::header::HeaderInfo {
                     target: outcome.map_or(state.target.as_str(), |outcome| outcome.label.as_str()),
                     files: outcome.map_or(0, |outcome| outcome.report.files_scanned),
                     duration: outcome.map_or(std::time::Duration::ZERO, |outcome| outcome.duration),
                     theme_tag: theme.id.label(),
+                    // The counts ride in the header's right-hand block;
+                    // they follow the what-if slice while it is active.
+                    findings: findings.len(),
+                    quantum_vulnerable: findings
+                        .iter()
+                        .filter(|scored| scored.finding.quantum_vulnerable)
+                        .count(),
                 },
                 // While a what-if override is active the dashboard shows the
                 // rescored slice; the originals stay as the comparison base.
-                findings: state.findings_slice(),
+                findings,
                 view: &state.view,
                 root: outcome.map_or(std::path::Path::new("."), |outcome| outcome.root.as_path()),
                 selected: state.selected.as_deref(),

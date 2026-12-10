@@ -2,33 +2,33 @@
 source: crates/orion-scan/src/tui/screens/dashboard/mod.rs
 expression: buffer_text(&buffer)
 ---
-{o}rion.  showcase_repo  8 files  1.2s  dark                                                  ? help
+{o}rion.  showcase_repo  8 files  1.2s  dark              70 findings, 17 quantum-vulnerable  ? help
  Findings   Algorithms   Files   Mosca   Rules                                                      
                                          ━━━━━                                                      
-✖ CRITICAL 16 █████░░░░░░░  ID              NAME                       FAMILY       PATTERNS  HITS ┃
-▲ HIGH 0 ░░░░░░░░░░░░░░░░   ORION-ASYM-001  RSA                        asymmetric-… 29        2    ┃
-● MEDIUM 8 ██▉░░░░░░░░░░░   ORION-ASYM-002  DH                         asymmetric-… 17        5    ┃
-◆ LOW 8 ███▌░░░░░░░░░░░░░   ORION-ASYM-003  ECDH                       asymmetric-… 25        1    ┃
-✔ SAFE 38 ████████████████  ORION-ASYM-004  ECC generic key generation asymmetric-… 29        1    ┃
-                            ORION-CFG-001   Legacy TLS protocol versi… tls-protocol 1         0    ┃
-• pqc-signature 22          ORION-CFG-002   Weak TLS cipher suite      symmetric-e… 1         0    ┃
-• hash 14                   ORION-CFG-003   Legacy SSH host key algor… signature    1         0    │
-• pqc-kem 11                ORION-CFG-004   Legacy SSH SHA-1 key exch… key-exchange 1         0    │
-• asymmetric-encryption 9   ORION-CFG-005   Classic elliptic-curve ke… key-exchange 1         0    │
-• symmetric-encryption 8    ORION-CFG-006   Hybrid post-quantum key e… pqc-kem      1         0    │
-• signature 6               ORION-HASH-001  MD5                        hash         27        10   │
-                            ORION-HASH-002  SHA-1                      hash         31        4    │
-                            ORION-PQC-001   ML-KEM                     pqc-kem      34        11   │
-                            ORION-PQC-002   ML-DSA                     pqc-signatu… 32        14   │
-                            ORION-PQC-003   SLH-DSA                    pqc-signatu… 26        8    │
-                            ╭──────────────────────────────────────────────────────────────────────╮
-                            │ORION-ASYM-001 · RSA                                                  │
-                            │29 patterns · 4 test snippets                                         │
-                            │RECOMMENDATION · ML-KEM (FIPS 203)                                    │
-                            │FIPS 203 · RSA key exchange and encryption are broken by Shor's       │
-                            │algorithm on a sufficiently large quantum computer. ML-KEM is the     │
-                            │NIST-selected KEM for post-quantum key establishment. For RSA         │
-                            │signatures, migrate to ML-DSA (FIPS 204), with SLH-DSA (FIPS 205) as  │
-                            │the conservative hash-based alternative.                              │
-                            │latency: ML-KEM key generation and encapsulation are typically faster │
-                            ╰──────────────────────────────────────────────────────────────────────╯
+✖ CRITICAL ███▊       16  ID              NAME                         FAMILY       PATTERNS  HITS ┃
+▲ HIGH                 0██ORION-ASYM-001  RSA                          asymmetric-… 29        2    ┃
+● MEDIUM ██▎           8  ORION-ASYM-002  DH                           asymmetric-… 17        5    ┃
+◆ LOW ██▉              8  ORION-ASYM-003  ECDH                         asymmetric-… 25        1    ┃
+✔ SAFE █████████████  38  ORION-ASYM-004  ECC generic key generation   asymmetric-… 29        1    ┃
+                          ORION-CFG-001   Legacy TLS protocol version  tls-protocol 1         0    ┃
+• pqc-signature       22  ORION-CFG-002   Weak TLS cipher suite        symmetric-e… 1         0    │
+• hash                14  ORION-CFG-003   Legacy SSH host key algorit… signature    1         0    │
+• pqc-kem             11  ORION-CFG-004   Legacy SSH SHA-1 key exchan… key-exchange 1         0    │
+• asymmetric-encry…    9  ORION-CFG-005   Classic elliptic-curve key … key-exchange 1         0    │
+• symmetric-encryp…    8  ORION-CFG-006   Hybrid post-quantum key exc… pqc-kem      1         0    │
+• signature            6  ORION-HASH-001  MD5                          hash         27        10   │
+                          ORION-HASH-002  SHA-1                        hash         31        4    │
+                          ORION-PQC-001   ML-KEM                       pqc-kem      34        11   │
+                          ORION-PQC-002   ML-DSA                       pqc-signatu… 32        14   │
+                        ╭──────────────────────────────────────────────────────────────────────────╮
+                        │ORION-ASYM-001 · RSA                                                      │
+                        │29 patterns · 4 test snippets                                             │
+                        │RECOMMENDATION · ML-KEM (FIPS 203)                                        │
+                        │FIPS 203 · RSA key exchange and encryption are broken by Shor's algorithm │
+                        │on a sufficiently large quantum computer. ML-KEM is the NIST-selected KEM │
+                        │for post-quantum key establishment. For RSA signatures, migrate to ML-DSA │
+                        │(FIPS 204), with SLH-DSA (FIPS 205) as the conservative hash-based        │
+                        │alternative.                                                              │
+                        │latency: ML-KEM key generation and encapsulation are typically faster than│
+                        ╰──────────────────────────────────────────────────────────────────────────╯
+j/k move · g/G top/bottom · / search · Tab tabs · e export · t theme · m motion · q quit

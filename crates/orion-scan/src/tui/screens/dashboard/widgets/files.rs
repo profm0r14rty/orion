@@ -7,17 +7,22 @@
 //! filtered to that path through the state machine.
 
 use ratatui::Frame;
-use ratatui::layout::Rect;
+use ratatui::layout::{Alignment, Rect};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::Paragraph;
 
 use orion_scan_core::model::ScoredFinding;
 
 use crate::tui::screens::dashboard::aggregate;
 use crate::tui::screens::dashboard::view::View;
+use crate::tui::screens::dashboard::widgets::detail::pane_block;
+use crate::tui::screens::dashboard::widgets::risk_panel::risk_word;
 use crate::tui::screens::dashboard::widgets::summary::{
     self, Column, ColumnWidth, SumCell, SumRow, risk_column,
 };
 use crate::ui::sanitize::safe_display;
 use crate::ui::theme::Theme;
+use crate::ui::{ellipsis, truncate_end};
 
 /// Cells of the heat bar column.
 const HEAT_CELLS: u16 = 12;
@@ -91,6 +96,96 @@ fn columns(theme: &Theme) -> Vec<Column> {
             width: ColumnWidth::Fixed(HEAT_CELLS),
         },
     ]
+}
+
+/// Draw the selected file's findings — algorithm, line and risk — into the
+/// right-hand pane. With no row selected the pane invites one instead of
+/// sitting empty.
+pub fn render_pane(
+    frame: &mut Frame,
+    area: Rect,
+    findings: &[ScoredFinding],
+    view: &View,
+    selected: Option<usize>,
+    theme: &Theme,
+) {
+    if area.width < 3 || area.height < 3 {
+        return;
+    }
+    let matching = findings.iter().filter(|scored| view.matches_text(scored));
+    let rows = aggregate::file_rows(matching);
+    let path = selected.and_then(|row| rows.get(row)).map(|row| row.path);
+
+    let block = pane_block(theme);
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    if inner.width == 0 || inner.height == 0 {
+        return;
+    }
+    let Some(path) = path else {
+        frame.render_widget(
+            Paragraph::new("select a file")
+                .style(theme.subtle())
+                .alignment(Alignment::Center),
+            inner,
+        );
+        return;
+    };
+
+    // The file's own findings, in scan order (path, line, rule id).
+    let instances: Vec<&ScoredFinding> = findings
+        .iter()
+        .filter(|scored| view.matches_text(scored) && scored.finding.path == path)
+        .collect();
+    let count_note = format!(
+        "{} \u{00b7} {} finding{}",
+        safe_display(path),
+        instances.len(),
+        if instances.len() == 1 { "" } else { "s" },
+    );
+    let mut lines = vec![Line::from(Span::styled(
+        truncate_end(&count_note, usize::from(inner.width), ellipsis(theme.ascii)),
+        theme.muted(),
+    ))];
+    let risk_cells = usize::from(risk_column(theme.ascii));
+    let algo_cells = usize::from(inner.width)
+        .saturating_sub(risk_cells + 2)
+        .saturating_sub(8) // room for ":line"
+        .max(6);
+    let fit = usize::from(inner.height).saturating_sub(1);
+    // When the file outgrows the pane, the last row carries the overflow
+    // marker, so one of the data rows makes room for it.
+    let room = fit.saturating_sub(usize::from(instances.len() > fit));
+    for scored in instances.iter().take(room) {
+        let level = scored.risk.level;
+        lines.push(Line::from(vec![
+            Span::styled(
+                format!(
+                    "{:<risk_cells$}",
+                    format!("{} {}", theme.glyph(level), risk_word(level))
+                ),
+                theme.risk(level),
+            ),
+            Span::styled(
+                truncate_end(
+                    &safe_display(&scored.finding.algorithm),
+                    algo_cells,
+                    ellipsis(theme.ascii),
+                ),
+                theme.text(),
+            ),
+            Span::raw(" "),
+            Span::styled(format!(":{}", scored.finding.line), theme.muted()),
+        ]));
+    }
+    if instances.len() > room {
+        let more = instances.len() - room;
+        lines.push(Line::from(Span::styled(
+            format!("+{more} more"),
+            theme.subtle(),
+        )));
+    }
+    frame.render_widget(Paragraph::new(lines).style(theme.canvas()), inner);
 }
 
 #[cfg(test)]
@@ -222,5 +317,43 @@ mod tui_tabs_files {
     fn empty_scan_shows_a_friendly_message() {
         let text = buffer(90, 8, &[], None);
         assert!(text.contains("nothing to summarise"), "{text}");
+    }
+
+    #[test]
+    fn pane_lists_the_selected_files_findings_and_prompts_without_one() {
+        let findings = test_support::sample_findings();
+        let mut terminal = Terminal::new(TestBackend::new(44, 10)).expect("test terminal");
+        let theme = theme();
+        let view = view(&findings);
+        terminal
+            .draw(|frame| {
+                super::render_pane(frame, frame.area(), &findings, &view, Some(0), &theme);
+            })
+            .expect("draw files pane");
+        let buffer = terminal.backend().buffer();
+        let text: String = (0..10)
+            .map(|y| (0..44).map(|x| buffer[(x, y)].symbol()).collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(text.contains("legacy/rsa.py"), "path missing: {text}");
+        assert!(text.contains("RSA-1024"), "algorithm missing: {text}");
+        assert!(text.contains("CRITICAL"), "risk missing: {text}");
+        assert!(text.contains(":12"), "line missing: {text}");
+
+        let mut prompt = Terminal::new(TestBackend::new(44, 10)).expect("test terminal");
+        prompt
+            .draw(|frame| {
+                super::render_pane(frame, frame.area(), &findings, &view, None, &theme);
+            })
+            .expect("draw empty pane");
+        let prompt_text: String = (0..10)
+            .map(|y| {
+                (0..44)
+                    .map(|x| prompt.backend().buffer()[(x, y)].symbol())
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(prompt_text.contains("select a file"), "{prompt_text}");
     }
 }

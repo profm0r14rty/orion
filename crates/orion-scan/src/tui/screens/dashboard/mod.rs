@@ -1,6 +1,6 @@
 //! The results dashboard: the E-design main screen.
 //!
-//! Three layout modes share one chrome — header, tab bar, body:
+//! Three layout modes share one chrome — header, tab bar, body, hint footer:
 //!
 //! * **wide** (≥120 columns): risk panel, findings table and the detail pane;
 //! * **medium** (≥90): risk panel, findings table and the detail pane below it;
@@ -10,8 +10,10 @@
 //!
 //! Since E9 all five tabs are live: the Findings tab keeps the layout above,
 //! while the Algorithms, Files, Mosca and Rules tabs use the whole body
-//! right of the risk panel (table ∪ detail) for their own content, reached
-//! with `Tab`, `Shift-Tab` or `1`..`5`.
+//! right of the risk panel, reached with `Tab`, `Shift-Tab` or `1`..`5`.
+//! Algorithms and Files split that body like Findings does — their list in
+//! the table column and an instance pane in the detail column — so no tab
+//! ever shows an empty pane.
 //!
 //! [`Dashboard`] is the screen's animation clock, advanced by the event loop
 //! exactly like [`crate::tui::splash::Splash`]: bars grow from zero over 400 ms
@@ -45,6 +47,7 @@ use widgets::algorithms;
 use widgets::detail::{self, DetailData};
 use widgets::files;
 use widgets::findings_table::{self, RowLayout};
+use widgets::footer::{self, TabHints};
 use widgets::header::{self, HeaderInfo};
 use widgets::risk_panel;
 use widgets::rules;
@@ -112,15 +115,18 @@ pub struct Areas {
     pub table: Rect,
     /// Detail pane: right column in wide, below the table in medium.
     pub detail: Option<Rect>,
+    /// Per-tab hint line along the bottom.
+    pub footer: Rect,
 }
 
 /// Split `area` into the chrome and body rectangles for one layout mode.
 #[must_use]
 pub fn split(mode: LayoutMode, area: Rect) -> Areas {
-    let [header, tabs, body] = Layout::vertical([
+    let [header, tabs, body, footer] = Layout::vertical([
         Constraint::Length(1),
         Constraint::Length(2),
         Constraint::Fill(1),
+        Constraint::Length(1),
     ])
     .areas(area);
     match mode {
@@ -130,6 +136,7 @@ pub fn split(mode: LayoutMode, area: Rect) -> Areas {
             panel: Rect::ZERO,
             table: Rect::ZERO,
             detail: None,
+            footer,
         },
         LayoutMode::Wide => {
             let areas = Layout::new(
@@ -147,6 +154,7 @@ pub fn split(mode: LayoutMode, area: Rect) -> Areas {
                 panel: areas[0],
                 table: areas[1],
                 detail: Some(areas[2]),
+                footer,
             }
         }
         LayoutMode::Medium => {
@@ -172,6 +180,7 @@ pub fn split(mode: LayoutMode, area: Rect) -> Areas {
                 panel,
                 table,
                 detail: Some(detail),
+                footer,
             }
         }
         LayoutMode::Narrow => {
@@ -183,6 +192,7 @@ pub fn split(mode: LayoutMode, area: Rect) -> Areas {
                 panel: strip,
                 table,
                 detail: None,
+                footer,
             }
         }
     }
@@ -242,7 +252,7 @@ impl Dashboard {
         dt: Duration,
     ) {
         let area = frame.area();
-        frame.render_widget(Block::new().style(theme.panel()), area);
+        frame.render_widget(Block::new().style(theme.canvas()), area);
 
         let mode = layout_mode(area.width, area.height);
         if mode == LayoutMode::TooSmall {
@@ -300,6 +310,12 @@ impl Dashboard {
         header::render(frame, areas.header, &data.header, theme);
         tabs::render(frame, areas.tabs, data.tab, self.tab_from, glide, theme);
         draw_body(frame, areas, data, mode, bar, theme);
+        footer::render(
+            frame,
+            areas.footer,
+            TabHints::for_tab(Tab::from_index(data.tab), mode),
+            theme,
+        );
     }
 }
 
@@ -384,8 +400,8 @@ fn draw_body(
             }
         }
         Some(tab) => {
-            // Summary tabs own the whole body right of the panel; the
-            // findings detail pane is Findings-tab furniture.
+            // Findings' detail column doubles as the summary tabs' right
+            // pane; Mosca and Rules paint into the merged body themselves.
             let body = summary_area(&areas);
             match tab {
                 Tab::Algorithms => {
@@ -395,14 +411,11 @@ fn draw_body(
                             .filter(|scored| data.view.matches_text(scored)),
                     )
                     .len();
-                    algorithms::render(
-                        frame,
-                        body,
-                        data.findings,
-                        data.view,
-                        clamped(data.summary_selected, rows),
-                        theme,
-                    );
+                    let row = clamped(data.summary_selected, rows);
+                    algorithms::render(frame, areas.table, data.findings, data.view, row, theme);
+                    if let Some(area) = areas.detail {
+                        algorithms::render_pane(frame, area, data.findings, data.view, row, theme);
+                    }
                 }
                 Tab::Files => {
                     let rows = aggregate::file_rows(
@@ -411,14 +424,11 @@ fn draw_body(
                             .filter(|scored| data.view.matches_text(scored)),
                     )
                     .len();
-                    files::render(
-                        frame,
-                        body,
-                        data.findings,
-                        data.view,
-                        clamped(data.summary_selected, rows),
-                        theme,
-                    );
+                    let row = clamped(data.summary_selected, rows);
+                    files::render(frame, areas.table, data.findings, data.view, row, theme);
+                    if let Some(area) = areas.detail {
+                        files::render_pane(frame, area, data.findings, data.view, row, theme);
+                    }
                 }
                 Tab::Mosca => {
                     whatif::render(
@@ -471,7 +481,9 @@ fn summary_area(areas: &Areas) -> Rect {
 
 /// The table rectangle a tab's pointer hit-testing uses, including its header
 /// row. `Mosca` has no row list and a too-small terminal paints no table, so
-/// both return `None`.
+/// both return `None`. The Algorithms and Files lists live in the table
+/// column (their instance pane is not clickable), and `Rules` splits its
+/// merged body internally.
 #[must_use]
 pub fn list_area(tab: Tab, mode: LayoutMode, area: Rect) -> Option<Rect> {
     if mode == LayoutMode::TooSmall {
@@ -479,8 +491,7 @@ pub fn list_area(tab: Tab, mode: LayoutMode, area: Rect) -> Option<Rect> {
     }
     let areas = split(mode, area);
     match tab {
-        Tab::Findings => Some(areas.table),
-        Tab::Algorithms | Tab::Files => Some(summary_area(&areas)),
+        Tab::Findings | Tab::Algorithms | Tab::Files => Some(areas.table),
         Tab::Mosca => None,
         Tab::Rules => Some(rules::table_area(summary_area(&areas))),
     }
@@ -671,6 +682,29 @@ pub(crate) mod test_support {
         ]
     }
 
+    /// The header block the dashboard tests draw: counts derived from
+    /// `findings` themselves.
+    #[must_use]
+    pub(crate) fn header_info<'a>(
+        findings: &'a [ScoredFinding],
+        target: &'a str,
+        files: u64,
+        theme_tag: &'a str,
+        duration: std::time::Duration,
+    ) -> crate::tui::screens::dashboard::widgets::header::HeaderInfo<'a> {
+        crate::tui::screens::dashboard::widgets::header::HeaderInfo {
+            target,
+            files,
+            duration,
+            theme_tag,
+            findings: findings.len(),
+            quantum_vulnerable: findings
+                .iter()
+                .filter(|scored| scored.finding.quantum_vulnerable)
+                .count(),
+        }
+    }
+
     /// Names and snippets that try to smuggle terminal control codes.
     #[must_use]
     pub(crate) fn hostile_findings() -> Vec<ScoredFinding> {
@@ -801,7 +835,6 @@ mod tui_dashboard {
 
     use super::{Dashboard, DashboardData, WhatIfData, test_support};
     use crate::tui::screens::dashboard::view::{RiskFilter, SortMode, Tab, View};
-    use crate::tui::screens::dashboard::widgets::header::HeaderInfo;
     use crate::ui::console::ColourDepth;
     use crate::ui::theme::{Theme, ThemeId};
 
@@ -835,12 +868,7 @@ mod tui_dashboard {
             .and_then(|&index| findings.get(index))
             .map(|scored| scored.finding.id.as_str());
         DashboardData {
-            header: HeaderInfo {
-                target,
-                files,
-                duration: SAMPLE_DURATION,
-                theme_tag: id.label(),
-            },
+            header: test_support::header_info(findings, target, files, id.label(), SAMPLE_DURATION),
             findings,
             view,
             root: test_support::showcase_root(),
@@ -1046,24 +1074,46 @@ mod tui_dashboard {
             assert!(panel_zone.contains(word), "risk word {word} missing");
         }
         assert!(panel_zone.contains('\u{2588}'), "full bar cell missing");
-        assert!(panel_zone.contains('\u{2591}'), "empty bar cell missing");
-
-        // Table: headers, one styled row; the first row is selected so the
-        // accent background from `selected_row` must appear.
-        let table_zone: String = text.lines().skip(3).collect::<Vec<_>>().join("\n");
-        assert!(table_zone.contains("ALGORITHM"), "table header missing");
-        assert!(table_zone.contains("NIST TARGET"), "nist header missing");
-        let accent_bg = snapshot(&buffer);
         assert!(
-            accent_bg.contains(&format!("fg=#{} bg=#{}", "252422", "EB5E28")),
-            "selected row highlight (accent bg) missing"
+            !panel_zone.contains('\u{2591}'),
+            "hatched track survived: {panel_zone}"
+        );
+        let styles = snapshot(&buffer);
+        assert!(
+            styles.contains("bg=#262422"),
+            "surface-hi bar track missing"
         );
 
-        // Reserved detail pane: rounded border along the bottom row.
-        let last_row = text.lines().nth(35).unwrap_or_default();
+        // Table: headers, one styled row; the first row is selected, so the
+        // flame edge bar over the surface-hi lift must appear. At 120 the
+        // table is squeezed to 52 columns, so WHERE wins over NIST TARGET.
+        let table_zone: String = text.lines().skip(3).collect::<Vec<_>>().join("\n");
+        assert!(table_zone.contains("ALGORITHM"), "table header missing");
+        assert!(table_zone.contains("KEY"), "key header missing");
         assert!(
-            last_row.contains('\u{256F}') || last_row.contains('\u{2570}'),
-            "detail border: {last_row:?}"
+            table_zone.contains("WHERE"),
+            "where header missing: {table_zone}"
+        );
+        assert!(
+            styles.contains("fg=#EB5E28 bg=#262422"),
+            "selected row bar (flame on lift) missing"
+        );
+
+        // Reserved detail pane: rounded border above the footer row.
+        let detail_last = text.lines().nth(34).unwrap_or_default();
+        assert!(
+            detail_last.contains('\u{256F}') || detail_last.contains('\u{2570}'),
+            "detail border: {detail_last:?}"
+        );
+
+        // Footer: the active tab advertises its keys.
+        let footer = text.lines().nth(35).unwrap_or_default();
+        assert!(footer.contains("j/k"), "footer hints: {footer:?}");
+
+        // Header: the findings counts sit next to the help hint.
+        assert!(
+            header.contains("findings,") && header.contains("quantum-vulnerable"),
+            "header counts missing: {header:?}"
         );
     }
 
@@ -1099,12 +1149,7 @@ mod tui_dashboard {
         assert!(view.indices.is_empty(), "critical-only must hide both rows");
 
         let payload = DashboardData {
-            header: HeaderInfo {
-                target: "x",
-                files: 1,
-                duration: SAMPLE_DURATION,
-                theme_tag: "dark",
-            },
+            header: test_support::header_info(&findings, "x", 1, "dark", SAMPLE_DURATION),
             findings: &findings,
             view: &view,
             root: test_support::showcase_root(),
@@ -1160,8 +1205,8 @@ mod tui_dashboard {
 
     #[test]
     fn tui_dashboard_only_visible_rows_are_built() {
-        // 60 findings at 60x20 (narrow) fit 15 rows; the buffer must show a
-        // scrollbar and no more than 15 body lines.
+        // 60 findings at 60x20 (narrow) fit 14 rows; the buffer must show a
+        // scrollbar and no more than 14 body lines.
         let findings: Vec<ScoredFinding> = (0..60)
             .map(|n| {
                 test_support::scored(
@@ -1179,11 +1224,11 @@ mod tui_dashboard {
         let text = buffer_text(&buffer);
 
         let rows = super::view::findings_rows(60, 20);
-        assert_eq!(rows, 15);
+        assert_eq!(rows, 14);
         // Body lines start after the header (0), tab labels (1), underline
         // (2), narrow risk strip (3) and the table header (4).
         let body: Vec<&str> = text.lines().skip(5).take(rows).collect();
-        assert_eq!(body.len(), 15, "15 body lines");
+        assert_eq!(body.len(), 14, "14 body lines");
         let rendered_paths = body.iter().filter(|line| line.contains(".py")).count();
         assert!(
             rendered_paths <= rows,
@@ -1213,12 +1258,7 @@ mod tui_dashboard {
         let view = view_for(&findings, RiskFilter::All, SortMode::Risk);
         let selected = findings[view.indices[55]].finding.id.as_str();
         let payload = DashboardData {
-            header: HeaderInfo {
-                target: "many",
-                files: 60,
-                duration: SAMPLE_DURATION,
-                theme_tag: "dark",
-            },
+            header: test_support::header_info(&findings, "many", 60, "dark", SAMPLE_DURATION),
             findings: &findings,
             view: &view,
             root: test_support::showcase_root(),
@@ -1229,15 +1269,15 @@ mod tui_dashboard {
             whatif: WhatIfData::default(),
             summary_selected: 0,
         };
-        // The selected row's accent background must be on screen at every
+        // The selected row's lift background must be on screen at every
         // width (the window is computed from the selection, so resizing
         // cannot page it out of view).
         for (width, height) in [(120u16, 36), (90, 28), (60, 20)] {
             let buffer = render(ThemeId::Dark, width, height, &payload);
             let styles = snapshot(&buffer);
             assert!(
-                styles.contains("fg=#252422 bg=#EB5E28"),
-                "selection highlight missing at {width}x{height}"
+                styles.contains("fg=#EB5E28 bg=#262422"),
+                "selection bar-and-lift missing at {width}x{height}"
             );
             if width == 60 {
                 // WHERE is wide enough in narrow mode to show the full name.
@@ -1263,12 +1303,12 @@ mod tui_dashboard {
             .expect("first frame");
         let first = buffer_text(terminal.backend().buffer());
         // At t=0 every risk count is still zero and no bar cell is filled.
-        // Clip to the panel's 28 columns: the table shares these lines.
+        // Clip to the panel's 24 columns: the table shares these lines.
         let panel_zone: String = first
             .lines()
             .skip(3)
             .take(6)
-            .map(|line| line.chars().take(28).collect::<String>())
+            .map(|line| line.chars().take(24).collect::<String>())
             .collect::<Vec<_>>()
             .join("\n");
         assert!(
@@ -1352,12 +1392,7 @@ mod tui_dashboard {
                   dt: Duration|
          -> String {
             let payload = DashboardData {
-                header: HeaderInfo {
-                    target: "repo",
-                    files: 0,
-                    duration: SAMPLE_DURATION,
-                    theme_tag: "dark",
-                },
+                header: test_support::header_info(&findings, "repo", 0, "dark", SAMPLE_DURATION),
                 findings: &findings,
                 view: &view,
                 root: test_support::showcase_root(),
@@ -1498,7 +1533,6 @@ mod tui_tabs {
     use super::{Dashboard, DashboardData, WhatIfData, summary_area, test_support};
     use crate::tui::screens::dashboard::aggregate;
     use crate::tui::screens::dashboard::view::{LayoutMode, Tab, View};
-    use crate::tui::screens::dashboard::widgets::header::HeaderInfo;
     use crate::ui::console::ColourDepth;
     use crate::ui::theme::{Theme, ThemeId};
 
@@ -1545,12 +1579,13 @@ mod tui_tabs {
             .and_then(|&index| findings.get(index))
             .map(|scored| scored.finding.id.as_str());
         DashboardData {
-            header: HeaderInfo {
-                target: "showcase_repo",
-                files: 8,
-                duration: Duration::from_millis(1234),
-                theme_tag: id.label(),
-            },
+            header: test_support::header_info(
+                findings,
+                "showcase_repo",
+                8,
+                id.label(),
+                Duration::from_millis(1234),
+            ),
             findings,
             view,
             root: test_support::showcase_root(),
@@ -1709,7 +1744,7 @@ mod tui_tabs {
         let areas = super::split(LayoutMode::Medium, ratatui::layout::Rect::new(0, 0, 90, 28));
         let body = summary_area(&areas);
         assert_eq!(body.y, areas.table.y);
-        assert_eq!(body.bottom(), areas.table.bottom() + 16);
+        assert_eq!(body.bottom(), areas.table.bottom() + 15);
         // Narrow: no detail, the table alone.
         let areas = super::split(LayoutMode::Narrow, ratatui::layout::Rect::new(0, 0, 60, 20));
         assert_eq!(summary_area(&areas), areas.table);

@@ -1,11 +1,14 @@
-//! The header row: wordmark, scan summary and the help hint.
+//! The header row: wordmark, scan summary, findings counts and the help
+//! hint.
 //!
 //! The wordmark is the text lockup `{o}rion.` drawn as styled spans — the
 //! braces and the dot carry the accent, the bracketed `o` is muted and
 //! `rion` is body text, the same roles as [`crate::tui::logo::render_fallback`].
 //! The target label comes from the scanned path or URL and is therefore
 //! attacker-controlled: it is always rendered through `safe_display`,
-//! middle-truncated so the tail of a long path stays readable.
+//! middle-truncated so the tail of a long path stays readable. The counts
+//! are pure numbers and right-align against `? help`; below 24 columns of
+//! remaining space they step out (the risk panel already counts).
 
 use std::time::Duration;
 
@@ -34,6 +37,10 @@ pub struct HeaderInfo<'a> {
     pub duration: Duration,
     /// The resolved theme tag, lowercase (`dark` or `light`).
     pub theme_tag: &'a str,
+    /// Findings the dashboard currently shows.
+    pub findings: usize,
+    /// Findings among them that Shor or Grover breaks.
+    pub quantum_vulnerable: usize,
 }
 
 /// Draw the header line into `area` (one row).
@@ -41,12 +48,39 @@ pub fn render(frame: &mut Frame, area: Rect, info: &HeaderInfo<'_>, theme: &Them
     if area.width == 0 || area.height == 0 {
         return;
     }
-    let [left, right] =
-        Layout::horizontal([Constraint::Fill(1), Constraint::Length(HINT_WIDTH)]).areas(area);
+    let counts = format!(
+        "{} findings, {} quantum-vulnerable",
+        info.findings, info.quantum_vulnerable
+    );
+    let counts_width = u16::try_from(display_width(&counts)).unwrap_or(u16::MAX);
+    let reserve = counts_width.saturating_add(HINT_WIDTH).saturating_add(2);
+    // A terminal this narrow cannot carry both halves honestly; the risk
+    // panel already counts, so the help hint alone keeps its row.
+    if area.width.saturating_sub(reserve) < 24 {
+        frame.render_widget(
+            Paragraph::new("? help")
+                .style(theme.subtle())
+                .alignment(Alignment::Right),
+            area,
+        );
+        return;
+    }
+    let [left, middle, right] = Layout::horizontal([
+        Constraint::Fill(1),
+        Constraint::Length(counts_width),
+        Constraint::Length(HINT_WIDTH),
+    ])
+    .areas(area);
 
     frame.render_widget(
         Paragraph::new(header_line(info, theme, left.width)).style(theme.text()),
         left,
+    );
+    frame.render_widget(
+        Paragraph::new(counts)
+            .style(theme.muted())
+            .alignment(Alignment::Right),
+        middle,
     );
     frame.render_widget(
         Paragraph::new("? help")

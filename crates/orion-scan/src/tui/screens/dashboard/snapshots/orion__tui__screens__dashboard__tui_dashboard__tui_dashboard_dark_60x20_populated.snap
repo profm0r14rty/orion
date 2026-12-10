@@ -2,36 +2,37 @@
 source: crates/orion-scan/src/tui/screens/dashboard/mod.rs
 expression: snapshot(&buffer)
 ---
-{o}rion.  showcase_repo  8 files  1.2s  dark          ? help
+                                                      ? help
  Findings   Algorithms   Files   Mosca   Rules              
  ━━━━━━━━                                                   
 ✖ 16  ▲ 0  ● 8  ◆ 8  ✔ 38                                   
-RISK       ALGORITHM        WHERE                          ┃
-✖ CRITICAL RSA              auth/login.py:24               ┃
-✖ CRITICAL MD5              auth/login.py:70               ┃
-✖ CRITICAL MD5              auth/login.py:72               │
-✖ CRITICAL MD5              auth/login.py:75               │
-✖ CRITICAL SHA-1            certs/cert_verify.go:9         │
-✖ CRITICAL SHA-1            certs/cert_verify.go:23        │
-✖ CRITICAL SHA-1            certs/cert_verify.go:57        │
-✖ CRITICAL SHA-1            certs/cert_verify.go:79        │
-✖ CRITICAL MD5              legacy/LegacyCrypto.java:13    │
-✖ CRITICAL MD5              legacy/LegacyCrypto.java:17    │
-✖ CRITICAL 3DES             legacy/LegacyCrypto.java:35    │
-✖ CRITICAL MD5              legacy/LegacyCrypto.java:54    │
-✖ CRITICAL MD5              legacy/LegacyCrypto.java:56    │
-✖ CRITICAL MD5              legacy/LegacyCrypto.java:60    │
-✖ CRITICAL MD5              legacy/LegacyCrypto.java:70    │
+  RISK       ALGORITHM        WHERE                        ┃
+██✖ CRITICAL RSA              auth/login.py:24             ┃
+  ✖ CRITICAL MD5              auth/login.py:70             ┃
+  ✖ CRITICAL MD5              auth/login.py:72             │
+  ✖ CRITICAL MD5              auth/login.py:75             │
+  ✖ CRITICAL SHA-1            certs/cert_verify.go:9       │
+  ✖ CRITICAL SHA-1            certs/cert_verify.go:23      │
+  ✖ CRITICAL SHA-1            certs/cert_verify.go:57      │
+  ✖ CRITICAL SHA-1            certs/cert_verify.go:79      │
+  ✖ CRITICAL MD5              legacy/LegacyCrypto.java:13  │
+  ✖ CRITICAL MD5              legacy/LegacyCrypto.java:17  │
+  ✖ CRITICAL 3DES             legacy/LegacyCrypto.java:35  │
+  ✖ CRITICAL MD5              legacy/LegacyCrypto.java:54  │
+  ✖ CRITICAL MD5              legacy/LegacyCrypto.java:56  │
+  ✖ CRITICAL MD5              legacy/LegacyCrypto.java:60  │
+j/k move · g/G top/bottom · / search · f risk filter · …    
 
 styles:
-   59 fg=#252422 bg=#EB5E28
-    1 fg=#4ADE80 bg=#2C2A28
-    1 fg=#4CC3FF bg=#2C2A28
-   13 fg=#979187 bg=#2C2A28
-   26 fg=#B2ABA0 bg=#2C2A28
-  369 fg=#CCC5B9 bg=#2C2A28
-   14 fg=#EB5E28 bg=#2C2A28
-  127 fg=#FF5D5D bg=#2C2A28
-    1 fg=#FF9A3C bg=#2C2A28
-    1 fg=#FFD23F bg=#2C2A28
-  588 fg=#FFFCF2 bg=#2C2A28
+    1 fg=#8FB69C bg=#252422
+   12 fg=#979187 bg=#252422
+    1 fg=#9AA5A0 bg=#252422
+  122 fg=#B2ABA0 bg=#252422
+  326 fg=#CCC5B9 bg=#252422
+   16 fg=#CCC5B9 bg=#262422
+    1 fg=#D8C58A bg=#252422
+  129 fg=#EB5E28 bg=#252422
+   11 fg=#EB5E28 bg=#262422
+    1 fg=#F2A33A bg=#252422
+  548 fg=#FFFCF2 bg=#252422
+   32 fg=#FFFCF2 bg=#262422

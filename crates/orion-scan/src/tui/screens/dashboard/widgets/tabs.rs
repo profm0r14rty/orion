@@ -107,7 +107,7 @@ pub fn render(
         width: rule.right().saturating_sub(x),
         ..rule
     };
-    frame.render_widget(Paragraph::new(line).style(theme.panel()), clipped);
+    frame.render_widget(Paragraph::new(line).style(theme.canvas()), clipped);
 }
 
 /// The label line: active is bold text, every other tab muted.

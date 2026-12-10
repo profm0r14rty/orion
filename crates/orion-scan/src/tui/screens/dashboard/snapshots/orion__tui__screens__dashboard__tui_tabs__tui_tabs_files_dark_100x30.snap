@@ -2,18 +2,33 @@
 source: crates/orion-scan/src/tui/screens/dashboard/mod.rs
 expression: buffer_text(&buffer)
 ---
-{o}rion.  showcase_repo  8 files  1.2s  dark                                                  ? help
+{o}rion.  showcase_repo  8 files  1.2s  dark              70 findings, 17 quantum-vulnerable  ? help
  Findings   Algorithms   Files   Mosca   Rules                                                      
                          ━━━━━                                                                      
-✖ CRITICAL 16 █████░░░░░░░  PATH                          WORST      COUNT  LANGUAGE   HEAT         
-▲ HIGH 0 ░░░░░░░░░░░░░░░░   quantum/pqc_utils.py          ✔ SAFE     20     python     ████████████ 
-● MEDIUM 8 ██▉░░░░░░░░░░░   quantum/slh_signer.py         ✔ SAFE     10     python     ██████░░░░░░ 
-◆ LOW 8 ███▌░░░░░░░░░░░░░   tokens/signing.js             ◆ LOW      9      javascript █████░░░░░░░ 
-✔ SAFE 38 ████████████████  legacy/LegacyCrypto.java      ✖ CRITICAL 8      java       █████░░░░░░░ 
-                            payments/payment.py           ● MEDIUM   7      python     ████░░░░░░░░ 
-• pqc-signature 22          auth/login.py                 ✖ CRITICAL 6      python     ████░░░░░░░░ 
-• hash 14                   keyexchange/channel.go        ● MEDIUM   6      go         ████░░░░░░░░ 
-• pqc-kem 11                certs/cert_verify.go          ✖ CRITICAL 4      go         ██░░░░░░░░░░ 
-• asymmetric-encryption 9                                                                           
-• symmetric-encryption 8                                                                            
-• signature 6
+✖ CRITICAL ███▊       16  PATH                            WORST      COUNT  LANGUAGE   HEAT         
+▲ HIGH                 0██quantum/pqc_utils.py            ✔ SAFE     20     python     ████████████ 
+● MEDIUM ██▎           8  quantum/slh_signer.py           ✔ SAFE     10     python     ██████░░░░░░ 
+◆ LOW ██▉              8  tokens/signing.js               ◆ LOW      9      javascript █████░░░░░░░ 
+✔ SAFE █████████████  38  legacy/LegacyCrypto.java        ✖ CRITICAL 8      java       █████░░░░░░░ 
+                          payments/payment.py             ● MEDIUM   7      python     ████░░░░░░░░ 
+• pqc-signature       22  auth/login.py                   ✖ CRITICAL 6      python     ████░░░░░░░░ 
+• hash                14  keyexchange/channel.go          ● MEDIUM   6      go         ████░░░░░░░░ 
+• pqc-kem             11  certs/cert_verify.go            ✖ CRITICAL 4      go         ██░░░░░░░░░░ 
+• asymmetric-encry…    9                                                                            
+• symmetric-encryp…    8╭──────────────────────────────────────────────────────────────────────────╮
+• signature            6│quantum/pqc_utils.py · 20 findings                                        │
+                        │✔ SAFE    ML-KEM :3                                                       │
+                        │✔ SAFE    ML-DSA :3                                                       │
+                        │✔ SAFE    ML-KEM :10                                                      │
+                        │✔ SAFE    ML-DSA :11                                                      │
+                        │✔ SAFE    ML-KEM :14                                                      │
+                        │✔ SAFE    ML-KEM :17                                                      │
+                        │✔ SAFE    ML-KEM :19                                                      │
+                        │✔ SAFE    ML-KEM :23                                                      │
+                        │✔ SAFE    ML-KEM :29                                                      │
+                        │✔ SAFE    ML-KEM :35                                                      │
+                        │✔ SAFE    ML-KEM :41                                                      │
+                        │✔ SAFE    ML-KEM :42                                                      │
+                        │+8 more                                                                   │
+                        ╰──────────────────────────────────────────────────────────────────────────╯
+j/k move · g/G top/bottom · / search · Enter filter findings · Tab tabs · e export · t theme · …

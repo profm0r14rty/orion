@@ -2,11 +2,12 @@
 //!
 //! The Algorithms, Files and Rules tabs all render a table with the same
 //! chrome as the findings table: the visible window comes from
-//! [`view::visible_window`], only the slice builds rows, the selection paints
-//! [`Theme::selected_row`] across the row and a vertical scrollbar appears
-//! when rows overflow. Cells are pre-typed by the tab's row builder; this
-//! widget sanitises nothing itself but expects every attacker-controlled
-//! string to have passed through
+//! [`view::visible_window`], only the slice builds rows, the selection lifts
+//! the row onto `surface_hi` with bold text plus a two-cell flame bar at its
+//! left edge (the row's own colours — risk hues included — stay visible), and
+//! a vertical scrollbar appears when rows overflow. Cells are pre-typed by
+//! the tab's row builder; this widget sanitises nothing itself but expects
+//! every attacker-controlled string to have passed through
 //! [`crate::ui::sanitize::safe_display`] when the cell was built.
 
 use ratatui::Frame;
@@ -20,6 +21,7 @@ use ratatui::widgets::{
 use orion_scan_core::model::RiskLevel;
 
 use crate::tui::screens::dashboard::view::visible_window;
+use crate::tui::screens::dashboard::widgets::findings_table;
 use crate::tui::screens::dashboard::widgets::risk_panel::risk_word;
 use crate::ui::theme::Theme;
 use crate::ui::{ellipsis, truncate_end, truncate_middle};
@@ -75,6 +77,27 @@ pub struct SumRow {
     pub cells: Vec<SumCell>,
 }
 
+/// Paints the two-cell flame bar marking a selected row's left edge. The
+/// caller draws the table into `body` with a two-cell reserved highlight
+/// gutter (see [`findings_table::SELECTION_BAR_CELLS`]), so the bar lands
+/// at the row's true left edge and replaces nothing.
+pub(crate) fn draw_selection_bar(frame: &mut Frame, body: Rect, local_row: usize, theme: &Theme) {
+    let y = body
+        .y
+        .saturating_add(1)
+        .saturating_add(u16::try_from(local_row).unwrap_or(u16::MAX));
+    if y >= body.bottom() {
+        return;
+    }
+    frame.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            theme.selection_bar().to_owned(),
+            theme.accent(),
+        ))),
+        Rect::new(body.x, y, findings_table::SELECTION_BAR_CELLS, 1),
+    );
+}
+
 /// Draw a summary table into `area`, showing only the visible window of
 /// `rows`. `selected` indexes the FULL row list; an empty list renders
 /// `empty_message` centred in a bordered box instead.
@@ -113,7 +136,11 @@ pub fn render(
     )
     .areas(area);
 
-    let widths = resolve_widths(columns, body.width);
+    let widths = resolve_widths(
+        columns,
+        body.width
+            .saturating_sub(findings_table::SELECTION_BAR_CELLS),
+    );
     let constraints: Vec<Constraint> = widths
         .iter()
         .map(|&width| Constraint::Length(width))
@@ -128,16 +155,22 @@ pub fn render(
     .header(header_row(&widths, columns, theme))
     .column_spacing(1)
     .row_highlight_style(theme.selected_row())
-    .highlight_symbol("")
+    .highlight_symbol("  ")
     .highlight_spacing(HighlightSpacing::Always);
 
     let mut state = TableState::new();
+    let mut selected_local = None;
     if let Some(global) = selected
         && (start..end).contains(&global)
     {
-        state.select(Some(global - start));
+        let local = global - start;
+        state.select(Some(local));
+        selected_local = Some(local);
     }
     frame.render_stateful_widget(table, body, &mut state);
+    if let Some(local) = selected_local {
+        draw_selection_bar(frame, body, local, theme);
+    }
 
     let shown = end - start;
     if rows.len() > shown {

@@ -21,24 +21,24 @@ expression: snapshot(&buffer)
 │   6 │     store(token);  │
 │   7 │ }                  │
 │RECOMMENDATION            │
-│ML-KEM (FIPS 203) · FIPS …│
-│Quantum-resistant key     │
-│encapsulation replaces RSA│
-│key transport without a   │
-│shared secret.            │
-│latency: Comparable to RSA│
-│key exchange.             │
-│migration: Requires a     │
-│hybrid rollout and a      │
-│key-size review.          │
+│▌ ML-KEM (FIPS 203) · FIP…│
+│▌ Quantum-resistant key   │
+│▌ encapsulation replaces  │
+│▌ RSA key transport       │
+│▌ without a shared secret.│
+│▌ latency: Comparable to  │
+│▌ RSA key exchange.       │
+│▌ migration: Requires a   │
+│▌ hybrid rollout and a    │
+│▌ key-size review.        │
 │RULE ORION-ASYM-001       │
 │orion explain ORION-ASYM-…│
 │                          │
 ╰──────────────────────────╯
 styles:
-  528 fg=#403D39 bg=#FDFAF0
-  117 fg=#65615A bg=#FDFAF0
-   65 fg=#726D65 bg=#FDFAF0
-  125 fg=#8A847A bg=#FDFAF0
-   47 fg=#B91C1C bg=#FDFAF0
-   42 fg=#EB5E28 bg=#FDFAF0
+  508 fg=#403D39 bg=#FFFCF2
+  117 fg=#65615A bg=#FFFCF2
+   65 fg=#726D65 bg=#FFFCF2
+  125 fg=#8A847A bg=#FFFCF2
+   47 fg=#BC4B20 bg=#FFFCF2
+   62 fg=#EB5E28 bg=#FFFCF2

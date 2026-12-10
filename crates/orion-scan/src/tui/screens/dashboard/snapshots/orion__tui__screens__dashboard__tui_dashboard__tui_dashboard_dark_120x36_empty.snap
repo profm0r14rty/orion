@@ -2,51 +2,51 @@
 source: crates/orion-scan/src/tui/screens/dashboard/mod.rs
 expression: snapshot(&buffer)
 ---
-{o}rion.  clean_repo  12 files  1.2s  dark                                                                        ? help
+{o}rion.  clean_repo  12 files  1.2s  dark                                      0 findings, 0 quantum-vulnerable  ? help
  Findings   Algorithms   Files   Mosca   Rules                                                                          
  ━━━━━━━━                                                                                                               
-✖ CRITICAL 0 ░░░░░░░░░░░░   ┌──────────────────────────────────────────────────────────────┐╭──────────────────────────╮
-▲ HIGH 0 ░░░░░░░░░░░░░░░░   │           No quantum-vulnerable cryptography found.          ││     select a finding     │
-● MEDIUM 0 ░░░░░░░░░░░░░░   │           0 quantum-safe items recorded by the scan          ││                          │
-◆ LOW 0 ░░░░░░░░░░░░░░░░░   │                                                              ││                          │
-✔ SAFE 0 ░░░░░░░░░░░░░░░░   │                                                              ││                          │
-                            │                                                              ││                          │
-                            │                                                              ││                          │
-                            │                                                              ││                          │
-                            │                                                              ││                          │
-                            │                                                              ││                          │
-                            │                                                              ││                          │
-                            │                                                              ││                          │
-                            │                                                              ││                          │
-                            │                                                              ││                          │
-                            │                                                              ││                          │
-                            │                                                              ││                          │
-                            │                                                              ││                          │
-                            │                                                              ││                          │
-                            │                                                              ││                          │
-                            │                                                              ││                          │
-                            │                                                              ││                          │
-                            │                                                              ││                          │
-                            │                                                              ││                          │
-                            │                                                              ││                          │
-                            │                                                              ││                          │
-                            │                                                              ││                          │
-                            │                                                              ││                          │
-                            │                                                              ││                          │
-                            │                                                              ││                          │
-                            │                                                              ││                          │
-                            │                                                              ││                          │
-                            │                                                              ││                          │
-                            └──────────────────────────────────────────────────────────────┘╰──────────────────────────╯
+✖ CRITICAL             0┌──────────────────────────────────────────────────┐╭──────────────────────────────────────────╮
+▲ HIGH                 0│     No quantum-vulnerable cryptography found.    ││             select a finding             │
+● MEDIUM               0│     0 quantum-safe items recorded by the scan    ││                                          │
+◆ LOW                  0│                                                  ││                                          │
+✔ SAFE                 0│                                                  ││                                          │
+                        │                                                  ││                                          │
+                        │                                                  ││                                          │
+                        │                                                  ││                                          │
+                        │                                                  ││                                          │
+                        │                                                  ││                                          │
+                        │                                                  ││                                          │
+                        │                                                  ││                                          │
+                        │                                                  ││                                          │
+                        │                                                  ││                                          │
+                        │                                                  ││                                          │
+                        │                                                  ││                                          │
+                        │                                                  ││                                          │
+                        │                                                  ││                                          │
+                        │                                                  ││                                          │
+                        │                                                  ││                                          │
+                        │                                                  ││                                          │
+                        │                                                  ││                                          │
+                        │                                                  ││                                          │
+                        │                                                  ││                                          │
+                        │                                                  ││                                          │
+                        │                                                  ││                                          │
+                        │                                                  ││                                          │
+                        │                                                  ││                                          │
+                        │                                                  ││                                          │
+                        │                                                  ││                                          │
+                        │                                                  ││                                          │
+                        └──────────────────────────────────────────────────┘╰──────────────────────────────────────────╯
+j/k move · g/G top/bottom · / search · f risk filter · s sort · Tab tabs · e export · t theme · m motion · q quit       
 
 styles:
-    6 fg=#4ADE80 bg=#2C2A28
-    5 fg=#4CC3FF bg=#2C2A28
-  383 fg=#979187 bg=#2C2A28
-  855 fg=#B2ABA0 bg=#2C2A28
-   83 fg=#CCC5B9 bg=#2C2A28
-   11 fg=#EB5E28 bg=#2C2A28
-   10 fg=#FF5D5D bg=#2C2A28
-    6 fg=#FF9A3C bg=#2C2A28
-    8 fg=#FFD23F bg=#2C2A28
- 2953 fg=#FFFCF2 bg=#2C2A28
+    6 fg=#8FB69C bg=#252422
+  312 fg=#979187 bg=#252422
+    5 fg=#9AA5A0 bg=#252422
+ 1396 fg=#B2ABA0 bg=#252422
+  115 fg=#CCC5B9 bg=#252422
+    8 fg=#D8C58A bg=#252422
+   21 fg=#EB5E28 bg=#252422
+    6 fg=#F2A33A bg=#252422
+ 2391 fg=#FFFCF2 bg=#252422
+   60 fg=#FFFCF2 bg=#262422

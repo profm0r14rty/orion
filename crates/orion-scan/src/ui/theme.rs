@@ -4,24 +4,28 @@
 //! ECDAT palette. Renderers must take colours from here rather than spelling
 //! hex values inline.
 //!
-//! Risk colours follow the legacy terminal palette: they are tuned for
-//! readability on both light and dark backgrounds. Body text is deliberately
-//! left to the terminal's default foreground ([`BODY`]) so Orion never imposes
-//! a contrast choice on the user; [`FLAME`] is an accent for rules, headings
-//! and highlights and must never style body copy.
+//! Risk colours follow the V3 warm ramp (flame → amber → sand → grey →
+//! sage). They are tuned for the dashboard canvas (the `bg` token), where
+//! every risk word clears the body-text contrast floor. [`FLAME`] doubles as
+//! the dark critical hue and stays an accent for rules, headings and the
+//! selection bar; it must never style body copy.
 //!
 //! # E-design palette
 //!
-//! Nine semantic tokens per theme. Dark is the brand palette on deep ink;
-//! light re-balances the same brand constants for off-white. `Panel` and
-//! `subtle` (and the dark border) are mixes of the brand values rather than
-//! new hex colours; the mix weights are the constants next to
-//! [`Palette::dark`] and [`Palette::light`].
+//! Ten semantic tokens per theme. Dark is the brand palette on deep ink;
+//! light re-balances the same brand constants for off-white. `Panel`,
+//! `surface_hi` and `subtle` (and the dark border) are mixes of the brand
+//! values rather than new hex colours; the mix weights are the constants
+//! next to [`Palette::dark`] and [`Palette::light`]. `surface_hi` is the
+//! interactive lift: the canvas pushed a hair toward its own extreme
+//! (flame in the dark theme, paper in the light one) — the widest lift on
+//! which every risk word still clears the text floor.
 //!
 //! | Token | Dark | Light | Used for |
 //! | --- | --- | --- | --- |
 //! | `bg` | `#252422` | `#FFFCF2` | screen background |
 //! | `surface` | `#403D39` | `#FCF9EF` | raised surface |
+//! | `surface_hi` | `#262422` | `#FFFDF4` | selected rows and bar tracks |
 //! | `panel` | `#2C2A28` | `#FDFAF0` | panel and card background |
 //! | `border` | `#979187` | `#8A847A` | hairlines and block borders |
 //! | `text` | `#FFFCF2` | `#403D39` | body text |
@@ -30,16 +34,19 @@
 //! | `accent` | `#EB5E28` | `#EB5E28` | flame accent, graphics and headings |
 //! | `accent_text` | `#252422` | `#252422` | text on an accent background |
 //!
-//! Risk colours use the legacy terminal palette on dark and the WCAG-tested
-//! 700-level shades on light:
+//! Risk colours follow the V3 warm ramp: flame, amber, sand, then the two
+//! quiet endpoints. The dashboard canvas is `bg`, so a risk-coloured word
+//! always clears the 4.5 text floor; on `panel` cards, `surface` and the
+//! selected-row `surface_hi` the same hues act as emphasis riding on a
+//! shape glyph and are held to the 3:1 graphics floor:
 //!
 //! | Risk | Dark | Light |
 //! | --- | --- | --- |
-//! | critical | `#FF5D5D` | `#B91C1C` |
-//! | high | `#FF9A3C` | `#C2410C` |
-//! | medium | `#FFD23F` | `#A16207` |
-//! | low | `#4CC3FF` | `#4D7C0F` |
-//! | safe | `#4ADE80` | `#15803D` |
+//! | critical | `#EB5E28` | `#BC4B20` |
+//! | high | `#F2A33A` | `#A8650F` |
+//! | medium | `#D8C58A` | `#7D6B2E` |
+//! | low | `#9AA5A0` | `#5C6B66` |
+//! | safe | `#8FB69C` | `#3F7A5A` |
 //!
 //! Every text pair the UI uses clears 4.5:1 and every graphics pair clears
 //! 3:1 in both themes; `contrast_ratio` recomputes those WCAG 2.x values so a
@@ -134,28 +141,35 @@ const LIGHT_MUTED: Rgb = blend(INK, MID, 128);
 /// Light subtle text: ink lifted most of the way to mid.
 #[cfg(feature = "tui")]
 const LIGHT_SUBTLE: Rgb = blend(INK, MID, 173);
+/// Dark selected surface: deep ink lifted a single wisp toward flame —
+/// the largest lift on which the critical word still clears 4.5:1.
+#[cfg(feature = "tui")]
+const DARK_SURFACE_HI: Rgb = blend(DEEP_INK, FLAME, 1);
+/// Light selected surface: off-white lifted one step toward pure paper.
+#[cfg(feature = "tui")]
+const LIGHT_SURFACE_HI: Rgb = blend(OFF_WHITE, Rgb::new(0xFF, 0xFF, 0xFF), 48);
 
-/// Critical risk.
-pub const CRITICAL: Rgb = Rgb::new(0xFF, 0x5D, 0x5D);
-/// High risk.
-pub const HIGH: Rgb = Rgb::new(0xFF, 0x9A, 0x3C);
-/// Medium risk.
-pub const MEDIUM: Rgb = Rgb::new(0xFF, 0xD2, 0x3F);
-/// Low risk.
-pub const LOW: Rgb = Rgb::new(0x4C, 0xC3, 0xFF);
-/// Quantum-safe.
-pub const SAFE: Rgb = Rgb::new(0x4A, 0xDE, 0x80);
+/// Critical risk: the brand flame itself.
+pub const CRITICAL: Rgb = Rgb::new(0xEB, 0x5E, 0x28);
+/// High risk: amber.
+pub const HIGH: Rgb = Rgb::new(0xF2, 0xA3, 0x3A);
+/// Medium risk: sand.
+pub const MEDIUM: Rgb = Rgb::new(0xD8, 0xC5, 0x8A);
+/// Low risk: cool grey.
+pub const LOW: Rgb = Rgb::new(0x9A, 0xA5, 0xA0);
+/// Quantum-safe: sage.
+pub const SAFE: Rgb = Rgb::new(0x8F, 0xB6, 0x9C);
 
 /// Critical risk on a light canvas.
-pub const LIGHT_CRITICAL: Rgb = Rgb::new(0xB9, 0x1C, 0x1C);
+pub const LIGHT_CRITICAL: Rgb = Rgb::new(0xBC, 0x4B, 0x20);
 /// High risk on a light canvas.
-pub const LIGHT_HIGH: Rgb = Rgb::new(0xC2, 0x41, 0x0C);
+pub const LIGHT_HIGH: Rgb = Rgb::new(0xA8, 0x65, 0x0F);
 /// Medium risk on a light canvas.
-pub const LIGHT_MEDIUM: Rgb = Rgb::new(0xA1, 0x62, 0x07);
+pub const LIGHT_MEDIUM: Rgb = Rgb::new(0x7D, 0x6B, 0x2E);
 /// Low risk on a light canvas.
-pub const LIGHT_LOW: Rgb = Rgb::new(0x4D, 0x7C, 0x0F);
+pub const LIGHT_LOW: Rgb = Rgb::new(0x5C, 0x6B, 0x66);
 /// Quantum-safe on a light canvas.
-pub const LIGHT_SAFE: Rgb = Rgb::new(0x15, 0x80, 0x3D);
+pub const LIGHT_SAFE: Rgb = Rgb::new(0x3F, 0x7A, 0x5A);
 
 /// Body text is uncoloured and inherits the terminal's default foreground.
 ///
@@ -361,7 +375,7 @@ pub enum Scheme {
     Light,
 }
 
-/// The nine semantic tokens plus the five risk colours for one theme.
+/// The ten semantic tokens plus the five risk colours for one theme.
 #[cfg(feature = "tui")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Palette {
@@ -369,6 +383,8 @@ pub struct Palette {
     pub bg: Rgb,
     /// Raised surface.
     pub surface: Rgb,
+    /// Selected rows and bar tracks: the interactive lift.
+    pub surface_hi: Rgb,
     /// Panel and card background.
     pub panel: Rgb,
     /// Hairlines and block borders.
@@ -403,6 +419,7 @@ impl Palette {
         Self {
             bg: DEEP_INK,
             surface: INK,
+            surface_hi: DARK_SURFACE_HI,
             panel: DARK_PANEL,
             border: DARK_BORDER,
             text: OFF_WHITE,
@@ -424,6 +441,7 @@ impl Palette {
         Self {
             bg: OFF_WHITE,
             surface: LIGHT_SURFACE,
+            surface_hi: LIGHT_SURFACE_HI,
             panel: LIGHT_PANEL,
             border: MID,
             text: INK,
@@ -457,6 +475,7 @@ impl Palette {
         Self {
             bg: self.bg.mix(other.bg, progress),
             surface: self.surface.mix(other.surface, progress),
+            surface_hi: self.surface_hi.mix(other.surface_hi, progress),
             panel: self.panel.mix(other.panel, progress),
             border: self.border.mix(other.border, progress),
             text: self.text.mix(other.text, progress),
@@ -744,6 +763,47 @@ impl Theme {
         )
     }
 
+    /// The screen canvas: body text on the background colour.
+    #[must_use]
+    pub fn canvas(&self) -> Style {
+        self.style(
+            Some(self.palette.text),
+            Some(self.palette.bg),
+            Modifier::empty(),
+            Modifier::empty(),
+        )
+    }
+
+    /// The interactive lift: selected rows and bar tracks.
+    #[must_use]
+    pub fn surface_hi(&self) -> Style {
+        self.style(
+            Some(self.palette.text),
+            Some(self.palette.surface_hi),
+            Modifier::empty(),
+            Modifier::empty(),
+        )
+    }
+
+    /// The bar groove behind a risk fill: empty cells over the lift.
+    /// Monochrome has no colour to carry a track, so it paints nothing.
+    #[must_use]
+    pub fn track(&self) -> Style {
+        self.style(
+            None,
+            Some(self.palette.surface_hi),
+            Modifier::empty(),
+            Modifier::empty(),
+        )
+    }
+
+    /// The two-cell flame bar that marks the selected row's left edge:
+    /// full blocks in Unicode, `#` pairs in ASCII mode.
+    #[must_use]
+    pub fn selection_bar(&self) -> &'static str {
+        if self.ascii { "##" } else { "\u{2588}\u{2588}" }
+    }
+
     /// A panel or card background.
     #[must_use]
     pub fn panel(&self) -> Style {
@@ -755,12 +815,13 @@ impl Theme {
         )
     }
 
-    /// The selected table row.
+    /// The selected table row: the interactive lift plus bold, with no
+    /// foreground of its own so the row's risk colour stays visible.
     #[must_use]
     pub fn selected_row(&self) -> Style {
         self.style(
-            Some(self.palette.accent_text),
-            Some(self.palette.accent),
+            None,
+            Some(self.palette.surface_hi),
             Modifier::BOLD,
             Modifier::REVERSED,
         )
@@ -969,6 +1030,7 @@ mod tui_theme {
         let palette = Palette::dark();
         assert_eq!(palette.bg, rgb(0x25, 0x24, 0x22), "bg");
         assert_eq!(palette.surface, rgb(0x40, 0x3D, 0x39), "surface");
+        assert_eq!(palette.surface_hi, rgb(0x26, 0x24, 0x22), "surface_hi");
         assert_eq!(palette.panel, rgb(0x2C, 0x2A, 0x28), "panel");
         assert_eq!(palette.border, rgb(0x97, 0x91, 0x87), "border");
         assert_eq!(palette.text, rgb(0xFF, 0xFC, 0xF2), "text");
@@ -976,15 +1038,16 @@ mod tui_theme {
         assert_eq!(palette.subtle, rgb(0xB2, 0xAB, 0xA0), "subtle");
         assert_eq!(palette.accent, rgb(0xEB, 0x5E, 0x28), "accent");
         assert_eq!(palette.accent_text, rgb(0x25, 0x24, 0x22), "accent_text");
-        assert_eq!(palette.critical, rgb(0xFF, 0x5D, 0x5D), "critical");
-        assert_eq!(palette.high, rgb(0xFF, 0x9A, 0x3C), "high");
-        assert_eq!(palette.medium, rgb(0xFF, 0xD2, 0x3F), "medium");
-        assert_eq!(palette.low, rgb(0x4C, 0xC3, 0xFF), "low");
-        assert_eq!(palette.safe, rgb(0x4A, 0xDE, 0x80), "safe");
+        assert_eq!(palette.critical, rgb(0xEB, 0x5E, 0x28), "critical");
+        assert_eq!(palette.high, rgb(0xF2, 0xA3, 0x3A), "high");
+        assert_eq!(palette.medium, rgb(0xD8, 0xC5, 0x8A), "medium");
+        assert_eq!(palette.low, rgb(0x9A, 0xA5, 0xA0), "low");
+        assert_eq!(palette.safe, rgb(0x8F, 0xB6, 0x9C), "safe");
 
         // The brand constants are reused, not copied into the palette.
         assert_eq!(palette.bg, DEEP_INK);
         assert_eq!(palette.surface, INK);
+        assert_eq!(palette.surface_hi, DARK_SURFACE_HI);
         assert_eq!(palette.text, OFF_WHITE);
         assert_eq!(palette.muted, TAUPE);
         assert_eq!(palette.border, DARK_BORDER);
@@ -997,6 +1060,8 @@ mod tui_theme {
         assert_eq!(palette.medium, MEDIUM);
         assert_eq!(palette.low, LOW);
         assert_eq!(palette.safe, SAFE);
+        // The warm ramp starts at the brand flame itself.
+        assert_eq!(palette.critical, palette.accent);
     }
 
     #[test]
@@ -1004,6 +1069,7 @@ mod tui_theme {
         let palette = Palette::light();
         assert_eq!(palette.bg, rgb(0xFF, 0xFC, 0xF2), "bg");
         assert_eq!(palette.surface, rgb(0xFC, 0xF9, 0xEF), "surface");
+        assert_eq!(palette.surface_hi, rgb(0xFF, 0xFD, 0xF4), "surface_hi");
         assert_eq!(palette.panel, rgb(0xFD, 0xFA, 0xF0), "panel");
         assert_eq!(palette.border, rgb(0x8A, 0x84, 0x7A), "border");
         assert_eq!(palette.text, rgb(0x40, 0x3D, 0x39), "text");
@@ -1011,37 +1077,43 @@ mod tui_theme {
         assert_eq!(palette.subtle, rgb(0x72, 0x6D, 0x65), "subtle");
         assert_eq!(palette.accent, rgb(0xEB, 0x5E, 0x28), "accent");
         assert_eq!(palette.accent_text, rgb(0x25, 0x24, 0x22), "accent_text");
-        assert_eq!(palette.critical, rgb(0xB9, 0x1C, 0x1C), "critical");
-        assert_eq!(palette.high, rgb(0xC2, 0x41, 0x0C), "high");
-        assert_eq!(palette.medium, rgb(0xA1, 0x62, 0x07), "medium");
-        assert_eq!(palette.low, rgb(0x4D, 0x7C, 0x0F), "low");
-        assert_eq!(palette.safe, rgb(0x15, 0x80, 0x3D), "safe");
+        assert_eq!(palette.critical, rgb(0xBC, 0x4B, 0x20), "critical");
+        assert_eq!(palette.high, rgb(0xA8, 0x65, 0x0F), "high");
+        assert_eq!(palette.medium, rgb(0x7D, 0x6B, 0x2E), "medium");
+        assert_eq!(palette.low, rgb(0x5C, 0x6B, 0x66), "low");
+        assert_eq!(palette.safe, rgb(0x3F, 0x7A, 0x5A), "safe");
     }
 
     #[test]
     fn every_used_pair_clears_its_contrast_threshold() {
         for (name, palette) in [("dark", Palette::dark()), ("light", Palette::light())] {
+            // Risk words are painted on the dashboard canvas (`bg`), the
+            // selected-row lift (`surface_hi`) and nowhere else a colour
+            // carries weight, so those two backgrounds hold the text floor.
             let text_pairs = [
                 ("text/bg", palette.text, palette.bg),
                 ("text/surface", palette.text, palette.surface),
                 ("text/panel", palette.text, palette.panel),
+                ("text/surface_hi", palette.text, palette.surface_hi),
                 ("muted/bg", palette.muted, palette.bg),
                 ("muted/surface", palette.muted, palette.surface),
                 ("muted/panel", palette.muted, palette.panel),
+                ("muted/surface_hi", palette.muted, palette.surface_hi),
                 ("subtle/bg", palette.subtle, palette.bg),
                 ("subtle/surface", palette.subtle, palette.surface),
                 ("subtle/panel", palette.subtle, palette.panel),
+                ("subtle/surface_hi", palette.subtle, palette.surface_hi),
                 ("accent_text/accent", palette.accent_text, palette.accent),
                 ("critical/bg", palette.critical, palette.bg),
-                ("critical/panel", palette.critical, palette.panel),
+                ("critical/surface_hi", palette.critical, palette.surface_hi),
                 ("high/bg", palette.high, palette.bg),
-                ("high/panel", palette.high, palette.panel),
+                ("high/surface_hi", palette.high, palette.surface_hi),
                 ("medium/bg", palette.medium, palette.bg),
-                ("medium/panel", palette.medium, palette.panel),
+                ("medium/surface_hi", palette.medium, palette.surface_hi),
                 ("low/bg", palette.low, palette.bg),
-                ("low/panel", palette.low, palette.panel),
+                ("low/surface_hi", palette.low, palette.surface_hi),
                 ("safe/bg", palette.safe, palette.bg),
-                ("safe/panel", palette.safe, palette.panel),
+                ("safe/surface_hi", palette.safe, palette.surface_hi),
             ];
             for (label, foreground, background) in text_pairs {
                 let ratio = contrast_ratio(foreground, background);
@@ -1051,18 +1123,26 @@ mod tui_theme {
                 );
             }
 
+            // On cards (`panel`) and raised surfaces the same hues appear
+            // only as bars, blocks and accent fills: graphics floor.
             let graphics_pairs = [
                 ("accent/bg", palette.accent, palette.bg),
                 ("accent/surface", palette.accent, palette.surface),
                 ("accent/panel", palette.accent, palette.panel),
+                ("accent/surface_hi", palette.accent, palette.surface_hi),
                 ("border/bg", palette.border, palette.bg),
                 ("border/surface", palette.border, palette.surface),
                 ("border/panel", palette.border, palette.panel),
                 ("critical/surface", palette.critical, palette.surface),
+                ("critical/panel", palette.critical, palette.panel),
                 ("high/surface", palette.high, palette.surface),
+                ("high/panel", palette.high, palette.panel),
                 ("medium/surface", palette.medium, palette.surface),
+                ("medium/panel", palette.medium, palette.panel),
                 ("low/surface", palette.low, palette.surface),
+                ("low/panel", palette.low, palette.panel),
                 ("safe/surface", palette.safe, palette.surface),
+                ("safe/panel", palette.safe, palette.panel),
             ];
             for (label, foreground, background) in graphics_pairs {
                 let ratio = contrast_ratio(foreground, background);
@@ -1112,14 +1192,17 @@ mod tui_theme {
         assert_eq!(truecolor.text().fg, Some(Color::Rgb(0xFF, 0xFC, 0xF2)));
         assert_eq!(truecolor.accent().fg, Some(Color::Rgb(0xEB, 0x5E, 0x28)));
         assert_eq!(truecolor.panel().bg, Some(Color::Rgb(0x2C, 0x2A, 0x28)));
+        assert_eq!(truecolor.canvas().bg, Some(Color::Rgb(0x25, 0x24, 0x22)));
+        assert_eq!(
+            truecolor.surface_hi().bg,
+            Some(Color::Rgb(0x26, 0x24, 0x22))
+        );
         assert_eq!(
             truecolor.selected_row().bg,
-            Some(Color::Rgb(0xEB, 0x5E, 0x28))
+            Some(Color::Rgb(0x26, 0x24, 0x22))
         );
-        assert_eq!(
-            truecolor.selected_row().fg,
-            Some(Color::Rgb(0x25, 0x24, 0x22))
-        );
+        // The selection paints no foreground: the row's own colours survive.
+        assert_eq!(truecolor.selected_row().fg, None);
 
         let ansi256 = Theme::resolve(ThemeId::Dark, None, ColourDepth::Ansi256, false, false);
         assert_eq!(ansi256.accent().fg, Some(Color::Indexed(202)));
@@ -1149,6 +1232,9 @@ mod tui_theme {
             ("accent", theme.accent()),
             ("accent_text", theme.accent_text()),
             ("border", theme.border()),
+            ("canvas", theme.canvas()),
+            ("surface_hi", theme.surface_hi()),
+            ("track", theme.track()),
             ("panel", theme.panel()),
             ("selected_row", theme.selected_row()),
             ("critical", theme.critical()),
@@ -1286,8 +1372,12 @@ mod tui_theme {
             let _ = theme.accent();
             let _ = theme.accent_text();
             let _ = theme.border();
+            let _ = theme.canvas();
+            let _ = theme.surface_hi();
+            let _ = theme.track();
             let _ = theme.panel();
             let _ = theme.selected_row();
+            let _ = theme.selection_bar();
             let _ = theme.critical();
             let _ = theme.high();
             let _ = theme.medium();

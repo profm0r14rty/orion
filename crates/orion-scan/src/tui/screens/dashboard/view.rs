@@ -387,14 +387,18 @@ pub const MEDIUM_MIN_COLUMNS: u16 = 90;
 /// Columns from which the wide layout (plus the reserved detail pane) applies.
 pub const WIDE_MIN_COLUMNS: u16 = 120;
 /// Fixed width of the risk panel column in medium and wide layouts.
-pub const RISK_PANEL_COLUMNS: u16 = 28;
-/// Fixed width of the detail pane in the wide layout.
-pub const DETAIL_COLUMNS: u16 = 28;
+pub const RISK_PANEL_COLUMNS: u16 = 24;
+/// Minimum width of the detail pane in the wide layout: the recommendation
+/// card and a `path:line` list must fit without wrapping mid-token. The
+/// findings table flexes with whatever columns the terminal leaves.
+pub const DETAIL_COLUMNS: u16 = 44;
 /// The tallest the detail pane grows below the medium table.
 pub const MEDIUM_DETAIL_MAX_ROWS: u16 = 16;
 
 /// Rows above the body: header, tab labels, tab underline.
 const CHROME_ROWS: u16 = 3;
+/// Rows below the body: the per-tab hint line.
+const FOOTER_ROWS: u16 = 1;
 /// The table's header row inside the body.
 const TABLE_HEADER_ROWS: u16 = 1;
 /// The narrow layout's risk strip inside the body.
@@ -417,21 +421,19 @@ pub const fn layout_mode(width: u16, height: u16) -> LayoutMode {
 }
 
 /// The number of findings rows that fit at this size: the body height minus
-/// the table header (and the narrow strip). Zero when too small to render.
+/// the header and footer chrome, the table header (and the narrow strip).
+/// Zero when too small to render.
 ///
 /// The renderer derives its table rectangle from the same constants, and a
 /// test pins the two together; the state machine uses this for page sizes.
 #[must_use]
 pub const fn findings_rows(width: u16, height: u16) -> usize {
+    let chrome = CHROME_ROWS + FOOTER_ROWS + TABLE_HEADER_ROWS;
     let rows = match layout_mode(width, height) {
         LayoutMode::TooSmall => return 0,
-        LayoutMode::Wide => height.saturating_sub(CHROME_ROWS + TABLE_HEADER_ROWS),
-        LayoutMode::Medium => {
-            height.saturating_sub(CHROME_ROWS + TABLE_HEADER_ROWS + medium_detail_rows(height))
-        }
-        LayoutMode::Narrow => {
-            height.saturating_sub(CHROME_ROWS + TABLE_HEADER_ROWS + NARROW_STRIP_ROWS)
-        }
+        LayoutMode::Wide => height.saturating_sub(chrome),
+        LayoutMode::Medium => height.saturating_sub(chrome + medium_detail_rows(height)),
+        LayoutMode::Narrow => height.saturating_sub(chrome + NARROW_STRIP_ROWS),
     };
     rows as usize
 }
@@ -444,7 +446,7 @@ pub const fn findings_rows(width: u16, height: u16) -> usize {
 /// this arithmetic so paging matches what is painted.
 #[must_use]
 pub const fn medium_detail_rows(height: u16) -> u16 {
-    let body = height.saturating_sub(CHROME_ROWS);
+    let body = height.saturating_sub(CHROME_ROWS + FOOTER_ROWS);
     let available = body.saturating_sub(MEDIUM_TABLE_MIN_ROWS + TABLE_HEADER_ROWS);
     if available > MEDIUM_DETAIL_MAX_ROWS {
         MEDIUM_DETAIL_MAX_ROWS
@@ -754,27 +756,27 @@ mod tui_dashboard_view {
 
     #[test]
     fn findings_rows_follow_the_layout_arithmetic() {
-        // 120x36 wide: 36 - 3 chrome - 1 header = 32.
-        assert_eq!(findings_rows(120, 36), 32);
-        // 90x28 medium: 28 - 3 chrome - 16 detail - 1 header = 8.
+        // 120x36 wide: 36 - 3 chrome - 1 footer - 1 table header = 31.
+        assert_eq!(findings_rows(120, 36), 31);
+        // 90x28 medium: body 24, detail 15 → 28 - 5 - 15 = 8.
         assert_eq!(findings_rows(90, 28), 8);
-        // 60x20 narrow: 20 - 3 - 1 - 1 strip = 15.
-        assert_eq!(findings_rows(60, 20), 15);
+        // 60x20 narrow: 20 - 5 chrome rows - 1 strip = 14.
+        assert_eq!(findings_rows(60, 20), 14);
         assert_eq!(findings_rows(59, 10), 0);
         assert_eq!(findings_rows(120, 17), 0);
     }
 
     #[test]
     fn medium_detail_rows_leave_a_usable_table() {
-        // At the minimum medium height the pane takes six rows and the table
-        // still renders eight findings rows.
-        assert_eq!(super::medium_detail_rows(18), 6);
+        // At the minimum medium height the pane takes five rows and the
+        // table still renders eight findings rows.
+        assert_eq!(super::medium_detail_rows(18), 5);
         assert_eq!(findings_rows(90, 18), 8);
         // The pane grows to its cap, then the table gets the extra rows.
-        assert_eq!(super::medium_detail_rows(28), 16);
+        assert_eq!(super::medium_detail_rows(28), 15);
         assert_eq!(findings_rows(90, 28), 8);
         assert_eq!(super::medium_detail_rows(40), 16);
-        assert_eq!(findings_rows(90, 40), 20);
+        assert_eq!(findings_rows(90, 40), 19);
     }
 
     #[test]

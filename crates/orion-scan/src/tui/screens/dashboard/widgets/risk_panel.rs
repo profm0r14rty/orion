@@ -1,12 +1,13 @@
-//! The risk panel: five level rows with eighth-block bars, plus the top
-//! algorithm families.
+//! The risk panel: five level rows with eighth-block bars over a smooth
+//! surface-hi track, plus the top algorithm families.
 //!
 //! Bars are scaled relative to the largest visible count and use the
 //! eighth-block characters (`▏▎▍▌▋▊▉█`) for sub-cell precision; ASCII mode
-//! falls back to whole cells of `#`. The screen module supplies the eased
-//! animation progress, so counts tick up and bars grow without this widget
-//! owning a clock. Under [`FULL_MODE_COLUMNS`] the rows collapse to
-//! glyph-and-count only.
+//! falls back to whole cells of `#`. The track is the selected-row lift
+//! colour itself — no hatch glyphs — and counts right-align to the panel
+//! edge. The screen module supplies the eased animation progress, so counts
+//! tick up and bars grow without this widget owning a clock. Under
+//! [`FULL_MODE_COLUMNS`] the rows collapse to glyph-and-count only.
 
 use std::collections::BTreeMap;
 
@@ -21,8 +22,10 @@ use crate::ui::sanitize::safe_display;
 use crate::ui::theme::Theme;
 use crate::ui::{RISK_ORDER, ellipsis, truncate_end};
 
-/// Panel columns under which rows collapse to counts only.
-pub const FULL_MODE_COLUMNS: u16 = 28;
+/// Panel columns under which rows collapse to glyph-and-count only. The
+/// medium/wide risk panel is exactly `RISK_PANEL_COLUMNS` wide, so this sits
+/// at that width minus a margin.
+pub const FULL_MODE_COLUMNS: u16 = 24;
 /// How many algorithm families the panel lists.
 pub const FAMILY_LIMIT: usize = 6;
 /// Columns reserved for the count column.
@@ -178,7 +181,8 @@ fn vertical_rows(area: Rect, rows: usize) -> Vec<Rect> {
     out
 }
 
-/// One risk row: glyph, full-word label, ticked count, eighth-block bar.
+/// One risk row: glyph, full-word label, surface-hi bar track with a
+/// risk-coloured fill, and the count right-aligned at the panel edge.
 fn risk_row(
     row: Rect,
     level: RiskLevel,
@@ -191,11 +195,17 @@ fn risk_row(
     let label = risk_word(level);
     let shown = ticked_count(target, progress);
     let name_cells = u16::try_from(label.len()).unwrap_or(8);
+    // The count column is stable (and always carries its leading separator)
+    // so every row's digits finish flush with the panel edge.
+    let digits = u16::try_from(shown.to_string().len()).unwrap_or(2);
+    let count_cells = digits
+        .saturating_add(1)
+        .max(u16::try_from(COUNT_WIDTH).unwrap_or(4));
     let bar_cells = row
         .width
         .saturating_sub(name_cells)
-        .saturating_sub(u16::try_from(COUNT_WIDTH).unwrap_or(5))
-        .saturating_sub(4); // glyph + three single-space separators
+        .saturating_sub(count_cells)
+        .saturating_sub(3); // glyph + two single-space separators
     let (full, part) = bar_eighths(shown, max, bar_cells);
     let rest = bar_cells.saturating_sub(full + u16::from(part.is_some()));
 
@@ -204,37 +214,42 @@ fn risk_row(
         Span::raw(" "),
         Span::styled(label.to_owned(), style),
         Span::raw(" "),
-        Span::styled(shown.to_string(), style),
-        Span::raw(" "),
     ];
-    if theme.ascii {
-        spans.push(Span::styled(
-            theme
-                .glyphs()
-                .bar_filled
-                .to_string()
-                .repeat(usize::from(full)),
-            style,
-        ));
-        spans.push(Span::styled(
-            theme
-                .glyphs()
-                .bar_empty
-                .to_string()
-                .repeat(usize::from(rest + u16::from(part.is_some()))),
-            theme.border(),
-        ));
+    let fill_cell = if theme.ascii {
+        theme.glyphs().bar_filled
     } else {
-        spans.push(Span::styled("█".repeat(usize::from(full)), style));
-        if let Some(eighths) = part {
-            spans.push(Span::styled(partial_glyph(eighths).to_string(), style));
-        }
-        spans.push(Span::styled("░".repeat(usize::from(rest)), theme.border()));
+        '\u{2588}'
+    };
+    spans.push(Span::styled(
+        fill_cell.to_string().repeat(usize::from(full)),
+        style,
+    ));
+    // The eighth-block partial sits over the track so its empty fraction
+    // reads as groove; ASCII mode has no sub-cell glyph and rounds down.
+    if !theme.ascii
+        && let Some(eighths) = part
+    {
+        let partial = style.patch(theme.track());
+        spans.push(Span::styled(partial_glyph(eighths).to_string(), partial));
     }
+    let track_cells = rest + u16::from(theme.ascii && part.is_some());
+    // No hatch pattern: the track is the surface-hi lift itself, and mono
+    // themes simply leave the groove unfilled.
+    spans.push(Span::styled(
+        " ".repeat(usize::from(track_cells)),
+        theme.track(),
+    ));
+    let count = shown.to_string();
+    let pad = usize::from(count_cells)
+        .saturating_sub(count.chars().count())
+        .max(1);
+    spans.push(Span::raw(" ".repeat(pad)));
+    spans.push(Span::styled(count, style));
     Paragraph::new(Line::from(spans)).style(theme.text())
 }
 
-/// One family row: bullet, sanitised name, ticked count.
+/// One family row: bullet, sanitised name padded to a stable column, and
+/// the count right-aligned like the risk rows above it.
 fn family_row<'a>(
     row: Rect,
     family: &str,
@@ -244,15 +259,16 @@ fn family_row<'a>(
 ) -> Paragraph<'a> {
     let count = ticked_count(target, progress).to_string();
     let name_width = usize::from(row.width).saturating_sub(2 + COUNT_WIDTH + 1);
+    let name = format!(
+        "{:<name_width$}",
+        truncate_end(&safe_display(family), name_width, ellipsis(theme.ascii))
+    );
     Paragraph::new(Line::from(vec![
         Span::styled(theme.glyphs().bullet.to_string(), theme.accent()),
         Span::raw(" "),
-        Span::styled(
-            truncate_end(&safe_display(family), name_width, ellipsis(theme.ascii)),
-            theme.text(),
-        ),
+        Span::styled(name, theme.text()),
         Span::raw(" "),
-        Span::styled(count, theme.muted()),
+        Span::styled(format!("{count:>COUNT_WIDTH$}"), theme.muted()),
     ]))
     .style(theme.text())
 }
@@ -409,16 +425,44 @@ mod tui_dashboard_risk_panel {
     }
 
     #[test]
-    fn full_panel_has_labels_and_bars() {
+    fn full_panel_has_labels_and_smooth_tracks() {
         let owned = [
             scored("a.py", 1, "RSA-1024", "asymmetric", RiskLevel::Critical),
             scored("b.py", 2, "RSA-2048", "asymmetric", RiskLevel::Low),
         ];
-        let text = buffer_at(28, &owned);
-        assert!(text.contains("CRITICAL 1"), "{text}");
+        let refs: Vec<&ScoredFinding> = owned.iter().collect();
+        let mut terminal = Terminal::new(TestBackend::new(28, 12)).expect("test terminal");
+        let theme = theme();
+        terminal
+            .draw(|frame| {
+                render(frame, Rect::new(0, 0, 28, 12), &refs, 1.0, &theme);
+            })
+            .expect("draw panel");
+        let buffer = terminal.backend().buffer();
+        let first: String = (0..28).map(|x| buffer[(x, 0)].symbol()).collect();
+        let text: String = (0..12)
+            .map(|y| (0..28).map(|x| buffer[(x, y)].symbol()).collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n");
+        // Label left, count flush right, bar between, no hatch glyphs.
+        assert!(first.contains("CRITICAL"), "label missing: {first:?}");
+        assert!(
+            first.trim_end().ends_with('1'),
+            "count not right-aligned: {first:?}"
+        );
         assert!(text.contains('\u{2588}'), "bar missing: {text}");
-        assert!(text.contains('\u{2591}'), "track missing: {text}");
-        assert!(text.contains("• asymmetric 2"), "families missing: {text}");
+        assert!(!text.contains('\u{2591}'), "hatched track survived: {text}");
+        // The track cells carry the surface-hi lift as their background
+        // (the top row fills completely, so the groove shows on its peers).
+        let track_bg = ratatui::style::Color::Rgb(0x26, 0x24, 0x22);
+        let track_hit = (0..5).any(|y| {
+            (0..28).any(|x| {
+                let cell = &buffer[(x, y)];
+                cell.symbol() == " " && cell.bg == track_bg
+            })
+        });
+        assert!(track_hit, "surface-hi track missing on the risk rows");
+        assert!(text.contains("• asymmetric"), "families missing: {text}");
     }
 
     #[test]

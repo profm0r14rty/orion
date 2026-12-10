@@ -2,33 +2,33 @@
 source: crates/orion-scan/src/tui/screens/dashboard/mod.rs
 expression: buffer_text(&buffer)
 ---
-{o}rion.  showcase_repo  8 files  1.2s  light                                                 ? help
+{o}rion.  showcase_repo  8 files  1.2s  light             70 findings, 17 quantum-vulnerable  ? help
  Findings   Algorithms   Files   Mosca   Rules                                                      
  ━━━━━━━━                                                                                           
-✖ CRITICAL 16 █████░░░░░░░  RISK       ALGORITHM        WHERE               KEY  NIST TARGET       ┃
-▲ HIGH 0 ░░░░░░░░░░░░░░░░   ✖ CRITICAL RSA              auth/login.py:24    1024 ML-KEM (FIPS 203) │
-● MEDIUM 8 ██▉░░░░░░░░░░░   ✖ CRITICAL MD5              auth/login.py:70    -    SHA-256 / SHA-3   │
-◆ LOW 8 ███▌░░░░░░░░░░░░░   ✖ CRITICAL MD5              auth/login.py:72    -    SHA-256 / SHA-3   │
-✔ SAFE 38 ████████████████  ✖ CRITICAL MD5              auth/login.py:75    -    SHA-256 / SHA-3   │
-                            ✖ CRITICAL SHA-1            certs/c…verify.go:9 -    SHA-256 / SHA-3   │
-• pqc-signature 22          ✖ CRITICAL SHA-1            certs/c…erify.go:23 -    SHA-256 / SHA-3   │
-• hash 14                   ✖ CRITICAL SHA-1            certs/c…erify.go:57 -    SHA-256 / SHA-3   │
-• pqc-kem 11                ✖ CRITICAL SHA-1            certs/c…erify.go:79 -    SHA-256 / SHA-3   │
-• asymmetric-encryption 9   ✖ CRITICAL MD5              legacy/…pto.java:13 -    SHA-256 / SHA-3   │
-• symmetric-encryption 8    ✖ CRITICAL MD5              legacy/…pto.java:17 -    SHA-256 / SHA-3   │
-• signature 6               ╭──────────────────────────────────────────────────────────────────────╮
-                            │RSA · 1024 bits                                                       │
-                            │✖ CRITICAL                                                            │
-                            │auth/login.py:24:16                                                   │
-                            │regex · code · 100%                                                   │
-                            │MOSCA                                                                 │
-                            │X 0.5 · Y 10.0 · Z 4.5                                                │
-                            │URGENCY 2.33                                                          │
-                            │██████████████████████████████████████████████████████████████████████│
-                            │                       0.5           0.8       1.0                    │
-                            │CODE (line 24)                                                        │
-                            │  23 │ # TODO: migrate to ML-DSA before Q4 security audit.            │
-                            │▶ 24 │ _SIGNING_KEY = RSA.generate(1024, b"legacy-seed-do-not-use-in-…│
-                            │  25 │                                                                │
-                            │RECOMMENDATION                                                        │
-                            ╰──────────────────────────────────────────────────────────────────────╯
+✖ CRITICAL ███▊       16  RISK       ALGORITHM        WHERE                 KEY  NIST TARGET       ┃
+▲ HIGH                 0██✖ CRITICAL RSA              auth/login.py:24      1024 ML-KEM (FIPS 203) │
+● MEDIUM ██▎           8  ✖ CRITICAL MD5              auth/login.py:70      -    SHA-256 / SHA-3   │
+◆ LOW ██▉              8  ✖ CRITICAL MD5              auth/login.py:72      -    SHA-256 / SHA-3   │
+✔ SAFE █████████████  38  ✖ CRITICAL MD5              auth/login.py:75      -    SHA-256 / SHA-3   │
+                          ✖ CRITICAL SHA-1            certs/ce…_verify.go:9 -    SHA-256 / SHA-3   │
+• pqc-signature       22  ✖ CRITICAL SHA-1            certs/ce…verify.go:23 -    SHA-256 / SHA-3   │
+• hash                14  ✖ CRITICAL SHA-1            certs/ce…verify.go:57 -    SHA-256 / SHA-3   │
+• pqc-kem             11  ✖ CRITICAL SHA-1            certs/ce…verify.go:79 -    SHA-256 / SHA-3   │
+• asymmetric-encry…    9  ✖ CRITICAL MD5              legacy/L…ypto.java:13 -    SHA-256 / SHA-3   │
+• symmetric-encryp…    8╭──────────────────────────────────────────────────────────────────────────╮
+• signature            6│RSA · 1024 bits                                                           │
+                        │✖ CRITICAL                                                                │
+                        │auth/login.py:24:16                                                       │
+                        │regex · code · 100%                                                       │
+                        │MOSCA                                                                     │
+                        │X 0.5 · Y 10.0 · Z 4.5                                                    │
+                        │URGENCY 2.33                                                              │
+                        │██████████████████████████████████████████████████████████████████████████│
+                        │                         0.5           0.8       1.0                      │
+                        │CODE (line 24)                                                            │
+                        │  23 │ # TODO: migrate to ML-DSA before Q4 security audit.                │
+                        │▶ 24 │ _SIGNING_KEY = RSA.generate(1024, b"legacy-seed-do-not-use-in-prod…│
+                        │  25 │                                                                    │
+                        │RECOMMENDATION                                                            │
+                        ╰──────────────────────────────────────────────────────────────────────────╯
+j/k move · g/G top/bottom · / search · f risk filter · s sort · Tab tabs · e export · t theme · …

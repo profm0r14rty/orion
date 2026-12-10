@@ -2,23 +2,33 @@
 source: crates/orion-scan/src/tui/screens/dashboard/mod.rs
 expression: buffer_text(&buffer)
 ---
-{o}rion.  showcase_repo  8 files  1.2s  light                                                 ? help
+{o}rion.  showcase_repo  8 files  1.2s  light             70 findings, 17 quantum-vulnerable  ? help
  Findings   Algorithms   Files   Mosca   Rules                                                      
                                  ━━━━━                                                              
-✖ CRITICAL 16 █████░░░░░░░  MOSCA WHAT-IF  ·  left/right ±1 · shift ±5 · 0 resets · up/down focus   
-▲ HIGH 0 ░░░░░░░░░░░░░░░░   ▶ Y shelf life   [░░░░░░░░░░░░]   auto                                  
-● MEDIUM 8 ██▉░░░░░░░░░░░     X migration    [░░░░░░░░░░░░]   auto                                  
-◆ LOW 8 ███▌░░░░░░░░░░░░░                                                                           
-✔ SAFE 38 ████████████████  RISK LEVELS        BEFORE  AFTER                                        
-                            ✖ CRITICAL     16     16                                                
-• pqc-signature 22          ▲ HIGH          0      0                                                
-• hash 14                   ● MEDIUM        8      8                                                
-• pqc-kem 11                ◆ LOW           8      8                                                
-• asymmetric-encryption 9   ✔ SAFE         38     38                                                
-• symmetric-encryption 8                                                                            
-• signature 6               LEVEL CHANGES (first 10)                                                
-                            sliders at default: the scan's own numbers apply                        
+✖ CRITICAL ███▊       16MOSCA WHAT-IF  ·  left/right ±1 · shift ±5 · 0 resets · up/down focus       
+▲ HIGH                 0▶ Y shelf life   [░░░░░░░░░░░░]   auto                                      
+● MEDIUM ██▎           8  X migration    [░░░░░░░░░░░░]   auto                                      
+◆ LOW ██▉              8                                                                            
+✔ SAFE █████████████  38RISK LEVELS        BEFORE  AFTER                                            
+                        ✖ CRITICAL     16     16                                                    
+• pqc-signature       22▲ HIGH          0      0                                                    
+• hash                14● MEDIUM        8      8                                                    
+• pqc-kem             11◆ LOW           8      8                                                    
+• asymmetric-encry…    9✔ SAFE         38     38                                                    
+• symmetric-encryp…    8                                                                            
+• signature            6LEVEL CHANGES (first 10)                                                    
+                        sliders at default: the scan's own numbers apply                            
                                                                                                     
-                            URGENCY 2.33 · X 0.5 Y 10.0 Z 4.5                                       
-                            ████████████████████████████████████████████████████████████████████████
-                                                    0.5           0.8       1.0
+                        URGENCY 2.33 · X 0.5 Y 10.0 Z 4.5                                           
+                        ████████████████████████████████████████████████████████████████████████████
+                                                 0.5             0.8       1.0                      
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+j/k slider · Left/Right adjust · 0 reset · Tab tabs · e export · t theme · m motion · q quit

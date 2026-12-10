@@ -1,6 +1,6 @@
 //! Dashboard widgets: header, tab bar, risk panel, findings table, the
-//! finding detail pane with its source window, the three summary tables and
-//! the Mosca what-if screen.
+//! finding detail pane with its source window, the three summary tables,
+//! the Mosca what-if screen and the per-tab hint footer.
 //!
 //! Every widget takes its data already chosen by the screen module, styles
 //! only from [`crate::ui::theme::Theme`] tokens, and sanitises every
@@ -12,6 +12,7 @@ pub mod code_view;
 pub mod detail;
 pub mod files;
 pub mod findings_table;
+pub mod footer;
 pub mod header;
 pub mod risk_panel;
 pub mod rules;

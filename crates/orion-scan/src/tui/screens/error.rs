@@ -13,7 +13,7 @@ use crate::ui::theme::Theme;
 /// Draw the error panel into the whole frame.
 pub fn draw(frame: &mut Frame, message: &str, theme: &Theme) {
     let area = frame.area();
-    frame.render_widget(Block::new().style(theme.panel()), area);
+    frame.render_widget(Block::new().style(theme.canvas()), area);
 
     if area.width < 16 || area.height < 6 {
         frame.render_widget(Paragraph::new(message).style(theme.text()), area);

@@ -2,52 +2,57 @@
 source: crates/orion-scan/src/tui/screens/dashboard/mod.rs
 expression: snapshot(&buffer)
 ---
-{o}rion.  showcase_repo  8 files  1.2s  light                                                                     ? help
+{o}rion.  showcase_repo  8 files  1.2s  light                                 70 findings, 17 quantum-vulnerable  ? help
  Findings   Algorithms   Files   Mosca   Rules                                                                          
  ━━━━━━━━                                                                                                               
-✖ CRITICAL 16 █████░░░░░░░  RISK       ALGORITHM        WHERE       KEY  NIST TARGET       ┃╭──────────────────────────╮
-▲ HIGH 0 ░░░░░░░░░░░░░░░░   ✖ CRITICAL RSA              auth….py:24 1024 ML-KEM (FIPS 203) ┃│RSA · 1024 bits           │
-● MEDIUM 8 ██▉░░░░░░░░░░░   ✖ CRITICAL MD5              auth….py:70 -    SHA-256 / SHA-3   ┃│✖ CRITICAL                │
-◆ LOW 8 ███▌░░░░░░░░░░░░░   ✖ CRITICAL MD5              auth….py:72 -    SHA-256 / SHA-3   ┃│auth/login.py:24:16       │
-✔ SAFE 38 ████████████████  ✖ CRITICAL MD5              auth….py:75 -    SHA-256 / SHA-3   ┃│regex · code · 100%       │
-                            ✖ CRITICAL SHA-1            cert…y.go:9 -    SHA-256 / SHA-3   ┃│MOSCA                     │
-• pqc-signature 22          ✖ CRITICAL SHA-1            cert….go:23 -    SHA-256 / SHA-3   ┃│X 0.5 · Y 10.0 · Z 4.5    │
-• hash 14                   ✖ CRITICAL SHA-1            cert….go:57 -    SHA-256 / SHA-3   ┃│URGENCY 2.33              │
-• pqc-kem 11                ✖ CRITICAL SHA-1            cert….go:79 -    SHA-256 / SHA-3   ┃│██████████████████████████│
-• asymmetric-encryption 9   ✖ CRITICAL MD5              lega…ava:13 -    SHA-256 / SHA-3   ┃│         0.5  0.8 1.0     │
-• symmetric-encryption 8    ✖ CRITICAL MD5              lega…ava:17 -    SHA-256 / SHA-3   ││CODE (line 24)            │
-• signature 6               ✖ CRITICAL 3DES             lega…ava:35 -    AES-256-GCM       ││  21 │                    │
-                            ✖ CRITICAL MD5              lega…ava:54 -    SHA-256 / SHA-3   ││  22 │ # Legacy deploymen…│
-                            ✖ CRITICAL MD5              lega…ava:56 -    SHA-256 / SHA-3   ││  23 │ # TODO: migrate to…│
-                            ✖ CRITICAL MD5              lega…ava:60 -    SHA-256 / SHA-3   ││▶ 24 │ _SIGNING_KEY = RSA…│
-                            ✖ CRITICAL MD5              lega…ava:70 -    SHA-256 / SHA-3   ││  25 │                    │
-                            ✖ CRITICAL MD5              lega…ava:74 -    SHA-256 / SHA-3   ││  26 │                    │
-                            ● MEDIUM   RSA              auth….py:15 -    ML-KEM (FIPS 203) ││  27 │ def load_signing_k…│
-                            ● MEDIUM   DH               keye…l.go:4 -    ML-KEM (FIPS 203) ││RECOMMENDATION            │
-                            ● MEDIUM   DH               keye….go:23 -    ML-KEM (FIPS 203) ││ML-KEM (FIPS 203) · FIPS …│
-                            ● MEDIUM   DH               keye….go:26 -    ML-KEM (FIPS 203) ││RSA key exchange and      │
-                            ● MEDIUM   DH               keye….go:28 -    ML-KEM (FIPS 203) ││encryption are broken by  │
-                            ● MEDIUM   DH               keye….go:43 -    ML-KEM (FIPS 203) ││Shor's algorithm on a     │
-                            ● MEDIUM   AES              paym….py:20 -    AES-256.          ││sufficiently large quantum│
-                            ● MEDIUM   AES              paym….py:59 -    AES-256.          ││computer. ML-KEM is the   │
-                            ◆ LOW      ECDSA            toke…g.js:2 -    ML-DSA (FIPS 204) ││NIST-selected KEM for     │
-                            ◆ LOW      ECDSA            toke…g.js:6 -    ML-DSA (FIPS 204) ││post-quantum key          │
-                            ◆ LOW      ECDSA            toke….js:15 -    ML-DSA (FIPS 204) ││establishment. For RSA    │
-                            ◆ LOW      ECDH             toke….js:19 -    ML-KEM (FIPS 203) ││signatures, migrate to    │
-                            ◆ LOW      ECC generic key… toke….js:19 -    ML-KEM (FIPS 203)…││ML-DSA (FIPS 204), with   │
-                            ◆ LOW      ECDSA            toke….js:19 -    ML-DSA (FIPS 204) ││SLH-DSA (FIPS 205) as the │
-                            ◆ LOW      ECDSA            toke….js:28 -    ML-DSA (FIPS 204) ││conservative hash-based   │
-                            ◆ LOW      ECDSA            toke….js:41 -    ML-DSA (FIPS 204) │╰──────────────────────────╯
+✖ CRITICAL ███▊       16  RISK       ALGORITHM        WHERE            KEY ┃╭──────────────────────────────────────────╮
+▲ HIGH                 0██✖ CRITICAL RSA              auth/login.py:24 1024┃│RSA · 1024 bits                           │
+● MEDIUM ██▎           8  ✖ CRITICAL MD5              auth/login.py:70 -   ┃│✖ CRITICAL                                │
+◆ LOW ██▉              8  ✖ CRITICAL MD5              auth/login.py:72 -   ┃│auth/login.py:24:16                       │
+✔ SAFE █████████████  38  ✖ CRITICAL MD5              auth/login.py:75 -   ┃│regex · code · 100%                       │
+                          ✖ CRITICAL SHA-1            certs/…rify.go:9 -   ┃│MOSCA                                     │
+• pqc-signature       22  ✖ CRITICAL SHA-1            certs/…ify.go:23 -   ┃│X 0.5 · Y 10.0 · Z 4.5                    │
+• hash                14  ✖ CRITICAL SHA-1            certs/…ify.go:57 -   ┃│URGENCY 2.33                              │
+• pqc-kem             11  ✖ CRITICAL SHA-1            certs/…ify.go:79 -   ┃│██████████████████████████████████████████│
+• asymmetric-encry…    9  ✖ CRITICAL MD5              legacy…o.java:13 -   ┃│              0.5     0.8   1.0           │
+• symmetric-encryp…    8  ✖ CRITICAL MD5              legacy…o.java:17 -   ││CODE (line 24)                            │
+• signature            6  ✖ CRITICAL 3DES             legacy…o.java:35 -   ││  21 │                                    │
+                          ✖ CRITICAL MD5              legacy…o.java:54 -   ││  22 │ # Legacy deployment: 1024-bit RSA …│
+                          ✖ CRITICAL MD5              legacy…o.java:56 -   ││  23 │ # TODO: migrate to ML-DSA before Q…│
+                          ✖ CRITICAL MD5              legacy…o.java:60 -   ││▶ 24 │ _SIGNING_KEY = RSA.generate(1024, …│
+                          ✖ CRITICAL MD5              legacy…o.java:70 -   ││  25 │                                    │
+                          ✖ CRITICAL MD5              legacy…o.java:74 -   ││  26 │                                    │
+                          ● MEDIUM   RSA              auth/login.py:15 -   ││  27 │ def load_signing_key() -> object:  │
+                          ● MEDIUM   DH               keyexc…nnel.go:4 -   ││RECOMMENDATION                            │
+                          ● MEDIUM   DH               keyexc…nel.go:23 -   ││▌ ML-KEM (FIPS 203) · FIPS 203            │
+                          ● MEDIUM   DH               keyexc…nel.go:26 -   ││▌ RSA key exchange and encryption are     │
+                          ● MEDIUM   DH               keyexc…nel.go:28 -   ││▌ broken by Shor's algorithm on a         │
+                          ● MEDIUM   DH               keyexc…nel.go:43 -   ││▌ sufficiently large quantum computer.    │
+                          ● MEDIUM   AES              paymen…ent.py:20 -   ││▌ ML-KEM is the NIST-selected KEM for     │
+                          ● MEDIUM   AES              paymen…ent.py:59 -   ││▌ post-quantum key establishment. For RSA │
+                          ◆ LOW      ECDSA            tokens…ning.js:2 -   ││▌ signatures, migrate to ML-DSA (FIPS     │
+                          ◆ LOW      ECDSA            tokens…ning.js:6 -   ││▌ 204), with SLH-DSA (FIPS 205) as the    │
+                          ◆ LOW      ECDSA            tokens…ing.js:15 -   ││▌ conservative hash-based alternative.    │
+                          ◆ LOW      ECDH             tokens…ing.js:19 -   ││▌ latency: ML-KEM key generation and      │
+                          ◆ LOW      ECC generic key… tokens…ing.js:19 -   ││▌ encapsulation are typically faster than │
+                          ◆ LOW      ECDSA            tokens…ing.js:19 -   ││▌ RSA but produce larger ciphertexts and  │
+                          ◆ LOW      ECDSA            tokens…ing.js:28 -   │╰──────────────────────────────────────────╯
+j/k move · g/G top/bottom · / search · f risk filter · s sort · Tab tabs · e export · t theme · m motion · q quit       
 
 styles:
-   23 fg=#15803D bg=#FDFAF0
-   63 fg=#252422 bg=#EB5E28
- 2670 fg=#403D39 bg=#FDFAF0
-   41 fg=#4D7C0F bg=#FDFAF0
-  887 fg=#65615A bg=#FDFAF0
-  106 fg=#726D65 bg=#FDFAF0
-  195 fg=#8A847A bg=#FDFAF0
-   67 fg=#A16207 bg=#FDFAF0
-  198 fg=#B91C1C bg=#FDFAF0
-    6 fg=#C2410C bg=#FDFAF0
-   64 fg=#EB5E28 bg=#FDFAF0
+   20 fg=#3F7A5A bg=#FFFCF2
+ 2707 fg=#403D39 bg=#FFFCF2
+   61 fg=#403D39 bg=#FFFDF4
+   35 fg=#5C6B66 bg=#FFFCF2
+    1 fg=#5C6B66 bg=#FFFDF4
+  710 fg=#65615A bg=#FFFCF2
+   16 fg=#65615A bg=#FFFDF4
+  192 fg=#726D65 bg=#FFFCF2
+   66 fg=#7D6B2E bg=#FFFCF2
+    1 fg=#7D6B2E bg=#FFFDF4
+  177 fg=#8A847A bg=#FFFCF2
+    6 fg=#A8650F bg=#FFFCF2
+  212 fg=#BC4B20 bg=#FFFCF2
+   10 fg=#BC4B20 bg=#FFFDF4
+  104 fg=#EB5E28 bg=#FFFCF2
+    2 fg=#EB5E28 bg=#FFFDF4

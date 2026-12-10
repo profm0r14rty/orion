@@ -2,44 +2,49 @@
 source: crates/orion-scan/src/tui/screens/dashboard/mod.rs
 expression: snapshot(&buffer)
 ---
-{o}rion.  showcase_repo  8 files  1.2s  light                                       ? help
+{o}rion.  showcase_repo  8 files  1.2s  light   70 findings, 17 quantum-vulnerable  ? help
  Findings   Algorithms   Files   Mosca   Rules                                            
  ━━━━━━━━                                                                                 
-✖ CRITICAL 16 █████░░░░░░░  RISK       ALGORITHM        WHERE     KEY  NIST TARGET       ┃
-▲ HIGH 0 ░░░░░░░░░░░░░░░░   ✖ CRITICAL RSA              aut…py:24 1024 ML-KEM (FIPS 203) │
-● MEDIUM 8 ██▉░░░░░░░░░░░   ✖ CRITICAL MD5              aut…py:70 -    SHA-256 / SHA-3   │
-◆ LOW 8 ███▌░░░░░░░░░░░░░   ✖ CRITICAL MD5              aut…py:72 -    SHA-256 / SHA-3   │
-✔ SAFE 38 ████████████████  ✖ CRITICAL MD5              aut…py:75 -    SHA-256 / SHA-3   │
-                            ✖ CRITICAL SHA-1            cer….go:9 -    SHA-256 / SHA-3   │
-• pqc-signature 22          ✖ CRITICAL SHA-1            cer…go:23 -    SHA-256 / SHA-3   │
-• hash 14                   ✖ CRITICAL SHA-1            cer…go:57 -    SHA-256 / SHA-3   │
-• pqc-kem 11                ✖ CRITICAL SHA-1            cer…go:79 -    SHA-256 / SHA-3   │
-• asymmetric-encryption 9   ╭────────────────────────────────────────────────────────────╮
-• symmetric-encryption 8    │RSA · 1024 bits                                             │
-• signature 6               │✖ CRITICAL                                                  │
-                            │auth/login.py:24:16                                         │
-                            │regex · code · 100%                                         │
-                            │MOSCA                                                       │
-                            │X 0.5 · Y 10.0 · Z 4.5                                      │
-                            │URGENCY 2.33                                                │
-                            │████████████████████████████████████████████████████████████│
-                            │                    0.5         0.8     1.0                 │
-                            │CODE (line 24)                                              │
-                            │  23 │ # TODO: migrate to ML-DSA before Q4 security audit.  │
-                            │▶ 24 │ _SIGNING_KEY = RSA.generate(1024, b"legacy-seed-do-n…│
-                            │  25 │                                                      │
-                            │RECOMMENDATION                                              │
-                            ╰────────────────────────────────────────────────────────────╯
+✖ CRITICAL ███▊       16  RISK       ALGORITHM        WHERE       KEY  NIST TARGET       ┃
+▲ HIGH                 0██✖ CRITICAL RSA              auth….py:24 1024 ML-KEM (FIPS 203) │
+● MEDIUM ██▎           8  ✖ CRITICAL MD5              auth….py:70 -    SHA-256 / SHA-3   │
+◆ LOW ██▉              8  ✖ CRITICAL MD5              auth….py:72 -    SHA-256 / SHA-3   │
+✔ SAFE █████████████  38  ✖ CRITICAL MD5              auth….py:75 -    SHA-256 / SHA-3   │
+                          ✖ CRITICAL SHA-1            cert…y.go:9 -    SHA-256 / SHA-3   │
+• pqc-signature       22  ✖ CRITICAL SHA-1            cert….go:23 -    SHA-256 / SHA-3   │
+• hash                14  ✖ CRITICAL SHA-1            cert….go:57 -    SHA-256 / SHA-3   │
+• pqc-kem             11  ✖ CRITICAL SHA-1            cert….go:79 -    SHA-256 / SHA-3   │
+• asymmetric-encry…    9╭────────────────────────────────────────────────────────────────╮
+• symmetric-encryp…    8│RSA · 1024 bits                                                 │
+• signature            6│✖ CRITICAL                                                      │
+                        │auth/login.py:24:16                                             │
+                        │regex · code · 100%                                             │
+                        │MOSCA                                                           │
+                        │X 0.5 · Y 10.0 · Z 4.5                                          │
+                        │URGENCY 2.33                                                    │
+                        │████████████████████████████████████████████████████████████████│
+                        │                     0.5          0.8      1.0                  │
+                        │CODE (line 24)                                                  │
+                        │  23 │ # TODO: migrate to ML-DSA before Q4 security audit.      │
+                        │▶ 24 │ _SIGNING_KEY = RSA.generate(1024, b"legacy-seed-do-not-u…│
+                        │  25 │                                                          │
+                        ╰────────────────────────────────────────────────────────────────╯
+j/k move · g/G top/bottom · / search · f risk filter · s sort · Tab tabs · e export · …   
 
 styles:
-   23 fg=#15803D bg=#FDFAF0
-   61 fg=#252422 bg=#EB5E28
- 1593 fg=#403D39 bg=#FDFAF0
-    9 fg=#4D7C0F bg=#FDFAF0
-  238 fg=#65615A bg=#FDFAF0
-  120 fg=#726D65 bg=#FDFAF0
-  210 fg=#8A847A bg=#FDFAF0
-   11 fg=#A16207 bg=#FDFAF0
-  160 fg=#B91C1C bg=#FDFAF0
-    6 fg=#C2410C bg=#FDFAF0
-   89 fg=#EB5E28 bg=#FDFAF0
+   20 fg=#3F7A5A bg=#FFFCF2
+ 1471 fg=#403D39 bg=#FFFCF2
+   63 fg=#403D39 bg=#FFFDF4
+    7 fg=#5C6B66 bg=#FFFCF2
+    1 fg=#5C6B66 bg=#FFFDF4
+  301 fg=#65615A bg=#FFFCF2
+   28 fg=#65615A bg=#FFFDF4
+  176 fg=#726D65 bg=#FFFCF2
+   10 fg=#7D6B2E bg=#FFFCF2
+    1 fg=#7D6B2E bg=#FFFDF4
+  169 fg=#8A847A bg=#FFFCF2
+    6 fg=#A8650F bg=#FFFCF2
+  162 fg=#BC4B20 bg=#FFFCF2
+   10 fg=#BC4B20 bg=#FFFDF4
+   93 fg=#EB5E28 bg=#FFFCF2
+    2 fg=#EB5E28 bg=#FFFDF4

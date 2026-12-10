@@ -2,43 +2,44 @@
 source: crates/orion-scan/src/tui/screens/dashboard/mod.rs
 expression: snapshot(&buffer)
 ---
-{o}rion.  clean_repo  12 files  1.2s  light                                         ? help
+{o}rion.  clean_repo  12 files  1.2s  light       0 findings, 0 quantum-vulnerable  ? help
  Findings   Algorithms   Files   Mosca   Rules                                            
  ━━━━━━━━                                                                                 
-✖ CRITICAL 0 ░░░░░░░░░░░░   ┌────────────────────────────────────────────────────────────┐
-▲ HIGH 0 ░░░░░░░░░░░░░░░░   │          No quantum-vulnerable cryptography found.         │
-● MEDIUM 0 ░░░░░░░░░░░░░░   │          0 quantum-safe items recorded by the scan         │
-◆ LOW 0 ░░░░░░░░░░░░░░░░░   │                                                            │
-✔ SAFE 0 ░░░░░░░░░░░░░░░░   │                                                            │
-                            │                                                            │
-                            │                                                            │
-                            │                                                            │
-                            └────────────────────────────────────────────────────────────┘
-                            ╭────────────────────────────────────────────────────────────╮
-                            │                      select a finding                      │
-                            │                                                            │
-                            │                                                            │
-                            │                                                            │
-                            │                                                            │
-                            │                                                            │
-                            │                                                            │
-                            │                                                            │
-                            │                                                            │
-                            │                                                            │
-                            │                                                            │
-                            │                                                            │
-                            │                                                            │
-                            │                                                            │
-                            ╰────────────────────────────────────────────────────────────╯
+✖ CRITICAL             0┌────────────────────────────────────────────────────────────────┐
+▲ HIGH                 0│            No quantum-vulnerable cryptography found.           │
+● MEDIUM               0│            0 quantum-safe items recorded by the scan           │
+◆ LOW                  0│                                                                │
+✔ SAFE                 0│                                                                │
+                        │                                                                │
+                        │                                                                │
+                        │                                                                │
+                        └────────────────────────────────────────────────────────────────┘
+                        ╭────────────────────────────────────────────────────────────────╮
+                        │                        select a finding                        │
+                        │                                                                │
+                        │                                                                │
+                        │                                                                │
+                        │                                                                │
+                        │                                                                │
+                        │                                                                │
+                        │                                                                │
+                        │                                                                │
+                        │                                                                │
+                        │                                                                │
+                        │                                                                │
+                        │                                                                │
+                        ╰────────────────────────────────────────────────────────────────╯
+j/k move · g/G top/bottom · / search · f risk filter · s sort · Tab tabs · e export · …   
 
 styles:
-    6 fg=#15803D bg=#FDFAF0
- 1136 fg=#403D39 bg=#FDFAF0
-    5 fg=#4D7C0F bg=#FDFAF0
-   84 fg=#65615A bg=#FDFAF0
-  889 fg=#726D65 bg=#FDFAF0
-  365 fg=#8A847A bg=#FDFAF0
-    8 fg=#A16207 bg=#FDFAF0
-   10 fg=#B91C1C bg=#FDFAF0
-    6 fg=#C2410C bg=#FDFAF0
-   11 fg=#EB5E28 bg=#FDFAF0
+    6 fg=#3F7A5A bg=#FFFCF2
+ 1046 fg=#403D39 bg=#FFFCF2
+   60 fg=#403D39 bg=#FFFDF4
+    5 fg=#5C6B66 bg=#FFFCF2
+  116 fg=#65615A bg=#FFFCF2
+  948 fg=#726D65 bg=#FFFCF2
+    8 fg=#7D6B2E bg=#FFFCF2
+  304 fg=#8A847A bg=#FFFCF2
+    6 fg=#A8650F bg=#FFFCF2
+   10 fg=#BC4B20 bg=#FFFCF2
+   11 fg=#EB5E28 bg=#FFFCF2

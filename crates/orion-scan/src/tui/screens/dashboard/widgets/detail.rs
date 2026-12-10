@@ -49,7 +49,9 @@ pub fn render(frame: &mut Frame, area: Rect, data: &DetailData<'_>, theme: &Them
     }
 
     let lines = build_lines(data, inner.width, inner.height, theme);
-    frame.render_widget(Paragraph::new(lines).style(theme.panel()), inner);
+    // The card keeps the canvas colour: its badge words are risk-coloured,
+    // and the warm ramp clears the text floor only on the canvas lift.
+    frame.render_widget(Paragraph::new(lines).style(theme.canvas()), inner);
 }
 
 /// A bordered pane saying that no finding is selected.
@@ -71,7 +73,9 @@ pub fn render_empty(frame: &mut Frame, area: Rect, theme: &Theme) {
     );
 }
 
-fn pane_block(theme: &Theme) -> Block<'static> {
+/// The shared bordered card: hairline border over the canvas colour, used
+/// by the detail pane and the summary tabs' right-hand instance panes.
+pub(crate) fn pane_block(theme: &Theme) -> Block<'static> {
     Block::default()
         .borders(Borders::ALL)
         .border_type(if theme.ascii {
@@ -80,7 +84,7 @@ fn pane_block(theme: &Theme) -> Block<'static> {
             BorderType::Rounded
         })
         .border_style(theme.border())
-        .style(theme.panel())
+        .style(theme.canvas())
 }
 
 /// Build the detail rows, already wrapped to `width`.
@@ -166,30 +170,40 @@ fn build_lines(
         }
     }
 
-    // The recommendation card.
+    // The recommendation card: a flame left border, with the body wrapped
+    // behind a hanging indent so every line aligns under the first word.
+    let card_inner = columns.saturating_sub(2);
     lines.push(Line::from(Span::styled("RECOMMENDATION", theme.subtle())));
     let target = format!(
         "{} \u{00b7} {}",
         safe_display(&recommendation.algorithm),
         safe_display(&recommendation.fips_reference)
     );
-    lines.push(Line::from(Span::styled(
-        truncate_end(&target, columns, ellipsis(theme.ascii)),
+    push_card_line(
+        &mut lines,
+        &truncate_end(&target, card_inner, ellipsis(theme.ascii)),
         theme.text(),
-    )));
-    push_wrapped(&mut lines, &recommendation.rationale, columns, theme.text());
-    push_note(
+        theme,
+    );
+    push_card_wrapped(
+        &mut lines,
+        &recommendation.rationale,
+        card_inner,
+        theme.text(),
+        theme,
+    );
+    push_card_note(
         &mut lines,
         "latency",
         &recommendation.latency_note,
-        columns,
+        card_inner,
         theme,
     );
-    push_note(
+    push_card_note(
         &mut lines,
         "migration",
         &recommendation.migration_note,
-        columns,
+        card_inner,
         theme,
     );
 
@@ -264,10 +278,10 @@ pub(crate) fn meter_rows(
     .min(cells);
 
     let filled_cell = theme.glyphs().bar_filled.to_string();
-    let empty_cell = theme.glyphs().bar_empty.to_string();
     let bar = Line::from(vec![
         Span::styled(filled_cell.repeat(filled), theme.risk(level)),
-        Span::styled(empty_cell.repeat(cells - filled), theme.border()),
+        // Smooth groove instead of a hatch, same language as the risk panel.
+        Span::styled(" ".repeat(cells - filled), theme.track()),
     ]);
 
     let mut labels = vec![' '; cells];
@@ -301,20 +315,41 @@ fn place_label(row: &mut [char], threshold: f64, label: &str, cursor: usize) -> 
     position + length + 1
 }
 
-/// Push `value` wrapped to `width`, sanitised first.
-fn push_wrapped(
+/// Push one already-prepared card row behind the flame border.
+fn push_card_line(
+    lines: &mut Vec<Line<'static>>,
+    text: &str,
+    style: ratatui::style::Style,
+    theme: &Theme,
+) {
+    lines.push(Line::from(vec![
+        card_border(theme),
+        Span::styled(text.to_owned(), style),
+    ]));
+}
+
+/// The recommendation card's flame border: one cell plus the hanging gap.
+fn card_border(theme: &Theme) -> Span<'static> {
+    let glyph = if theme.ascii { "|" } else { "\u{258c}" };
+    Span::styled(format!("{glyph} "), theme.accent())
+}
+
+/// Push `value` as card rows: wrapped to the indented width, every line
+/// (including continuation lines) behind the flame border.
+fn push_card_wrapped(
     lines: &mut Vec<Line<'static>>,
     value: &str,
     width: usize,
     style: ratatui::style::Style,
+    theme: &Theme,
 ) {
     for line in wrap_lines(&safe_display(value), width) {
-        lines.push(Line::from(Span::styled(line, style)));
+        push_card_line(lines, &line, style, theme);
     }
 }
 
-/// Push a labelled advisory wrapped to `width`.
-fn push_note(
+/// Push a labelled advisory as card rows (`latency: …`, `migration: …`).
+fn push_card_note(
     lines: &mut Vec<Line<'static>>,
     label: &str,
     value: &str,
@@ -323,7 +358,7 @@ fn push_note(
 ) {
     let text = format!("{label}: {}", safe_display(value));
     for line in wrap_lines(&text, width) {
-        lines.push(Line::from(Span::styled(line, theme.muted())));
+        push_card_line(lines, &line, theme.muted(), theme);
     }
 }
 

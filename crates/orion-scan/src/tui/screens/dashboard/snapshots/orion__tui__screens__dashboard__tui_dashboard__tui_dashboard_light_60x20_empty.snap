@@ -2,7 +2,7 @@
 source: crates/orion-scan/src/tui/screens/dashboard/mod.rs
 expression: snapshot(&buffer)
 ---
-{o}rion.  clean_repo  12 files  1.2s  light           ? help
+                                                      ? help
  Findings   Algorithms   Files   Mosca   Rules              
  ━━━━━━━━                                                   
 ✖ 0  ▲ 0  ● 0  ◆ 0  ✔ 0                                     
@@ -20,17 +20,17 @@ expression: snapshot(&buffer)
 │                                                          │
 │                                                          │
 │                                                          │
-│                                                          │
 └──────────────────────────────────────────────────────────┘
+j/k move · g/G top/bottom · / search · f risk filter · …    
 
 styles:
-    1 fg=#15803D bg=#FDFAF0
-  903 fg=#403D39 bg=#FDFAF0
-    1 fg=#4D7C0F bg=#FDFAF0
-   84 fg=#65615A bg=#FDFAF0
-   49 fg=#726D65 bg=#FDFAF0
-  148 fg=#8A847A bg=#FDFAF0
-    1 fg=#A16207 bg=#FDFAF0
-    1 fg=#B91C1C bg=#FDFAF0
-    1 fg=#C2410C bg=#FDFAF0
-   11 fg=#EB5E28 bg=#FDFAF0
+    1 fg=#3F7A5A bg=#FFFCF2
+  830 fg=#403D39 bg=#FFFCF2
+    1 fg=#5C6B66 bg=#FFFCF2
+   66 fg=#65615A bg=#FFFCF2
+  145 fg=#726D65 bg=#FFFCF2
+    1 fg=#7D6B2E bg=#FFFCF2
+  146 fg=#8A847A bg=#FFFCF2
+    1 fg=#A8650F bg=#FFFCF2
+    1 fg=#BC4B20 bg=#FFFCF2
+    8 fg=#EB5E28 bg=#FFFCF2

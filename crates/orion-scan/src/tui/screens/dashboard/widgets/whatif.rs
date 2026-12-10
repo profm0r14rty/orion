@@ -52,7 +52,9 @@ pub fn render(frame: &mut Frame, area: Rect, data: &WhatIfView<'_>, theme: &Them
         return;
     }
     let lines = build_lines(data, usize::from(area.width), theme);
-    frame.render_widget(Paragraph::new(lines).style(theme.panel()), area);
+    // The what-if lines carry risk-coloured words, so they keep the canvas
+    // background where the warm ramp clears the text contrast floor.
+    frame.render_widget(Paragraph::new(lines).style(theme.canvas()), area);
 }
 
 /// The section stack, built to `width` columns.
