@@ -12,9 +12,9 @@
 <p align="center">
   <a href="#install">Install</a> ·
   <a href="#quick-start">Quick start</a> ·
-  <a href="#what-orion-finds">What it finds</a> ·
-  <a href="#orion-and-argus">Orion and Argus</a> ·
-  <a href="#contributing-and-security">Contributing</a>
+  <a href="#dashboard">Dashboard</a> ·
+  <a href="#documentation">Documentation</a> ·
+  <a href="#orion-and-argus">Orion and Argus</a>
 </p>
 
 <!-- badges:begin -->
@@ -35,6 +35,13 @@
 </p>
 <!-- ribbon:end -->
 
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/orion-dashboard-dark.png" width="840">
+  <img src="docs/media/orion-dashboard-light.png" alt="Orion dashboard: a Mosca risk panel, a findings table, and a detail pane for the selected finding" width="840">
+</picture>
+</p>
+
 <!-- commit-graph-strip:begin -->
 <a href="https://github.com/profm0r14rty/orion/commit/b9e59eef68901d53546e1cb0d45ebbb75245e583" target="_blank" rel="noopener">
 <picture>
@@ -44,17 +51,12 @@
 </a>
 <!-- commit-graph-strip:end -->
 
-<p align="center">
-  <img src="docs/media/orion-tour.gif" alt="Terminal recording: orion demo, orion scan on a sample repository, and orion explain RSA" width="840">
-</p>
-
 ## Why Orion
 
-- **One binary, offline by default.** `orion` is a single Rust binary with its rule packs and demo project statically embedded; it needs no service, database or network and sends no telemetry.
-- **Speed you can check.** The speed line in [What Orion finds](#what-orion-finds) is generated from [`docs/PERFORMANCE.json`](docs/PERFORMANCE.json) by `cargo xtask docs-check`, and those measurements come from `cargo xtask bench` on a pinned corpus.
-- **Rules are data, with self-tests.** Detection rules are TOML files under `crates/orion-scan-core/rules/`; each carries positive and negative snippets that `orion rules test` runs, and the same self-test gates `orion doctor`.
-- **Deterministic output.** Identical input produces identical bytes: output is sorted by path, line and rule id, identifiers are content hashes, and `SOURCE_DATE_EPOCH` pins the CBOM timestamp.
-- **Safe on hostile repositories.** Paths, snippets and repository names are untrusted, so the terminal renderer sanitises control characters and bidi overrides, exporters escape their own formats, and URL clones pass SSRF checks before Git runs.
+|  |  |  |
+| :--- | :--- | :--- |
+| **Offline by default.** `orion` is a single Rust binary with its rule packs and demo project statically embedded; it needs no service, database or network and sends no telemetry. | **Measured speed.** The speed line in [What Orion finds](#what-orion-finds) is generated from [`docs/PERFORMANCE.json`](docs/PERFORMANCE.json) by `cargo xtask docs-check`, and those measurements come from `cargo xtask bench` on a pinned corpus. | **Rules are data.** Detection rules are TOML files under `crates/orion-scan-core/rules/`; each carries positive and negative snippets that `orion rules test` runs, and the same self-test gates `orion doctor`. |
+| **Deterministic output.** Identical input produces identical bytes: output is sorted by path, line and rule id, identifiers are content hashes, and `SOURCE_DATE_EPOCH` pins the CBOM timestamp. | **Safe on hostile repositories.** Paths, snippets and repository names are untrusted, so the terminal renderer sanitises control characters and bidi overrides, exporters escape their own formats, and URL clones pass SSRF checks before Git runs. | **Native CBOM (CycloneDX 1.6).** Every scan can be exported as a CycloneDX 1.6 CBOM, and the exporter output is validated in tests against the vendored official schema. |
 
 ## Install
 
@@ -75,13 +77,22 @@ orion scan . -f cbom -o cbom.json  # write a CycloneDX 1.6 CBOM
 orion explain RSA                  # explain an algorithm in plain English
 ```
 
+<p align="center">
+  <img src="docs/media/orion-tour.gif" alt="Terminal recording: orion demo, orion scan on a sample repository, and orion explain RSA" width="840">
+</p>
+
 ## Dashboard
 
-`orion tui` opens a full-screen dashboard with dark and light themes taken from the Orion logo; `ORION_REDUCED_MOTION=1` or `--no-motion` turns animation off.
+`orion tui` opens a full-screen dashboard with dark and light themes taken from the Orion logo. It shows the Mosca risk panel, the findings table and a detail pane, and `--no-motion` or `ORION_REDUCED_MOTION=1` turns animation off.
 
-![Terminal recording: the Orion dashboard with findings, tabs, theme switching and the help overlay](docs/media/orion-tui.gif)
+<p align="center">
+  <img src="docs/media/orion-tui.gif" alt="Terminal recording: the Orion dashboard with findings, tabs, theme switching and the help overlay" width="840">
+</p>
 
-### Keymap
+<p align="center"><code>?</code> help · <code>/</code> filter · <code>Tab</code> switch tab · <code>Enter</code> detail · <code>e</code> export · <code>t</code> theme · <code>q</code> quit</p>
+
+<details>
+<summary>Full keymap</summary>
 
 | Scope | Key | Action |
 | --- | --- | --- |
@@ -127,6 +138,8 @@ orion explain RSA                  # explain an algorithm in plain English
 | Dashboard | `e` | Export the results |
 | Dashboard | `/` | Filter rows (case-insensitive) |
 | Dashboard | `y` | Copy file:line |
+
+</details>
 
 ## What Orion finds
 
@@ -250,6 +263,33 @@ Add a TOML rule file under `crates/orion-scan-core/rules/`, following the schema
 
 No. Orion is a complete standalone scanner with no license checks. Argus is optional and adds history, remediation planning and team-scale features.
 </details>
+
+<details>
+<summary>Why do I see boxes instead of bars on Windows?</summary>
+
+The Windows console font lacks the block glyphs the bars use. Set `ORION_ASCII=1` to render with plain ASCII, or use Windows Terminal, whose default font includes the block characters.
+</details>
+
+<details>
+<summary>How do I silence the Argus line?</summary>
+
+Set `ORION_NO_HINTS=1`. The pretty report then omits the single optional line that names Argus.
+</details>
+
+## Documentation
+
+- [Home](https://github.com/profm0r14rty/orion/wiki/Home)
+- [Getting Started](https://github.com/profm0r14rty/orion/wiki/Getting-Started)
+- [Installation](https://github.com/profm0r14rty/orion/wiki/Installation)
+- [CLI Reference](https://github.com/profm0r14rty/orion/wiki/CLI-Reference)
+- [Rules Reference](https://github.com/profm0r14rty/orion/wiki/Rules-Reference)
+- [TUI Guide](https://github.com/profm0r14rty/orion/wiki/TUI-Guide)
+- [Writing Rules](https://github.com/profm0r14rty/orion/wiki/Writing-Rules)
+- [Risk Model](https://github.com/profm0r14rty/orion/wiki/Risk-Model)
+- [Output Formats](https://github.com/profm0r14rty/orion/wiki/Output-Formats)
+- [CI Integration](https://github.com/profm0r14rty/orion/wiki/CI-Integration)
+- [Architecture](https://github.com/profm0r14rty/orion/wiki/Architecture)
+- [Security Model](https://github.com/profm0r14rty/orion/wiki/Security-Model)
 
 ## Built in the open
 
