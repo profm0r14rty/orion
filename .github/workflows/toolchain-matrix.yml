@@ -1,5 +1,11 @@
 # Compatibility probe, not a merge gate: reports per Rust version whether the
 # crates build. Manual only, so it never burns runner minutes on a push.
+#
+# Start it:  gh workflow run toolchain-matrix.yml --ref rust
+# Read it:   gh run view <id> --log | grep RESULT
+#
+# `workflow_dispatch` only resolves once this file is on the default branch;
+# before that, `gh workflow run` cannot find the workflow.
 name: Toolchain matrix
 
 on:
@@ -85,3 +91,10 @@ jobs:
             "$(pass_fail "$CORE_NO_DEFAULT")" \
             "$(pass_fail "$CORE_DEFAULT")" \
             "$(pass_fail "$CLI")" >> "$GITHUB_STEP_SUMMARY"
+          # Same values as the row above, but on stdout so it shows up in
+          # `gh run view <id> --log | grep RESULT`.
+          printf 'RESULT %s core_no_default=%s core_default=%s cli=%s\n' \
+            "$RUST" \
+            "$(pass_fail "$CORE_NO_DEFAULT")" \
+            "$(pass_fail "$CORE_DEFAULT")" \
+            "$(pass_fail "$CLI")"
