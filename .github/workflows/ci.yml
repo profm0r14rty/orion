@@ -46,6 +46,26 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
+  # The published manifests declare rust-version = 1.90: tree-sitter 0.27.2
+  # itself requires 1.90. Cargo enforces that version here, so this job fails
+  # if the claim or the code drifts. No --ignore-rust-version: cargo must
+  # accept the declared minimum.
+  msrv:
+    name: msrv
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7 # pinact: pin to commit SHA
+      - name: Install Rust 1.90
+        run: rustup toolchain install 1.90 --profile minimal
+      - uses: Swatinem/rust-cache@v2 # pinact: pin to commit SHA
+      - name: Check orion-scan-core with default features
+        run: cargo +1.90 check -p orion-scan-core
+      - name: Check orion-scan
+        run: cargo +1.90 check -p orion-scan
+      - name: Check orion-scan-core without default features
+        run: cargo +1.90 check -p orion-scan-core --no-default-features
+
   test:
     name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

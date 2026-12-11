@@ -4,7 +4,7 @@ Every way to put `orion` on a machine, what each channel installs, how to verify
 
 ## Install from source
 
-`cargo install --git` is the only channel tested by this build. The v0.1.0 release is configured to add shell, PowerShell, npm and Homebrew channels; rows marked **planned** are not tested until that release is published.
+Building from source needs Rust 1.90 or newer. `cargo install --git` is the only channel tested by this build. The v0.1.0 release is configured to add shell, PowerShell, npm and Homebrew channels; rows marked **planned** are not tested until that release is published.
 
 {{readme-block: install}}
 

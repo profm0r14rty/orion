@@ -5,6 +5,8 @@ Orion is a Rust workspace with three members: `orion-scan-core` (the library),
 
 ## Build and test
 
+Building from source needs Rust 1.90 or newer.
+
 ```bash
 cargo build --workspace
 cargo nextest run --workspace        # or: cargo test --workspace
