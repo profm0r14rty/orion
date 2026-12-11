@@ -23,6 +23,7 @@ use orion_scan::cli::Cli;
 use orion_scan_core::{Rule, RuleSet};
 
 use crate::docs;
+use crate::paths::slash_label;
 use crate::proc;
 
 /// Source page directory, relative to the repository root.
@@ -95,7 +96,7 @@ pub(crate) fn generate(root: &Path) -> Result<Vec<PathBuf>> {
 
     let mut written = Vec::new();
     for (path, source) in pages {
-        let label = relative_label(root, &path);
+        let label = slash_label(root, &path);
         let rendered =
             render_text(&context, &source).with_context(|| format!("cannot render {label}"))?;
         let name = path
@@ -126,7 +127,7 @@ pub(crate) fn check(root: &Path) -> Result<Vec<String>> {
     let mut violations = Vec::new();
 
     for (path, source) in &pages {
-        let label = relative_label(root, path);
+        let label = slash_label(root, path);
         let rendered = match render_text(&context, source) {
             Ok(rendered) => rendered,
             Err(error) => {
@@ -695,13 +696,6 @@ fn is_image_path(path: &str) -> bool {
     [".png", ".gif", ".svg", ".jpg", ".jpeg", ".webp", ".ico"]
         .iter()
         .any(|extension| lower.ends_with(extension))
-}
-
-fn relative_label(root: &Path, path: &Path) -> String {
-    path.strip_prefix(root)
-        .unwrap_or(path)
-        .display()
-        .to_string()
 }
 
 #[cfg(test)]

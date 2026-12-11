@@ -14,6 +14,7 @@ mod badges;
 mod bench;
 mod commit_graph;
 mod docs;
+mod paths;
 mod proc;
 mod ribbon;
 mod wiki;

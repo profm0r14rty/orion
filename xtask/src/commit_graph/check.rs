@@ -56,11 +56,7 @@ pub(crate) fn check_with_paths(
         .with_context(|| format!("failed to read {}", json_path.display()))?;
     let graph: CommitGraph = serde_json::from_str(&json_text)
         .with_context(|| format!("{} is not a valid commit graph", json_path.display()))?;
-    let label = json_path
-        .strip_prefix(root)
-        .unwrap_or(json_path)
-        .display()
-        .to_string();
+    let label = crate::paths::slash_label(root, json_path);
 
     if graph.schema_version != SCHEMA_VERSION {
         violations.push(schema_version_violation(&label, graph.schema_version));
@@ -179,11 +175,7 @@ pub(crate) fn check_config_only(root: &Path, json_path: &Path) -> Result<Vec<Str
         .with_context(|| format!("failed to read {}", json_path.display()))?;
     let graph: CommitGraph = serde_json::from_str(&json_text)
         .with_context(|| format!("{} is not a valid commit graph", json_path.display()))?;
-    let label = json_path
-        .strip_prefix(root)
-        .unwrap_or(json_path)
-        .display()
-        .to_string();
+    let label = crate::paths::slash_label(root, json_path);
 
     let mut violations = Vec::new();
     if graph.schema_version != SCHEMA_VERSION {
@@ -386,11 +378,7 @@ fn check_card(
     budget: usize,
     violations: &mut Vec<String>,
 ) -> Result<()> {
-    let label = path
-        .strip_prefix(root)
-        .unwrap_or(path)
-        .display()
-        .to_string();
+    let label = crate::paths::slash_label(root, path);
     if path.file_name().and_then(|name| name.to_str()) != Some(expected_name) {
         violations.push(format!("{label}: unexpected card filename"));
     }

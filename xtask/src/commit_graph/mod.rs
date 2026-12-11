@@ -1572,10 +1572,9 @@ fn staged_paths(root: &Path, out_dir: &Path) -> Result<Vec<String>> {
         } else {
             out_dir.join(name)
         };
-        let relative = path
-            .strip_prefix(root)
+        path.strip_prefix(root)
             .with_context(|| format!("{} is outside the repository root", path.display()))?;
-        paths.push(relative.to_string_lossy().to_string());
+        paths.push(crate::paths::slash_label(root, &path));
     }
     Ok(paths)
 }

@@ -20,6 +20,8 @@ use orion_scan::cli::{Cli, Format};
 use orion_scan_core::{Language, LibraryMap, RuleSet};
 use serde::Deserialize;
 
+use crate::paths::slash_label;
+
 /// Start marker of the generated statistics block in `README.md`.
 pub(crate) const STATS_BEGIN: &str = "<!-- stats:begin -->";
 /// End marker of the generated statistics block in `README.md`.
@@ -172,7 +174,7 @@ pub(crate) fn check(root: &Path) -> Result<CheckReport> {
     crate::ribbon::check(root, readme, &mut report.violations);
 
     for (path, text) in &documents {
-        let label = relative_label(root, path);
+        let label = slash_label(root, path);
         check_links(root, path, &label, text, &mut report.violations);
         check_banned_phrases(&label, text, &mut report.violations);
     }
@@ -208,7 +210,7 @@ fn check_env_vars(root: &Path, documents: &[(PathBuf, String)], violations: &mut
         if is_history_document(path) {
             continue;
         }
-        let label = relative_label(root, path);
+        let label = slash_label(root, path);
         for (token, line) in env_tokens(text) {
             occurrences
                 .entry(token)
@@ -295,7 +297,7 @@ fn rust_sources(root: &Path, violations: &mut Vec<String>) -> Vec<String> {
             Err(error) => {
                 violations.push(format!(
                     "{}: cannot read directory: {error}",
-                    relative_label(root, &directory)
+                    slash_label(root, &directory)
                 ));
                 continue;
             }
@@ -306,7 +308,7 @@ fn rust_sources(root: &Path, violations: &mut Vec<String>) -> Vec<String> {
                 Err(error) => {
                     violations.push(format!(
                         "{}: cannot read directory entry: {error}",
-                        relative_label(root, &directory)
+                        slash_label(root, &directory)
                     ));
                     continue;
                 }
@@ -321,7 +323,7 @@ fn rust_sources(root: &Path, violations: &mut Vec<String>) -> Vec<String> {
                     Ok(text) => sources.push(text),
                     Err(error) => violations.push(format!(
                         "{}: cannot read: {error}",
-                        relative_label(root, &path)
+                        slash_label(root, &path)
                     )),
                 }
             }
@@ -507,7 +509,7 @@ fn read_markdown_documents(root: &Path, violations: &mut Vec<String>) -> Vec<(Pa
             Ok(text) => documents.push((path, text)),
             Err(error) => violations.push(format!(
                 "{}: cannot read: {error}",
-                relative_label(root, &path)
+                slash_label(root, &path)
             )),
         }
     }
@@ -577,7 +579,7 @@ fn check_tape_sources(root: &Path, violations: &mut Vec<String>) {
         Err(error) => {
             violations.push(format!(
                 "{}: cannot read directory: {error}",
-                relative_label(root, &directory)
+                slash_label(root, &directory)
             ));
             return;
         }
@@ -589,7 +591,7 @@ fn check_tape_sources(root: &Path, violations: &mut Vec<String>) {
             Err(error) => {
                 violations.push(format!(
                     "{}: cannot read a directory entry: {error}",
-                    relative_label(root, &directory)
+                    slash_label(root, &directory)
                 ));
                 continue;
             }
@@ -598,7 +600,7 @@ fn check_tape_sources(root: &Path, violations: &mut Vec<String>) {
         if !path.is_file() || path.extension().is_none_or(|extension| extension != "tape") {
             continue;
         }
-        let label = relative_label(root, &path);
+        let label = slash_label(root, &path);
         let text = match fs::read_to_string(&path) {
             Ok(text) => text,
             Err(error) => {
@@ -964,7 +966,7 @@ fn check_snapshot_versions(
             Err(error) => {
                 violations.push(format!(
                     "{}: cannot read directory: {error}",
-                    relative_label(root, &directory)
+                    slash_label(root, &directory)
                 ));
                 continue;
             }
@@ -975,7 +977,7 @@ fn check_snapshot_versions(
                 Err(error) => {
                     violations.push(format!(
                         "{}: cannot read directory entry: {error}",
-                        relative_label(root, &directory)
+                        slash_label(root, &directory)
                     ));
                     continue;
                 }
@@ -990,12 +992,12 @@ fn check_snapshot_versions(
                 match fs::read_to_string(&path) {
                     Ok(text) if text.contains(version) => violations.push(format!(
                         "{}: snapshot contains the crate version `{version}`; redact it before snapshotting",
-                        relative_label(root, &path)
+                        slash_label(root, &path)
                     )),
                     Ok(_) => {}
                     Err(error) => violations.push(format!(
                         "{}: cannot read: {error}",
-                        relative_label(root, &path)
+                        slash_label(root, &path)
                     )),
                 }
             }
@@ -1178,7 +1180,7 @@ fn check_keymap(root: &Path, readme: &str, violations: &mut Vec<String>) {
         Err(error) => {
             violations.push(format!(
                 "{}: cannot read the keymap source: {error}",
-                relative_label(root, &path)
+                slash_label(root, &path)
             ));
             return;
         }
@@ -1551,13 +1553,6 @@ fn shell_tokens(line: &str) -> Vec<String> {
         tokens.push(token);
     }
     tokens
-}
-
-fn relative_label(root: &Path, path: &Path) -> String {
-    path.strip_prefix(root)
-        .unwrap_or(path)
-        .display()
-        .to_string()
 }
 
 #[cfg(test)]
