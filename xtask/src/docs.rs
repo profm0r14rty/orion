@@ -22,6 +22,8 @@ use serde::Deserialize;
 
 use crate::paths::slash_label;
 
+mod workflows;
+
 /// Start marker of the generated statistics block in `README.md`.
 pub(crate) const STATS_BEGIN: &str = "<!-- stats:begin -->";
 /// End marker of the generated statistics block in `README.md`.
@@ -195,6 +197,7 @@ pub(crate) fn check(root: &Path) -> Result<CheckReport> {
     check_snapshot_versions(root, package.as_ref(), &mut report.violations);
     check_install(readme, package.as_ref(), &mut report.violations);
     check_media(root, readme, &mut report.violations);
+    workflows::check(root, &mut report.violations);
 
     Ok(report)
 }
