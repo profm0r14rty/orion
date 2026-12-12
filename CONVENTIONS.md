@@ -1,7 +1,7 @@
 # Orion conventions (loaded every session)
 
 ## Toolchain
-Rust edition 2024. rust-toolchain.toml pins stable; rust-version equals the pin. Workspace lints in the root Cargo.toml (unsafe_code = forbid, clippy all plus a pedantic subset). Dev machine: Arch Linux, terminal-native.
+Rust edition 2024. rust-toolchain.toml pins the development toolchain; each published crate declares its own rust-version (the measured minimum), tested by the msrv CI job.
 
 ## Layering
 - orion-scan-core never depends on orion-scan and contains no terminal, colour or clap code. Public surface: `scan(&ScanRequest) -> Result<ScanReport>`, the `Scanner` trait (extension point for extra scanners), exporters (to_cbom, to_json, to_summary, to_sarif, to_markdown, to_html), risk, recommend, rules.
