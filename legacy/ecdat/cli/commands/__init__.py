@@ -1,1 +1,0 @@
-"""ECDAT CLI subcommands."""
