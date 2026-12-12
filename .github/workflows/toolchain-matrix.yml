@@ -1,6 +1,12 @@
 # Compatibility probe, not a merge gate: reports per Rust version whether the
 # crates build. Manual only, so it never burns runner minutes on a push.
 #
+# Each crate declares its own minimum supported Rust version in its Cargo.toml
+# (both crates/orion-scan and crates/orion-scan-core currently set
+# rust-version = 1.90). This workflow is the tool used to measure those
+# minimums: it probes a range of toolchains and reports which ones actually
+# build, so each declared number can be checked against evidence.
+#
 # Start it:  gh workflow run toolchain-matrix.yml --ref rust
 # Read it:   gh run view <id> --log | grep RESULT
 #
@@ -51,10 +57,10 @@ jobs:
       - uses: actions/checkout@v7 # pinact: pin to commit SHA
       - name: Install Rust ${{ matrix.rust }}
         run: rustup toolchain install ${{ matrix.rust }} --profile minimal
-      # `--ignore-rust-version` is required: the workspace manifest declares
-      # rust-version = 1.99, so cargo would refuse an older compiler before
-      # compiling anything and every row would be a meaningless fail. The
-      # `+toolchain` form pins the compiler explicitly, overriding
+      # `--ignore-rust-version` is required: each crate declares its own
+      # rust-version = 1.90, so cargo would refuse an older compiler before
+      # compiling anything and every row below 1.90 would be a meaningless
+      # fail. The `+toolchain` form pins the compiler explicitly, overriding
       # rust-toolchain.toml.
       - name: Check orion-scan-core without default features
         id: core_no_default

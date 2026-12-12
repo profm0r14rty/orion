@@ -267,8 +267,8 @@ jobs:
     needs: tag
     if: ${{ needs.tag.outputs.tag != '' }}
     runs-on: ubuntu-latest
-    # The image is built by docker.yml after the release is published, so this
-    # job may wait while the Release workflow finishes.
+    # The image is built by docker.yml after the Release workflow completes
+    # successfully, so this job may wait while that run finishes.
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7 # pinact: pin to commit SHA

@@ -42,6 +42,30 @@ Every release archive has a matching `.sha256` file and a combined `sha256.sum`;
 | PowerShell installer (planned) | `powershell -c "irm https://github.com/profm0r14rty/orion/releases/latest/download/orion-scan-installer.ps1 \| iex"` | Windows PowerShell; `tar` and `Expand-Archive` | `orion.exe` in `$env:CARGO_HOME\bin` (default `%USERPROFILE%\.cargo\bin`); the installer adds that directory to the user `Path` | The installer checks the archive checksum; for a manual download use `Get-FileHash` and `gh attestation verify` | Rerun the installer | `Remove-Item "$HOME\.cargo\bin\orion.exe"` |
 | npm (planned) | `npm install -g orion-scan` | Node.js and npm | `orion.exe` in the global npm bin directory (`npm prefix -g`) | npm registry integrity; the release archives carry `.sha256` files and attestations | `npm install -g orion-scan@latest` | `npm uninstall -g orion-scan` |
 
+## Arch Linux
+
+The `orion-scan-bin` AUR package is not published yet because AUR registration is temporarily closed, so no AUR helper can install it. Until registration reopens, use one of these routes instead:
+
+- **cargo-binstall** downloads the prebuilt release binary:
+
+  ```bash
+  cargo binstall orion-scan
+  ```
+
+- **Shell installer** downloads and verifies the release archive:
+
+  ```bash
+  curl --proto '=https' --tlsv1.2 -LsSf https://github.com/profm0r14rty/orion/releases/latest/download/orion-scan-installer.sh | sh
+  ```
+
+- **Build the package from this repository**:
+
+  ```bash
+  git clone https://github.com/profm0r14rty/orion && cd orion/packaging/aur/orion-scan-bin && makepkg -si
+  ```
+
+  This route needs `base-devel` and a current `PKGBUILD`. The released `PKGBUILD` starts with `SKIP` checksums, so the checksums must have been filled after the release by running `scripts/aur-update.sh <version>` and committing the result; otherwise `makepkg` installs an unverified download.
+
 ## Docker
 
 The image is published to GHCR on every GitHub release for `linux/amd64` and `linux/arm64`. It is built `FROM scratch` around the release's statically linked musl binary and runs as the numeric non-root user `65532:65532`.
