@@ -312,7 +312,10 @@ fn embedded_rules_match_the_legacy_oracle() {
 fn golden_oracle_is_byte_identical_to_the_legacy_source() {
     let golden = fs::read(repo_path("../../tests/golden/signatures.legacy.json"))
         .expect("read the golden oracle");
-    assert!(!golden.is_empty(), "tests/golden/signatures.legacy.json must not be empty");
-    let _: serde_json::Value = serde_json::from_slice(&golden)
-        .expect("parse tests/golden/signatures.legacy.json as JSON");
+    assert!(
+        !golden.is_empty(),
+        "tests/golden/signatures.legacy.json must not be empty"
+    );
+    let _: serde_json::Value =
+        serde_json::from_slice(&golden).expect("parse tests/golden/signatures.legacy.json as JSON");
 }
