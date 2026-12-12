@@ -43,7 +43,7 @@
 </p>
 
 <!-- commit-graph-strip:begin -->
-<a href="https://github.com/profm0r14rty/orion/commit/84d53ac332c8c6c1b71cacec65b31acf829df20a" target="_blank" rel="noopener">
+<a href="https://github.com/profm0r14rty/orion/commit/6437440599e773bbf40d3e81943809063d0e9e2c" target="_blank" rel="noopener">
 <picture>
 <source media="(max-width: 600px)" srcset="docs/media/commit-graph-compact-narrow.svg" width="390">
 <img src="docs/media/commit-graph-compact.svg" alt="the graph so far" width="840">
@@ -299,7 +299,7 @@ Set `ORION_NO_HINTS=1`. The pretty report then omits the single optional line th
 ## Built in the open
 
 <!-- commit-graph:begin -->
-<a href="https://github.com/profm0r14rty/orion/commit/84d53ac332c8c6c1b71cacec65b31acf829df20a" target="_blank" rel="noopener">
+<a href="https://github.com/profm0r14rty/orion/commit/6437440599e773bbf40d3e81943809063d0e9e2c" target="_blank" rel="noopener">
 <picture>
 <source media="(max-width: 600px)" srcset="docs/media/commit-graph-narrow.svg" width="390">
 <img src="docs/media/commit-graph.svg" alt="Commit history of the Orion repository from the first ECDAT commit to today" width="840">
