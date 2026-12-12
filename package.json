@@ -1,0 +1,34 @@
+{
+  "name": "orion-scan",
+  "version": "0.1.0",
+  "description": "Find the cryptography quantum computers will break. Offline Rust scanner: CycloneDX 1.6 CBOM, Mosca risk scoring, NIST PQC targets.",
+  "keywords": [
+    "PQC",
+    "rust",
+    "CBOM",
+    "cryptography",
+    "post-quantum",
+    "CycloneDX",
+    "security-tools",
+    "static-analysis"
+  ],
+  "homepage": "https://github.com/profm0r14rty/orion#readme",
+  "bugs": {
+    "url": "https://github.com/profm0r14rty/orion/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/profm0r14rty/orion.git"
+  },
+  "license": "MIT and Apache-2.0",
+  "author": "Pratyay Mukherjee",
+  "type": "commonjs",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs",
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  }
+}
