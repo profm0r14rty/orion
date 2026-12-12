@@ -34,7 +34,7 @@ directories = "6.0.0"
 include_dir = "0.7.4"
 # Exact pin: the path is used in the workspace, the version on crates.io.
 # Bump this together with [workspace.package].version in the root Cargo.toml.
-orion-scan-core = { version = "=0.1.0-rc.1", path = "../orion-scan-core" }
+orion-scan-core = { version = "=0.1.0-rc.2", path = "../orion-scan-core" }
 ratatui = { version = "0.30", default-features = false, features = ["crossterm", "underline-color"], optional = true }
 serde_json = "1.0.157"
 signal-hook = { version = "0.3", optional = true }
