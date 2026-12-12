@@ -19,7 +19,7 @@
 
 <!-- badges:begin -->
 <p align="center">
-  <a href="https://github.com/profm0r14rty/orion/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/profm0r14rty/orion/ci.yml?branch=rust&label=CI&labelColor=403D39&style=flat-square" alt="CI: rust"></a>
+  <a href="https://github.com/profm0r14rty/orion/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/profm0r14rty/orion/ci.yml?branch=main&label=CI&labelColor=403D39&style=flat-square" alt="CI: main"></a>
   <a href="LICENSE-MIT"><img src="https://img.shields.io/static/v1?label=license&message=MIT%20OR%20Apache-2.0&color=CCC5B9&labelColor=403D39&style=flat-square" alt="license: MIT OR Apache-2.0"></a>
   <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/static/v1?label=Rust&message=edition%202024&color=CCC5B9&labelColor=403D39&style=flat-square&logo=rust&logoColor=FFFCF2" alt="Rust: edition 2024"></a>
   <a href="#credits-and-license"><img src="https://img.shields.io/static/v1?label=SIH%202026%20internal%20round&message=1st%20place&color=EB5E28&labelColor=403D39&style=flat-square" alt="SIH 2026 internal round: 1st place"></a>
