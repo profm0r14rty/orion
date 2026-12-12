@@ -19,4 +19,7 @@ npm-package = "orion-scan"
 publish-jobs = ["homebrew", "npm"]
 # GitHub Artifact Attestations for built artifacts
 github-attestations = true
-# Trigger releases on version tags only (removes the pull_request event)
+# pr-run-mode is left at its default (plan): pull requests run dist plan, which catches release-config mistakes early.
+
+[dist.github-action-commits]
+"actions/download-artifact" = "37930b1c2abaa49bbe596cd826c3c89aef350131" # v7
