@@ -1,0 +1,15 @@
+# LF everywhere so Windows checkouts match fixtures, goldens and scripts byte for byte
+* text=auto eol=lf
+*.png binary
+*.gif binary
+*.ico binary
+*.ttf binary
+*.der binary
+assets/fonts/OFL*.txt -text
+# GitHub language statistics and diff noise
+legacy/** linguist-vendored
+tests/fixtures/** linguist-vendored
+tests/golden/** linguist-generated
+docs/media/** linguist-generated
+assets/fonts/** linguist-vendored
+Cargo.lock linguist-generated

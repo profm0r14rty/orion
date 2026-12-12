@@ -144,3 +144,10 @@ pytest_cache/
 # Keep the committed project config (.aider.conf.yml) tracked.
 .aider*
 .aider.conf.yml
+
+# ---------------- Rust / build artifacts ----------------
+target/
+_ref/
+
+# ---------------- Agent progress state ----------------
+STATE.md

@@ -1,0 +1,297 @@
+# Well-known cryptographic libraries, matched against dependency manifests.
+#
+# This file is data, not a rule pack: build.rs embeds it separately from
+# rules/*.toml so the regex loader never sees [[library]] tables.
+#
+# Keys are (ecosystem, name), shown lowercased. Lookup normalises the manifest
+# name before comparing, so `PyCryptodome`, `pycryptodome`, and
+# `pycryptodome` all resolve to the same entry. Do not add versions or CVEs:
+# this map is a coarse inventory hint, not a vulnerability database.
+#
+# asset_type is optional and defaults to "algorithm". A post-quantum library
+# must set quantum_vulnerable = false.
+
+# ---------------------------------------------------------------------------
+# PyPI
+# ---------------------------------------------------------------------------
+
+[[library]]
+ecosystem = "pypi"
+name = "cryptography"
+family = "crypto-library"
+label = "cryptography (Python)"
+quantum_vulnerable = true
+note = "General-purpose classic primitives (RSA, ECDSA, ECDH, AES); no default post-quantum migration."
+
+[[library]]
+ecosystem = "pypi"
+name = "pycryptodome"
+family = "crypto-library"
+label = "PyCryptodome"
+quantum_vulnerable = true
+note = "Classic primitives including RSA, DSA, ECC and AES."
+
+[[library]]
+ecosystem = "pypi"
+name = "pycryptodomex"
+family = "crypto-library"
+label = "PyCryptodomeX"
+quantum_vulnerable = true
+note = "Classic primitives including RSA, DSA, ECC and AES."
+
+[[library]]
+ecosystem = "pypi"
+name = "rsa"
+family = "asymmetric-encryption"
+label = "Python rsa"
+quantum_vulnerable = true
+note = "Pure-Python RSA implementation; broken by Shor's algorithm."
+
+[[library]]
+ecosystem = "pypi"
+name = "pyopenssl"
+family = "tls"
+label = "pyOpenSSL"
+quantum_vulnerable = true
+note = "OpenSSL bindings; TLS defaults use classic key exchange and signatures."
+
+[[library]]
+ecosystem = "pypi"
+name = "pynacl"
+family = "crypto-library"
+label = "PyNaCl"
+quantum_vulnerable = true
+note = "libsodium bindings for Curve25519, Ed25519 and classic secret-key primitives."
+
+[[library]]
+ecosystem = "pypi"
+name = "ecdsa"
+family = "signature"
+label = "Python ecdsa"
+quantum_vulnerable = true
+note = "Pure-Python ECDSA signatures; broken by Shor's algorithm."
+
+[[library]]
+ecosystem = "pypi"
+name = "liboqs-python"
+family = "post-quantum"
+label = "liboqs-python"
+quantum_vulnerable = false
+note = "Python bindings for liboqs post-quantum algorithms."
+
+# ---------------------------------------------------------------------------
+# npm
+# ---------------------------------------------------------------------------
+
+[[library]]
+ecosystem = "npm"
+name = "node-forge"
+family = "crypto-library"
+label = "node-forge"
+quantum_vulnerable = true
+note = "JavaScript implementations of RSA, AES and other classic primitives."
+
+[[library]]
+ecosystem = "npm"
+name = "jsonwebtoken"
+family = "signature"
+label = "jsonwebtoken"
+quantum_vulnerable = true
+note = "JWT signing and verification, commonly with RSA or ECDSA."
+
+[[library]]
+ecosystem = "npm"
+name = "jsrsasign"
+family = "signature"
+label = "jsrsasign"
+quantum_vulnerable = true
+note = "JavaScript RSA and ECDSA toolkit."
+
+[[library]]
+ecosystem = "npm"
+name = "crypto-js"
+family = "crypto-library"
+label = "crypto-js"
+quantum_vulnerable = true
+note = "Classic hash, cipher and passphrase primitives."
+
+[[library]]
+ecosystem = "npm"
+name = "tweetnacl"
+family = "signature"
+label = "tweetnacl"
+quantum_vulnerable = true
+note = "Curve25519 and Ed25519 implementation; broken by Shor's algorithm."
+
+[[library]]
+ecosystem = "npm"
+name = "jose"
+family = "signature"
+label = "jose"
+quantum_vulnerable = true
+note = "JOSE/JWT implementation supporting RSA, ECDSA and EdDSA."
+
+# ---------------------------------------------------------------------------
+# Go
+# ---------------------------------------------------------------------------
+
+[[library]]
+ecosystem = "go"
+name = "golang.org/x/crypto"
+family = "crypto-library"
+label = "Go x/crypto"
+quantum_vulnerable = true
+note = "Extended classic primitives (RSA, ECDSA, Ed25519, curve25519) not in the standard library."
+
+[[library]]
+ecosystem = "go"
+name = "github.com/cloudflare/circl"
+family = "post-quantum"
+label = "Cloudflare CIRCL"
+quantum_vulnerable = false
+note = "Provides post-quantum schemes alongside classic primitives; direct classic use still needs migration."
+
+[[library]]
+ecosystem = "go"
+name = "github.com/open-quantum-safe/liboqs-go"
+family = "post-quantum"
+label = "liboqs-go"
+quantum_vulnerable = false
+note = "Go bindings for liboqs post-quantum algorithms."
+
+# ---------------------------------------------------------------------------
+# Maven
+# ---------------------------------------------------------------------------
+
+[[library]]
+ecosystem = "maven"
+name = "org.bouncycastle:bcprov-jdk18on"
+family = "crypto-library"
+label = "Bouncy Castle bcprov (JDK 1.8+)"
+quantum_vulnerable = true
+note = "Classic JCA provider; newer releases also ship post-quantum schemes, but defaults remain classic."
+
+[[library]]
+ecosystem = "maven"
+name = "org.bouncycastle:bcprov-jdk15on"
+family = "crypto-library"
+label = "Bouncy Castle bcprov (JDK 1.5+)"
+quantum_vulnerable = true
+note = "Classic JCA provider with RSA, DSA, ECC and AES."
+
+[[library]]
+ecosystem = "maven"
+name = "org.bouncycastle:bcpkix-jdk18on"
+family = "tls"
+label = "Bouncy Castle bcpkix (JDK 1.8+)"
+quantum_vulnerable = true
+note = "Certificate and CMS/PKIX support built on classic key exchange and signatures."
+
+[[library]]
+ecosystem = "maven"
+name = "com.nimbusds:nimbus-jose-jwt"
+family = "signature"
+label = "Nimbus JOSE+JWT"
+quantum_vulnerable = true
+note = "JOSE/JWT implementation using RSA, ECDSA or EdDSA by default."
+
+[[library]]
+ecosystem = "maven"
+name = "io.jsonwebtoken:jjwt-api"
+family = "signature"
+label = "JJWT API"
+quantum_vulnerable = true
+note = "JWT library using classic HMAC, RSA or ECDSA signatures."
+
+# ---------------------------------------------------------------------------
+# Cargo
+# ---------------------------------------------------------------------------
+
+[[library]]
+ecosystem = "cargo"
+name = "rsa"
+family = "asymmetric-encryption"
+label = "Rust rsa"
+quantum_vulnerable = true
+note = "Pure-Rust RSA implementation; broken by Shor's algorithm."
+
+[[library]]
+ecosystem = "cargo"
+name = "p256"
+family = "asymmetric-encryption"
+label = "Rust p256"
+quantum_vulnerable = true
+note = "NIST P-256 elliptic-curve arithmetic and ECDSA/ECDH; broken by Shor's algorithm."
+
+[[library]]
+ecosystem = "cargo"
+name = "k256"
+family = "asymmetric-encryption"
+label = "Rust k256"
+quantum_vulnerable = true
+note = "secp256k1 elliptic-curve arithmetic and ECDSA; broken by Shor's algorithm."
+
+[[library]]
+ecosystem = "cargo"
+name = "ed25519-dalek"
+family = "signature"
+label = "ed25519-dalek"
+quantum_vulnerable = true
+note = "Ed25519 signatures; broken by Shor's algorithm."
+
+[[library]]
+ecosystem = "cargo"
+name = "curve25519-dalek"
+family = "key-exchange"
+label = "curve25519-dalek"
+quantum_vulnerable = true
+note = "X25519 key agreement; broken by Shor's algorithm."
+
+[[library]]
+ecosystem = "cargo"
+name = "ring"
+family = "crypto-library"
+label = "ring"
+quantum_vulnerable = true
+note = "Classic primitives (RSA, ECDSA, Ed25519, AES-GCM); no post-quantum algorithms."
+
+[[library]]
+ecosystem = "cargo"
+name = "openssl"
+family = "crypto-library"
+label = "Rust openssl"
+quantum_vulnerable = true
+note = "OpenSSL bindings; classic primitives unless a post-quantum provider is configured."
+
+[[library]]
+ecosystem = "cargo"
+name = "rustls"
+family = "tls"
+label = "rustls"
+asset_type = "protocol"
+quantum_vulnerable = true
+note = "TLS stack; classic key exchange and signatures unless a post-quantum provider is enabled."
+
+[[library]]
+ecosystem = "cargo"
+name = "pqcrypto"
+family = "post-quantum"
+label = "pqcrypto"
+quantum_vulnerable = false
+note = "Post-quantum KEM and signature bindings."
+
+[[library]]
+ecosystem = "cargo"
+name = "ml-kem"
+family = "post-quantum"
+label = "Rust ml-kem"
+quantum_vulnerable = false
+note = "ML-KEM (FIPS 203) key encapsulation."
+
+[[library]]
+ecosystem = "cargo"
+name = "ml-dsa"
+family = "post-quantum"
+label = "Rust ml-dsa"
+quantum_vulnerable = false
+note = "ML-DSA (FIPS 204) signatures."

@@ -1,0 +1,54 @@
+---
+source: crates/orion-scan/src/tui/screens/dashboard/mod.rs
+expression: snapshot(&buffer)
+---
+{o}rion.  showcase_repo  8 files  1.2s  dark                                  70 findings, 17 quantum-vulnerable  ? help
+ Findings   Algorithms   Files   Mosca   Rules                                                                          
+ ━━━━━━━━                                                                                                               
+✖ CRITICAL █████████  16  RISK       ALGORITHM        WHERE            KEY  ╭──────────────────────────────────────────╮
+▲ HIGH                 0██✖ CRITICAL RSA              auth/login.py:24 1024 │RSA · 1024 bits                           │
+● MEDIUM               0  ✖ CRITICAL MD5              auth/login.py:70 -    │✖ CRITICAL                                │
+◆ LOW                  0  ✖ CRITICAL MD5              auth/login.py:72 -    │auth/login.py:24:16                       │
+✔ SAFE                 0  ✖ CRITICAL MD5              auth/login.py:75 -    │regex · code · 100%                       │
+                          ✖ CRITICAL SHA-1            certs/…rify.go:9 -    │MOSCA                                     │
+• hash                14  ✖ CRITICAL SHA-1            certs/…ify.go:23 -    │X 0.5 · Y 10.0 · Z 4.5                    │
+• asymmetric-encry…    1  ✖ CRITICAL SHA-1            certs/…ify.go:57 -    │URGENCY 2.33                              │
+• symmetric-encryp…    1  ✖ CRITICAL SHA-1            certs/…ify.go:79 -    │██████████████████████████████████████████│
+                          ✖ CRITICAL MD5              legacy…o.java:13 -    │              0.5     0.8   1.0           │
+                          ✖ CRITICAL MD5              legacy…o.java:17 -    │CODE (line 24)                            │
+                          ✖ CRITICAL 3DES             legacy…o.java:35 -    │  21 │                                    │
+                          ✖ CRITICAL MD5              legacy…o.java:54 -    │  22 │ # Legacy deployment: 1024-bit RSA …│
+                          ✖ CRITICAL MD5              legacy…o.java:56 -    │  23 │ # TODO: migrate to ML-DSA before Q…│
+                          ✖ CRITICAL MD5              legacy…o.java:60 -    │▶ 24 │ _SIGNING_KEY = RSA.generate(1024, …│
+                          ✖ CRITICAL MD5              legacy…o.java:70 -    │  25 │                                    │
+                          ✖ CRITICAL MD5              legacy…o.java:74 -    │  26 │                                    │
+                                                                            │  27 │ def load_signing_key() -> object:  │
+                                                                            │RECOMMENDATION                            │
+                                                                            │▌ ML-KEM (FIPS 203) · FIPS 203            │
+                                                                            │▌ RSA key exchange and encryption are     │
+                                                                            │▌ broken by Shor's algorithm on a         │
+                                                                            │▌ sufficiently large quantum computer.    │
+                                                                            │▌ ML-KEM is the NIST-selected KEM for     │
+                                                                            │▌ post-quantum key establishment. For RSA │
+                                                                            │▌ signatures, migrate to ML-DSA (FIPS     │
+                                                                            │▌ 204), with SLH-DSA (FIPS 205) as the    │
+                                                                            │▌ conservative hash-based alternative.    │
+                                                                            │▌ latency: ML-KEM key generation and      │
+                                                                            │▌ encapsulation are typically faster than │
+                                                                            │▌ RSA but produce larger ciphertexts and  │
+                                                                            ╰──────────────────────────────────────────╯
+j/k move · g/G top/bottom · / search · f risk filter · s sort · Tab tabs · e export · t theme · m motion · q quit       
+
+styles:
+    6 fg=#8FB69C bg=#252422
+  155 fg=#979187 bg=#252422
+    5 fg=#9AA5A0 bg=#252422
+  192 fg=#B2ABA0 bg=#252422
+  457 fg=#CCC5B9 bg=#252422
+   16 fg=#CCC5B9 bg=#262422
+    8 fg=#D8C58A bg=#252422
+  309 fg=#EB5E28 bg=#252422
+   11 fg=#EB5E28 bg=#262422
+    6 fg=#F2A33A bg=#252422
+ 3080 fg=#FFFCF2 bg=#252422
+   75 fg=#FFFCF2 bg=#262422

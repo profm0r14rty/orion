@@ -1,0 +1,67 @@
+# Orion brand tokens. Single source of truth for the palette and the rules
+# that govern each colour. `scripts/brand/build_assets.py` reads this file.
+#
+# Hex values are exact and uppercase. Do not add gradients or opacity variants;
+# use the token as-is or composite it with an explicit background token.
+
+[[token]]
+name = "flame"
+hex = "#EB5E28"
+usage = "Accent only: the bracket mark, the dot and interactive highlights. Never colours body text; as a non-text graphic it clears 3:1 on both off-white (3.32:1) and deep ink (4.55:1)."
+
+[[token]]
+name = "off-white"
+hex = "#FFFCF2"
+usage = "Primary text and logo wordmark on deep ink (15.11:1); page background for light surfaces."
+
+[[token]]
+name = "taupe"
+hex = "#CCC5B9"
+usage = "Secondary text, hairlines and the o glyph in the dark lockup; 9.05:1 on deep ink."
+
+[[token]]
+name = "ink"
+hex = "#403D39"
+usage = "Body text on off-white (10.52:1) and the wordmark in the light lockup."
+
+[[token]]
+name = "deep-ink"
+hex = "#252422"
+usage = "Primary dark canvas for social cards and icon backgrounds; never body text."
+
+[[token]]
+name = "mid"
+hex = "#8A847A"
+usage = "Muted non-text UI only: dividers, disabled strokes and large secondary labels. 3.61:1 on off-white clears the 3:1 non-text threshold but not normal-text AA."
+
+# Foreground/background pairs that the generated assets and the UI actually use.
+# The build script prints a WCAG 2.x contrast table for exactly these pairs.
+[[contrast]]
+fg = "off-white"
+bg = "deep-ink"
+context = "Body text and logo wordmark on the dark canvas"
+
+[[contrast]]
+fg = "ink"
+bg = "off-white"
+context = "Body text on the light canvas"
+
+[[contrast]]
+fg = "taupe"
+bg = "deep-ink"
+context = "Secondary text on the dark canvas"
+
+[[contrast]]
+fg = "mid"
+bg = "off-white"
+context = "Non-text dividers and large secondary labels only"
+
+[[contrast]]
+fg = "flame"
+bg = "deep-ink"
+context = "Accent graphics only (never body text)"
+
+[[contrast]]
+fg = "flame"
+bg = "off-white"
+context = "Accent graphics only (never body text)"

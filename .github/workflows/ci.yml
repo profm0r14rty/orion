@@ -1,0 +1,186 @@
+# Orion CI. Every gate runs on a clean checkout with only read access to the
+# repository. The toolchain comes from rust-toolchain.toml on every OS so a
+# local `cargo fmt`/`clippy`/`nextest` run matches CI exactly.
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # Cancel superseded runs on branches and pull requests, but never on main:
+  # a queued main run is the record of what landed, so an unrelated push must
+  # not discard it.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  # Short backtraces in failure output: enough to locate a panic, not a wall
+  # of irrelevant frames in the CI log.
+  RUST_BACKTRACE: short
+
+jobs:
+  lint:
+    name: lint (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      # Third-party actions are pinned by version tag; run `pinact run` to
+      # rewrite them to full commit SHAs.
+      - uses: actions/checkout@v7 # pinact: pin to commit SHA
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show
+      - uses: Swatinem/rust-cache@v2 # pinact: pin to commit SHA
+      - name: Format check
+        if: runner.os == 'Linux'
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+  # The published manifests declare rust-version = 1.90: tree-sitter 0.27.2
+  # itself requires 1.90. Cargo enforces that version here, so this job fails
+  # if the claim or the code drifts. No --ignore-rust-version: cargo must
+  # accept the declared minimum.
+  msrv:
+    name: msrv
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7 # pinact: pin to commit SHA
+      - name: Install Rust 1.90
+        run: rustup toolchain install 1.90 --profile minimal
+      - uses: Swatinem/rust-cache@v2 # pinact: pin to commit SHA
+      - name: Check orion-scan-core with default features
+        run: cargo +1.90 check -p orion-scan-core
+      - name: Check orion-scan
+        run: cargo +1.90 check -p orion-scan
+      - name: Check orion-scan-core without default features
+        run: cargo +1.90 check -p orion-scan-core --no-default-features
+
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    # macOS is advisory: its hosted runners are scarce, so a queue there must
+    # not hold up a merge. Release builds still compile and test on macOS.
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            experimental: false
+          - os: windows-latest
+            experimental: false
+          - os: macos-latest
+            experimental: true
+    steps:
+      - uses: actions/checkout@v7 # pinact: pin to commit SHA
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show
+      - uses: Swatinem/rust-cache@v2 # pinact: pin to commit SHA
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@v2 # pinact: pin to commit SHA
+        with:
+          tool: cargo-nextest
+      - name: Tests
+        # ci profile: keep going after a failure (report every failure) and
+        # terminate hung tests via .config/nextest.toml.
+        run: cargo nextest run --workspace --profile ci
+      # Keep the JUnit report of a failed run so the failure can be inspected
+      # without reproducing it locally. Only runs when the Tests step failed.
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@v7 # pinact: pin to commit SHA
+        with:
+          name: test-results-${{ matrix.os }}
+          path: target/nextest/ci/junit.xml
+          if-no-files-found: ignore
+
+  deny:
+    name: deny
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7 # pinact: pin to commit SHA
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show
+      - uses: Swatinem/rust-cache@v2 # pinact: pin to commit SHA
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@v2 # pinact: pin to commit SHA
+        with:
+          tool: cargo-deny
+      - name: Dependency policy
+        run: cargo deny check
+
+  parity:
+    name: parity
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7 # pinact: pin to commit SHA
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show
+      - uses: Swatinem/rust-cache@v2 # pinact: pin to commit SHA
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@v2 # pinact: pin to commit SHA
+        with:
+          tool: cargo-nextest
+      - name: Legacy parity
+        run: cargo xtask parity
+
+  rules:
+    name: rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7 # pinact: pin to commit SHA
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show
+      - uses: Swatinem/rust-cache@v2 # pinact: pin to commit SHA
+      - name: Rule snippets
+        run: cargo run -p orion-scan -- rules test
+      - name: Docs honesty
+        run: cargo xtask docs-check
+
+  dogfood:
+    name: dogfood
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7 # pinact: pin to commit SHA
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show
+      - uses: Swatinem/rust-cache@v2 # pinact: pin to commit SHA
+      - name: Build the scanner
+        run: cargo build -p orion-scan
+      - name: Scan Orion's own sources
+        run: cargo run -p orion-scan -- scan . --fail-on high
+
+  # Guards .gitattributes: a file committed with CRLF or mixed line endings
+  # breaks byte-for-byte golden and fixture comparisons. assets/fonts/OFL.txt
+  # is the single exception (marked -text, so git never normalises it).
+  eol:
+    name: eol
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7 # pinact: pin to commit SHA
+      - name: Check for CRLF or mixed line endings
+        shell: bash
+        run: |
+          offenders="$(git ls-files --eol | awk '($1=="i/crlf" || $1=="i/mixed") && $NF != "assets/fonts/OFL.txt"')"
+          if [ -n "$offenders" ]; then
+            printf 'Files with CRLF or mixed line endings (expected LF):\n%s\n' "$offenders" >&2
+            printf 'Normalise with: git add --renormalize .\n' >&2
+            exit 1
+          fi

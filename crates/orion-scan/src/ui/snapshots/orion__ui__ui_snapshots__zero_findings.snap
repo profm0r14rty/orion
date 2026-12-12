@@ -1,0 +1,13 @@
+---
+source: crates/orion-scan/src/ui/mod.rs
+expression: rendered
+---
+{o}rion.
+
+target   clean_repo
+files    9
+duration 1.23s
+rules    22
+
+No quantum-vulnerable cryptography found.
+2 quantum-safe items seen.

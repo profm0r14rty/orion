@@ -1,0 +1,5 @@
+# Project defaults for scanning Orion itself. Path exclusions live in
+# .orionignore; this file only holds settings that gitignore syntax cannot
+# express. CI passes the same threshold explicitly, so a local `orion scan .`
+# matches the dogfood job.
+fail_on = "high"

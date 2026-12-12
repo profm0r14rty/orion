@@ -1,0 +1,611 @@
+{
+  "bomFormat": "CycloneDX",
+  "components": [
+    {
+      "bom-ref": "asset-0532789f3c81e114",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "primitive": "block-cipher"
+        },
+        "assetType": "algorithm"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "line": 18,
+            "location": "legacy/cipher.java"
+          }
+        ]
+      },
+      "name": "DES",
+      "properties": [
+        {
+          "name": "ecdat:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:classicallyBroken",
+          "value": "true"
+        },
+        {
+          "name": "ecdat:riskLevel",
+          "value": "critical"
+        },
+        {
+          "name": "ecdat:confidence",
+          "value": "1.0"
+        },
+        {
+          "name": "ecdat:recommendedAlgorithm",
+          "value": "AES-256-GCM"
+        },
+        {
+          "name": "ecdat:fipsReference",
+          "value": "N/A"
+        }
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "asset-e4fec502e76c171a",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "primitive": "hash"
+        },
+        "assetType": "algorithm"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "line": 10,
+            "location": "utils/hasher.py"
+          }
+        ]
+      },
+      "name": "MD5",
+      "properties": [
+        {
+          "name": "ecdat:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:classicallyBroken",
+          "value": "true"
+        },
+        {
+          "name": "ecdat:riskLevel",
+          "value": "critical"
+        },
+        {
+          "name": "ecdat:confidence",
+          "value": "1.0"
+        },
+        {
+          "name": "ecdat:recommendedAlgorithm",
+          "value": "SHA-256 / SHA-3"
+        },
+        {
+          "name": "ecdat:fipsReference",
+          "value": "N/A (classical collision weakness, not quantum-specific)"
+        }
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "asset-a9ec43a37d60339b",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "primitive": "hash"
+        },
+        "assetType": "algorithm"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "line": 1,
+            "location": "utils/hasher.py"
+          }
+        ]
+      },
+      "name": "MD5",
+      "properties": [
+        {
+          "name": "ecdat:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:classicallyBroken",
+          "value": "true"
+        },
+        {
+          "name": "ecdat:riskLevel",
+          "value": "critical"
+        },
+        {
+          "name": "ecdat:confidence",
+          "value": "0.6"
+        },
+        {
+          "name": "ecdat:recommendedAlgorithm",
+          "value": "SHA-256 / SHA-3"
+        },
+        {
+          "name": "ecdat:fipsReference",
+          "value": "N/A (classical collision weakness, not quantum-specific)"
+        }
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "asset-363d5a91859529c3",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "primitive": "hash"
+        },
+        "assetType": "algorithm"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "line": 9,
+            "location": "utils/hasher.py"
+          }
+        ]
+      },
+      "name": "MD5",
+      "properties": [
+        {
+          "name": "ecdat:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:classicallyBroken",
+          "value": "true"
+        },
+        {
+          "name": "ecdat:riskLevel",
+          "value": "critical"
+        },
+        {
+          "name": "ecdat:confidence",
+          "value": "0.6"
+        },
+        {
+          "name": "ecdat:recommendedAlgorithm",
+          "value": "SHA-256 / SHA-3"
+        },
+        {
+          "name": "ecdat:fipsReference",
+          "value": "N/A (classical collision weakness, not quantum-specific)"
+        }
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "asset-ca9d100a93e49a73",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "primitive": "hash"
+        },
+        "assetType": "algorithm"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "line": 14,
+            "location": "utils/hasher.py"
+          }
+        ]
+      },
+      "name": "MD5",
+      "properties": [
+        {
+          "name": "ecdat:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:classicallyBroken",
+          "value": "true"
+        },
+        {
+          "name": "ecdat:riskLevel",
+          "value": "critical"
+        },
+        {
+          "name": "ecdat:confidence",
+          "value": "0.6"
+        },
+        {
+          "name": "ecdat:recommendedAlgorithm",
+          "value": "SHA-256 / SHA-3"
+        },
+        {
+          "name": "ecdat:fipsReference",
+          "value": "N/A (classical collision weakness, not quantum-specific)"
+        }
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "asset-1b988a818acfa8ed",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "parameterSetIdentifier": "256",
+          "primitive": "block-cipher"
+        },
+        "assetType": "algorithm"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "line": 4,
+            "location": "modern/crypto.py"
+          }
+        ]
+      },
+      "name": "AES",
+      "properties": [
+        {
+          "name": "ecdat:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:classicallyBroken",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:riskLevel",
+          "value": "quantum-safe"
+        },
+        {
+          "name": "ecdat:confidence",
+          "value": "0.6"
+        },
+        {
+          "name": "ecdat:recommendedAlgorithm",
+          "value": "AES-256."
+        },
+        {
+          "name": "ecdat:fipsReference",
+          "value": "N/A"
+        }
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "asset-3bafe9b5edcbcace",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "parameterSetIdentifier": "256",
+          "primitive": "block-cipher"
+        },
+        "assetType": "algorithm"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "line": 24,
+            "location": "modern/crypto.py"
+          }
+        ]
+      },
+      "name": "AES",
+      "properties": [
+        {
+          "name": "ecdat:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:classicallyBroken",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:riskLevel",
+          "value": "quantum-safe"
+        },
+        {
+          "name": "ecdat:confidence",
+          "value": "0.6"
+        },
+        {
+          "name": "ecdat:recommendedAlgorithm",
+          "value": "AES-256."
+        },
+        {
+          "name": "ecdat:fipsReference",
+          "value": "N/A"
+        }
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "asset-9a480880f5fd9be0",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "parameterSetIdentifier": "256",
+          "primitive": "block-cipher"
+        },
+        "assetType": "algorithm"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "line": 27,
+            "location": "modern/crypto.py"
+          }
+        ]
+      },
+      "name": "AES",
+      "properties": [
+        {
+          "name": "ecdat:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:classicallyBroken",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:riskLevel",
+          "value": "quantum-safe"
+        },
+        {
+          "name": "ecdat:confidence",
+          "value": "0.6"
+        },
+        {
+          "name": "ecdat:recommendedAlgorithm",
+          "value": "AES-256."
+        },
+        {
+          "name": "ecdat:fipsReference",
+          "value": "N/A"
+        }
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "asset-0ce0e475cce720e4",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "primitive": "kem"
+        },
+        "assetType": "algorithm"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "line": 3,
+            "location": "modern/crypto.py"
+          }
+        ]
+      },
+      "name": "ML-KEM",
+      "properties": [
+        {
+          "name": "ecdat:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:classicallyBroken",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:riskLevel",
+          "value": "quantum-safe"
+        },
+        {
+          "name": "ecdat:confidence",
+          "value": "0.6"
+        },
+        {
+          "name": "ecdat:recommendedAlgorithm",
+          "value": "ML-KEM"
+        },
+        {
+          "name": "ecdat:fipsReference",
+          "value": "FIPS 203"
+        }
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "asset-f5bf6fe8f8e3d100",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "primitive": "kem"
+        },
+        "assetType": "algorithm"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "line": 11,
+            "location": "modern/crypto.py"
+          }
+        ]
+      },
+      "name": "ML-KEM",
+      "properties": [
+        {
+          "name": "ecdat:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:classicallyBroken",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:riskLevel",
+          "value": "quantum-safe"
+        },
+        {
+          "name": "ecdat:confidence",
+          "value": "0.6"
+        },
+        {
+          "name": "ecdat:recommendedAlgorithm",
+          "value": "ML-KEM"
+        },
+        {
+          "name": "ecdat:fipsReference",
+          "value": "FIPS 203"
+        }
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "asset-6680714caab157e9",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "primitive": "kem"
+        },
+        "assetType": "algorithm"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "line": 15,
+            "location": "modern/crypto.py"
+          }
+        ]
+      },
+      "name": "ML-KEM",
+      "properties": [
+        {
+          "name": "ecdat:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:classicallyBroken",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:riskLevel",
+          "value": "quantum-safe"
+        },
+        {
+          "name": "ecdat:confidence",
+          "value": "0.6"
+        },
+        {
+          "name": "ecdat:recommendedAlgorithm",
+          "value": "ML-KEM"
+        },
+        {
+          "name": "ecdat:fipsReference",
+          "value": "FIPS 203"
+        }
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "asset-ed427c1f1b4433d5",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "primitive": "kem"
+        },
+        "assetType": "algorithm"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "line": 18,
+            "location": "modern/crypto.py"
+          }
+        ]
+      },
+      "name": "ML-KEM",
+      "properties": [
+        {
+          "name": "ecdat:quantumVulnerable",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:classicallyBroken",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:riskLevel",
+          "value": "quantum-safe"
+        },
+        {
+          "name": "ecdat:confidence",
+          "value": "0.6"
+        },
+        {
+          "name": "ecdat:recommendedAlgorithm",
+          "value": "ML-KEM"
+        },
+        {
+          "name": "ecdat:fipsReference",
+          "value": "FIPS 203"
+        }
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "asset-1a22de9cdaf434af",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "parameterSetIdentifier": "1024",
+          "primitive": "pke"
+        },
+        "assetType": "algorithm"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "line": 21,
+            "location": "auth/login.py"
+          }
+        ]
+      },
+      "name": "RSA",
+      "properties": [
+        {
+          "name": "ecdat:quantumVulnerable",
+          "value": "true"
+        },
+        {
+          "name": "ecdat:classicallyBroken",
+          "value": "false"
+        },
+        {
+          "name": "ecdat:riskLevel",
+          "value": "critical"
+        },
+        {
+          "name": "ecdat:confidence",
+          "value": "1.0"
+        },
+        {
+          "name": "ecdat:recommendedAlgorithm",
+          "value": "ML-KEM (FIPS 203)"
+        },
+        {
+          "name": "ecdat:fipsReference",
+          "value": "FIPS 203"
+        }
+      ],
+      "type": "cryptographic-asset"
+    }
+  ],
+  "metadata": {
+    "component": {
+      "name": "demo_repo",
+      "type": "application"
+    },
+    "tools": {
+      "components": [
+        {
+          "name": "ECDAT",
+          "type": "application",
+          "version": "0.1.0"
+        }
+      ]
+    }
+  },
+  "specVersion": "1.6",
+  "version": 1
+}

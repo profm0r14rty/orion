@@ -1,0 +1,78 @@
+[package]
+name = "orion-scan-core"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.90"
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "Core scanning, risk, and export library for Orion."
+documentation = "https://docs.rs/orion-scan-core"
+readme = "../../README.md"
+keywords = ["post-quantum", "cbom", "cryptography", "security", "scanner"]
+categories = ["command-line-utilities", "cryptography"]
+include = [
+    "src/**",
+    "rules/**",
+    "schemas/**",
+    "build.rs",
+    "LICENSE-MIT",
+    "LICENSE-APACHE",
+    "NOTICE",
+]
+
+[lints]
+workspace = true
+
+[dependencies]
+aho-corasick = "1.1.5"
+globset = "0.4.22"
+hex = "0.4.3"
+ignore = "0.4.35"
+pem = "4.0.0"
+rayon = "1.12.0"
+regex = "1.13.2"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+tempfile = "3.27.0"
+thiserror = "2.0.21"
+toml = "1.2.3"
+tree-sitter = { version = "0.27.2", optional = true }
+tree-sitter-c = { version = "0.24.2", optional = true }
+tree-sitter-cpp = { version = "0.23.4", optional = true }
+tree-sitter-go = { version = "0.25.0", optional = true }
+tree-sitter-java = { version = "0.23.5", optional = true }
+tree-sitter-javascript = { version = "0.25.0", optional = true }
+tree-sitter-python = { version = "0.25.0", optional = true }
+tree-sitter-rust = { version = "0.24.2", optional = true }
+tree-sitter-typescript = { version = "0.23.2", optional = true }
+url = "2.5.9"
+uuid = { version = "1.29.3", features = ["v5"] }
+x509-parser = "0.18.1"
+
+[dev-dependencies]
+insta = "1.49.0"
+jsonschema = { version = "0.65.0", default-features = false }
+proptest = "1.12.0"
+
+[features]
+default = ["ast"]
+# AST context classification for Python, JavaScript, TypeScript, Java, Go,
+# C, C++ and Rust. Optional so the core regex engine can be built and tested
+# without the tree-sitter C toolchain.
+ast = [
+    "dep:tree-sitter",
+    "dep:tree-sitter-python",
+    "dep:tree-sitter-javascript",
+    "dep:tree-sitter-typescript",
+    "dep:tree-sitter-java",
+    "dep:tree-sitter-go",
+    "dep:tree-sitter-c",
+    "dep:tree-sitter-cpp",
+    "dep:tree-sitter-rust",
+]
+
+[target."cfg(unix)".dependencies]
+rustix = { version = "1.1.6", features = ["process"] }

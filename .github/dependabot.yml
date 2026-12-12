@@ -1,7 +1,23 @@
 version: 2
 updates:
+  # Keep the Rust dependency graph current; one grouped pull request per week.
+  - package-ecosystem: cargo
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      cargo-dependencies:
+        patterns:
+          - "*"
+
+  # Keep the actions used by .github/workflows current; grouped as well.
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    groups:
+      github-actions:
+        patterns:
+          - "*"

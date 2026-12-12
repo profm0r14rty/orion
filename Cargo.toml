@@ -1,0 +1,52 @@
+[workspace]
+members = ["crates/orion-scan-core", "crates/orion-scan", "xtask"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0-rc.2"
+edition = "2024"
+authors = ["Pratyay Mukherjee"]
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/profm0r14rty/orion"
+homepage = "https://github.com/profm0r14rty/orion"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = "warn"
+# Small pedantic subset: clone/ownership cheapness, enum size, let-else style,
+# semicolon and import hygiene.
+redundant_clone = "warn"
+needless_pass_by_value = "warn"
+large_enum_variant = "warn"
+manual_let_else = "warn"
+semicolon_if_nothing_returned = "warn"
+wildcard_imports = "warn"
+
+# Keep backtraces actionable (file and line numbers) while dropping full DWARF:
+# local variable inspection in a debugger is reduced. Dependencies carry no
+# debug info, and the release and dist profiles are unchanged.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+# Tests use the same trade-off as dev builds.
+[profile.test]
+debug = "line-tables-only"
+
+[profile.test.package."*"]
+debug = false
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true
+
+# The profile that 'dist' will build with
+[profile.dist]
+inherits = "release"
+lto = "thin"

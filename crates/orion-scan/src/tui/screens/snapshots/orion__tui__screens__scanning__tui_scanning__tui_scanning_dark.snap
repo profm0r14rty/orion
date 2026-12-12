@@ -1,0 +1,31 @@
+---
+source: crates/orion-scan/src/tui/screens/scanning.rs
+expression: "snapshot(&render(ThemeId::Dark))"
+---
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                    Scanning                                    
+                                                                                
+        12 / 40 files ───────✦──────────────────────────────────────────        
+                                                                                
+                                1.2s   10 files/s                               
+                                                                                
+                               Esc or q to cancel                               
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+
+styles:
+   35 fg=#979187 bg=#2C2A28
+   64 fg=#B2ABA0 bg=#2C2A28
+   78 fg=#CCC5B9 bg=#2C2A28
+   79 fg=#EB5E28 bg=#2C2A28
+ 1344 fg=#FFFCF2 bg=#2C2A28

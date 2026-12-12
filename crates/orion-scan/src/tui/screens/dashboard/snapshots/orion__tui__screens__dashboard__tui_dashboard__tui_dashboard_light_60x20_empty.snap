@@ -1,0 +1,36 @@
+---
+source: crates/orion-scan/src/tui/screens/dashboard/mod.rs
+expression: snapshot(&buffer)
+---
+                                                      ? help
+ Findings   Algorithms   Files   Mosca   Rules              
+ ━━━━━━━━                                                   
+✖ 0  ▲ 0  ● 0  ◆ 0  ✔ 0                                     
+┌──────────────────────────────────────────────────────────┐
+│         No quantum-vulnerable cryptography found.        │
+│         0 quantum-safe items recorded by the scan        │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+└──────────────────────────────────────────────────────────┘
+j/k move · g/G top/bottom · / search · f risk filter · …    
+
+styles:
+    1 fg=#3F7A5A bg=#FFFCF2
+  830 fg=#403D39 bg=#FFFCF2
+    1 fg=#5C6B66 bg=#FFFCF2
+   66 fg=#65615A bg=#FFFCF2
+  145 fg=#726D65 bg=#FFFCF2
+    1 fg=#7D6B2E bg=#FFFCF2
+  146 fg=#8A847A bg=#FFFCF2
+    1 fg=#A8650F bg=#FFFCF2
+    1 fg=#BC4B20 bg=#FFFCF2
+    8 fg=#EB5E28 bg=#FFFCF2

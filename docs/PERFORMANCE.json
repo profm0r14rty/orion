@@ -1,0 +1,148 @@
+{
+  "schema_version": 1,
+  "generated_by": "cargo xtask bench",
+  "date": "2026-12-09",
+  "machine": {
+    "cpu_model": "11th Gen Intel(R) Core(TM) i3-1115G4 @ 3.00GHz",
+    "physical_cores": 2,
+    "logical_cores": 4,
+    "ram_bytes": 8049512448,
+    "ram_gib": 7.5,
+    "os": "Arch Linux",
+    "kernel": "7.3.7-arch1-1",
+    "arch": "x86_64",
+    "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)"
+  },
+  "orion": {
+    "version": "0.1.0-dev",
+    "git_revision": "ecb5e4d99a9d99a96554d07f7358000936d29dbe",
+    "git_dirty": true,
+    "binary_path": "target/release/orion",
+    "binary_size_bytes": 6050696,
+    "binary_size_mib": 5.77
+  },
+  "benchmark": {
+    "tool": "hyperfine",
+    "hyperfine_version": "2.0.0",
+    "warmup_runs": 2,
+    "orion_runs": 3,
+    "legacy_runs": 3,
+    "scan_command": "orion scan <repo> --format json -q",
+    "startup_command": "orion version",
+    "rss_method": "hyperfine memory_peak_resident (getrusage RUSAGE_CHILDREN); GNU /usr/bin/time is not installed on this machine",
+    "quick": true
+  },
+  "startup": {
+    "command": "'/home/pratyay/Documents/My Codes/orion/target/release/orion' version",
+    "runs": 3,
+    "warmup": 2,
+    "mean_ms": 0.823,
+    "stddev_ms": 0.098,
+    "median_ms": 0.816,
+    "min_ms": 0.729,
+    "max_ms": 0.924,
+    "peak_rss_bytes": 5591040,
+    "peak_rss_mib": 5.3
+  },
+  "legacy": {
+    "status": "measured",
+    "command": "'/home/pratyay/Documents/My Codes/orion/test_virt_env/bin/ecdat' scan '/home/pratyay/Documents/My Codes/orion/target/bench-corpus/large'",
+    "python": "Python 3.14.10",
+    "reason": null
+  },
+  "repos": [
+    {
+      "name": "small",
+      "url": "https://github.com/pallets/click.git",
+      "rev": "08b803cf32ceb2ae6a772c62d5da42757a897d44",
+      "files_scanned": 177,
+      "orion": {
+        "command": "'/home/pratyay/Documents/My Codes/orion/target/release/orion' scan '/home/pratyay/Documents/My Codes/orion/target/bench-corpus/small' --format json -q",
+        "runs": 3,
+        "warmup": 2,
+        "mean_ms": 48.449,
+        "stddev_ms": 1.208,
+        "median_ms": 47.841,
+        "min_ms": 47.666,
+        "max_ms": 49.841,
+        "peak_rss_bytes": 24121344,
+        "peak_rss_mib": 23.0
+      },
+      "legacy": {
+        "command": "'/home/pratyay/Documents/My Codes/orion/test_virt_env/bin/ecdat' scan '/home/pratyay/Documents/My Codes/orion/target/bench-corpus/small'",
+        "runs": 3,
+        "warmup": 2,
+        "mean_ms": 1846.506,
+        "stddev_ms": 54.759,
+        "median_ms": 1830.707,
+        "min_ms": 1801.383,
+        "max_ms": 1907.428,
+        "peak_rss_bytes": 42737664,
+        "peak_rss_mib": 40.8
+      },
+      "speedup_legacy_over_orion": 38.11
+    },
+    {
+      "name": "medium",
+      "url": "https://github.com/fastapi/fastapi.git",
+      "rev": "0124309edd2a59c8413716739e267c4f4e6e2d14",
+      "files_scanned": 3101,
+      "orion": {
+        "command": "'/home/pratyay/Documents/My Codes/orion/target/release/orion' scan '/home/pratyay/Documents/My Codes/orion/target/bench-corpus/medium' --format json -q",
+        "runs": 3,
+        "warmup": 2,
+        "mean_ms": 86.719,
+        "stddev_ms": 2.154,
+        "median_ms": 87.816,
+        "min_ms": 84.237,
+        "max_ms": 88.104,
+        "peak_rss_bytes": 21102592,
+        "peak_rss_mib": 20.1
+      },
+      "legacy": {
+        "command": "'/home/pratyay/Documents/My Codes/orion/test_virt_env/bin/ecdat' scan '/home/pratyay/Documents/My Codes/orion/target/bench-corpus/medium'",
+        "runs": 3,
+        "warmup": 2,
+        "mean_ms": 7887.842,
+        "stddev_ms": 293.478,
+        "median_ms": 7837.013,
+        "min_ms": 7623.099,
+        "max_ms": 8203.414,
+        "peak_rss_bytes": 47677440,
+        "peak_rss_mib": 45.5
+      },
+      "speedup_legacy_over_orion": 90.96
+    },
+    {
+      "name": "large",
+      "url": "https://github.com/django/django.git",
+      "rev": "aee0a97dfd60d0d241d028cfb89d00355d726d9d",
+      "files_scanned": 5725,
+      "orion": {
+        "command": "'/home/pratyay/Documents/My Codes/orion/target/release/orion' scan '/home/pratyay/Documents/My Codes/orion/target/bench-corpus/large' --format json -q",
+        "runs": 3,
+        "warmup": 2,
+        "mean_ms": 191.398,
+        "stddev_ms": 1.033,
+        "median_ms": 191.157,
+        "min_ms": 190.508,
+        "max_ms": 192.53,
+        "peak_rss_bytes": 25870336,
+        "peak_rss_mib": 24.7
+      },
+      "legacy": {
+        "command": "'/home/pratyay/Documents/My Codes/orion/test_virt_env/bin/ecdat' scan '/home/pratyay/Documents/My Codes/orion/target/bench-corpus/large'",
+        "runs": 3,
+        "warmup": 2,
+        "mean_ms": 30905.044,
+        "stddev_ms": 18.735,
+        "median_ms": 30899.522,
+        "min_ms": 30889.691,
+        "max_ms": 30925.92,
+        "peak_rss_bytes": 71278592,
+        "peak_rss_mib": 68.0
+      },
+      "speedup_legacy_over_orion": 161.47
+    }
+  ]
+}

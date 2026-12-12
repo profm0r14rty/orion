@@ -1,0 +1,21 @@
+---
+source: crates/orion-scan/tests/env_flags.rs
+expression: stable_report(&ascii)
+---
+{o}rion.
+
+target   <repo>
+files    5
+duration 0.00s
+rules    22
+
+RISK  ALGORITHM             WHERE                                     KEY   NIST TARGET
+CRIT  RSA                   auth/login.py:21                          1024  ML-KEM (FIPS 203)
+CRIT  DES                   legacy/cipher.java:18                     -     AES-256-GCM
+CRIT  MD5                   utils/hasher.py:1                         -     SHA-256 / SHA-3
+CRIT  MD5                   utils/hasher.py:9                         -     SHA-256 / SHA-3
+CRIT  MD5                   utils/hasher.py:10                        -     SHA-256 / SHA-3
+CRIT  MD5                   utils/hasher.py:14                        -     SHA-256 / SHA-3
+
+critical     #################---   6
+quantum-safe ####################   7

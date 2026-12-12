@@ -1,0 +1,30 @@
+[package]
+name = "xtask"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.99"
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Repository automation tasks for Orion."
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow = "1.0.105"
+clap = { version = "4.6.10", features = ["derive"] }
+clap_complete = "4.6.12"
+clap_mangen = "0.3.4"
+orion-scan = { version = "0.1.0-rc.2", path = "../crates/orion-scan" }
+orion-scan-core = { version = "0.1.0-rc.2", path = "../crates/orion-scan-core" }
+roxmltree = "0.21.2"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.10"
+skrifa = "0.50.0"
+toml = "1.2.3"
+
+[target."cfg(unix)".dependencies]
+nix = { version = "0.32.0", features = ["signal", "process"] }

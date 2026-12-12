@@ -1,0 +1,14 @@
+pkgbase = orion-scan
+	pkgdesc = Offline scanner for quantum-vulnerable cryptography with CycloneDX CBOM output
+	pkgver = 0.1.0
+	pkgrel = 1
+	url = https://github.com/profm0r14rty/orion
+	arch = x86_64
+	arch = aarch64
+	license = MIT
+	license = Apache-2.0
+	makedepends = cargo
+	source = orion-0.1.0.tar.gz::https://github.com/profm0r14rty/orion/archive/refs/tags/v0.1.0.tar.gz
+	sha256sums = SKIP
+
+pkgname = orion-scan

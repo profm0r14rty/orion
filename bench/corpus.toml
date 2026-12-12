@@ -1,0 +1,23 @@
+# Benchmark corpus for `cargo xtask bench`.
+#
+# Every entry is a shallow clone pinned to an immutable commit. The pins are
+# full commit hashes so the file counts and revisions in docs/PERFORMANCE.json
+# stay reproducible.
+#
+# The large entry is deliberately a repository that the legacy Python scanner
+# can finish in reasonable time: a full Linux kernel checkout takes more than
+# ten minutes per legacy run, which makes the comparison impractical to
+# regenerate. Orion's own timing on the kernel is not representative of a
+# routine `cargo xtask bench --quick` run, so it is not part of this corpus.
+
+[small]
+url = "https://github.com/pallets/click.git"
+rev = "08b803cf32ceb2ae6a772c62d5da42757a897d44"
+
+[medium]
+url = "https://github.com/fastapi/fastapi.git"
+rev = "0124309edd2a59c8413716739e267c4f4e6e2d14"
+
+[large]
+url = "https://github.com/django/django.git"
+rev = "aee0a97dfd60d0d241d028cfb89d00355d726d9d"
