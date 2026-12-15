@@ -159,7 +159,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/setup-node@v6 # pinact: pin to commit SHA
+      - uses: actions/setup-node@v7 # pinact: pin to commit SHA
         with:
           node-version: "20.x"
       - name: Install with npm
@@ -187,7 +187,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/setup-python@v6 # pinact: pin to commit SHA
+      - uses: actions/setup-python@v7 # pinact: pin to commit SHA
         with:
           python-version: "3.x"
       - name: Install with pipx
